@@ -1,0 +1,44 @@
+import { addDays, type Block, type Day } from "./dates";
+
+function readDay(value: string | undefined): Day | null {
+  const m = value?.match(/^(\d{4})(\d{2})(\d{2})(T|$)/);
+  if (!m) return null;
+  const day = `${m[1]}-${m[2]}-${m[3]}`;
+  return Number.isNaN(Date.parse(day)) ? null : day;
+}
+
+/**
+ * Reads the taken nights out of an iCalendar file. Airbnb sends one event per
+ * reservation or blocked period, and the end date is the day of departure.
+ *
+ * Throws when anything looks wrong. A half-read calendar would show taken
+ * nights as free, so the caller should keep the last good copy instead.
+ */
+export function parseCalendar(text: string): Block[] {
+  // Long lines are folded: a line break followed by a space continues the line.
+  const lines = text.replace(/\r?\n[ \t]/g, "").trim().split(/\r?\n/);
+  if (lines[0] !== "BEGIN:VCALENDAR" || lines.at(-1) !== "END:VCALENDAR") {
+    throw new Error("Not a complete calendar file");
+  }
+
+  const blocks: Block[] = [];
+  let event: Map<string, string> | null = null;
+  for (const line of lines) {
+    if (line === "BEGIN:VEVENT") {
+      event = new Map();
+    } else if (line === "END:VEVENT" && event) {
+      if (event.get("STATUS") !== "CANCELLED") {
+        const start = readDay(event.get("DTSTART"));
+        if (!start) throw new Error("Calendar event without a readable start date");
+        const end = event.has("DTEND") ? readDay(event.get("DTEND")) : addDays(start, 1);
+        if (!end) throw new Error("Calendar event without a readable end date");
+        blocks.push({ start, end: end > start ? end : addDays(start, 1) });
+      }
+      event = null;
+    } else if (event) {
+      const m = line.match(/^([A-Z-]+)(?:;[^:]*)?:(.*)$/);
+      if (m) event.set(m[1], m[2]);
+    }
+  }
+  return blocks;
+}

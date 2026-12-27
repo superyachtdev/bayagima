@@ -1,0 +1,84 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import logo from "@/photos/logo.png";
+
+const places = [
+  { href: "/villa", name: "The Villa" },
+  { href: "/hotel", name: "The Hotel" },
+];
+
+export function Header() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+
+  const links = places.map(({ href, name }) => {
+    const here = pathname === href;
+    return (
+      <Link
+        key={href}
+        href={href}
+        className={here ? "is-here" : undefined}
+        aria-current={here ? "page" : undefined}
+        onClick={close}
+      >
+        {name}
+      </Link>
+    );
+  });
+  const contact = (
+    <a href="#contact" onClick={close}>
+      Contact
+    </a>
+  );
+
+  return (
+    <>
+      <header className="top">
+        <nav className="top__places" aria-label="Main">
+          {links}
+          {contact}
+        </nav>
+        <button
+          type="button"
+          className="menu"
+          aria-expanded={open}
+          aria-controls="menu"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Close" : "Menu"}
+        </button>
+        <Link href="/" onClick={close}>
+          <Image src={logo} alt="Bayagima, home" className="top__logo" sizes="140px" loading="eager" />
+        </Link>
+        <Link href="/reserve" className="go" onClick={close}>
+          Reserve
+        </Link>
+      </header>
+      {open && (
+        <nav className="sheet" id="menu" aria-label="Menu">
+          <Link href="/" onClick={close}>
+            Home
+          </Link>
+          {links}
+          {contact}
+        </nav>
+      )}
+    </>
+  );
+}
