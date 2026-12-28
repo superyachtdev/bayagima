@@ -22,8 +22,8 @@ describe("parseCalendar", () => {
       event("DTSTART;VALUE=DATE:20270201", "DTEND;VALUE=DATE:20270202", "SUMMARY:Airbnb (Not available)"),
     );
     expect(parseCalendar(text)).toEqual([
-      { start: "2027-01-04", end: "2027-01-09" },
-      { start: "2027-02-01", end: "2027-02-02" },
+      { start: "2027-01-04", end: "2027-01-09", reserved: true },
+      { start: "2027-02-01", end: "2027-02-02", reserved: false },
     ]);
   });
 
@@ -36,7 +36,9 @@ describe("parseCalendar", () => {
       event("DTSTART;VALUE=DATE:20270131"),
       event("DTSTART;VALUE=DATE:20270301", "DTEND;VALUE=DATE:20270305", "STATUS:CANCELLED"),
     );
-    expect(parseCalendar(text)).toEqual([{ start: "2027-01-31", end: "2027-02-01" }]);
+    expect(parseCalendar(text)).toEqual([
+      { start: "2027-01-31", end: "2027-02-01", reserved: false },
+    ]);
   });
 
   it.each([
@@ -92,12 +94,16 @@ describe("writeCalendar", () => {
     const text = writeCalendar([{ start: "2027-03-01", end: "2027-03-05" }], now);
     expect(text).toContain("DTSTART;VALUE=DATE:20270301\r\nDTEND;VALUE=DATE:20270305\r\n");
     expect(text).toContain("DTSTAMP:20270101T060000Z\r\n");
-    expect(parseCalendar(text)).toContainEqual({ start: "2027-03-01", end: "2027-03-05" });
+    expect(parseCalendar(text)).toContainEqual({
+      start: "2027-03-01",
+      end: "2027-03-05",
+      reserved: false,
+    });
   });
 
   it("still holds an event when no nights are blocked, and it is in the past", () => {
     expect(parseCalendar(writeCalendar([], now))).toEqual([
-      { start: "2026-01-01", end: "2026-01-02" },
+      { start: "2026-01-01", end: "2026-01-02", reserved: false },
     ]);
   });
 });

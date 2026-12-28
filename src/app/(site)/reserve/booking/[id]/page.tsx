@@ -1,0 +1,121 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { chooseOtherDates, pay } from "../../actions";
+import { site } from "@/content/site";
+import { getDb } from "@/db";
+import { describePrice, describeStay, nameOf, readBooking, settle } from "@/lib/bookings";
+import { getServices } from "@/lib/offer";
+
+export const metadata: Metadata = {
+  title: "Your booking",
+  robots: { index: false },
+  // The address is private to the guest, so other sites should not see it.
+  referrer: "no-referrer",
+};
+
+/** Where Stripe sends the guest back to, whether they paid or not. */
+export default async function BookingPage({ params }: PageProps<"/reserve/booking/[id]">) {
+  const { id } = await params;
+  const db = getDb();
+  let booking = await readBooking(db, id);
+  if (!booking) notFound();
+
+  const services = getServices();
+  if (booking.status === "held" && services) {
+    try {
+      // Guests often arrive here before Stripe's message does.
+      await settle(services, id);
+      booking = (await readBooking(db, id)) ?? booking;
+    } catch (error) {
+      console.error("Could not settle a booking:", nameOf(error));
+    }
+  }
+
+  const stay = describeStay(booking);
+  const total = describePrice(booking);
+  const chooseAgain = (
+    <Link href="/reserve" className="go">
+      Choose other dates
+    </Link>
+  );
+
+  return (
+    <main className="res in booked">
+      {booking.status === "confirmed" && (
+        <>
+          <h1>Your stay is booked</h1>
+          <p>
+            Thank you, {booking.name}. The villa is yours from {stay}. Stripe will email your
+            receipt to {booking.email}.
+          </p>
+          <dl>
+            <Fact name="Booking reference">{booking.reference}</Fact>
+            <Fact name="Guests">{booking.adults + booking.children}</Fact>
+            <Fact name="Paid">{total}</Fact>
+            <Fact name="Address">{site.address}</Fact>
+            <Fact name="Cancellation">{booking.terms}</Fact>
+          </dl>
+          <p>
+            Questions, or something to change? Email{" "}
+            <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>{" "}
+            or call {site.phone.label}. Please keep the link to this page.
+          </p>
+        </>
+      )}
+      {booking.status === "held" && (
+        <>
+          <h1>Not paid yet</h1>
+          <p>
+            We’re keeping {stay} for you for about half an hour. The total is {total}. If you’ve
+            just paid, open this page again in a minute.
+          </p>
+          <form action={pay}>
+            <input type="hidden" name="id" value={id} />
+            <button className="go">Continue to payment</button>
+            <button className="ln" formAction={chooseOtherDates}>
+              Choose other dates
+            </button>
+          </form>
+        </>
+      )}
+      {booking.status === "clashed" && (
+        <>
+          <h1>Those dates have just gone</h1>
+          <p>
+            Someone booked {stay} on Airbnb while you were paying. We haven’t charged your card. If
+            your bank shows the amount as pending, it will disappear by itself.
+          </p>
+          {chooseAgain}
+        </>
+      )}
+      {booking.status === "expired" && (
+        <>
+          <h1>This booking wasn’t finished</h1>
+          <p>We didn’t receive a payment for {stay}, so the dates are open again.</p>
+          {chooseAgain}
+        </>
+      )}
+      {booking.status === "cancelled" && (
+        <>
+          <h1>This booking was cancelled</h1>
+          <p>
+            Your stay from {stay} was cancelled.
+            {booking.refundedCents > 0 &&
+              ` We refunded ${describePrice({ ...booking, totalCents: booking.refundedCents })} to your card. Banks can take a week or two to show it.`}
+          </p>
+          {chooseAgain}
+        </>
+      )}
+    </main>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}

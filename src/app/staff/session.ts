@@ -1,0 +1,21 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { getDb } from "@/db";
+import { whoIs, type StaffMember } from "@/lib/staff";
+
+export const SESSION_COOKIE = "staff";
+
+export const currentStaff = cache(async (): Promise<StaffMember | null> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return whoIs(getDb(), token);
+});
+
+/** Every backend page and every action starts with this, because each can be reached by itself. */
+export async function requireStaff(role?: "manager"): Promise<StaffMember> {
+  const person = await currentStaff();
+  if (!person) redirect("/staff/sign-in");
+  if (role && person.role !== role) redirect("/staff");
+  return person;
+}

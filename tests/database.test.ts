@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/d1/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
@@ -25,7 +26,11 @@ beforeAll(async () => {
 afterAll(() => cloudflare.dispose());
 
 beforeEach(async () => {
-  await db.batch([db.delete(calendarBlocks), db.delete(calendarFeeds), db.delete(hotelSignups)]);
+  await db.batch([
+    db.delete(calendarBlocks),
+    db.delete(calendarFeeds).where(eq(calendarFeeds.id, "villa-airbnb")),
+    db.delete(hotelSignups),
+  ]);
   vi.stubGlobal("fetch", airbnb);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -90,7 +95,10 @@ it("never confirms a calendar it has not read", async () => {
 it("keeps the private link out of logs and the database", async () => {
   airbnb.mockRejectedValueOnce(new Error(`Could not reach ${LINK}`));
   await syncVillaCalendar(db, LINK, START);
-  const [feed] = await db.select().from(calendarFeeds);
+  const [feed] = await db
+    .select()
+    .from(calendarFeeds)
+    .where(eq(calendarFeeds.id, "villa-airbnb"));
   expect(feed.lastError).toBe("Could not reach [link]");
   expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("secret");
 });
@@ -108,7 +116,6 @@ it("saves each hotel sign-up once, and refuses what is not an email", async () =
 it("sends Airbnb only the nights we block, and shows guests both", async () => {
   airbnb.mockResolvedValueOnce(new Response(calendar("20270110", "20270115")));
   await syncVillaCalendar(db, LINK, START);
-  await db.insert(calendarFeeds).values({ id: "villa-own" });
   await db
     .insert(calendarBlocks)
     .values({ feedId: "villa-own", startsOn: "2027-02-01", endsOn: "2027-02-04" });

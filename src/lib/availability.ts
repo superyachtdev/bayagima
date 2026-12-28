@@ -1,13 +1,15 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, type Db } from "@/db";
-import { calendarBlocks, calendarFeeds } from "@/db/schema";
+import { bookings, calendarBlocks, calendarFeeds } from "@/db/schema";
 import { todayInSriLanka, type Block } from "./dates";
 import { parseCalendar } from "./ical";
 
-const FEED = "villa-airbnb";
-/** Nights we block ourselves. Only these go to Airbnb, never the ones that came from it. */
-const OWN = "villa-own";
+/** The room type that this calendar belongs to. */
+export const VILLA = "villa";
+export const AIRBNB_FEED = "villa-airbnb";
+/** Nights we block ourselves. */
+export const OWN_FEED = "villa-own";
 const REFRESH_AFTER_MS = 10 * 60_000;
 const TRUSTED_FOR_MS = 24 * 60 * 60_000;
 
@@ -26,27 +28,28 @@ export async function getVillaAvailability(): Promise<Availability> {
 }
 
 /**
- * Copies Airbnb's calendar into the database, at most once every ten minutes.
+ * Copies Airbnb's calendar into the database, unless that was tried less than `maxAgeMs` ago.
  * If Airbnb cannot be read, the last good copy stays in place.
  */
 export async function syncVillaCalendar(
   db: Db,
   url: string | undefined,
   now = new Date(),
+  maxAgeMs = REFRESH_AFTER_MS,
 ): Promise<void> {
   if (!url) return;
 
-  await db.insert(calendarFeeds).values({ id: FEED }).onConflictDoNothing();
+  await db.insert(calendarFeeds).values({ id: AIRBNB_FEED }).onConflictDoNothing();
   // Whoever updates this row first does the work. Other visitors carry on.
   const claimed = await db
     .update(calendarFeeds)
     .set({ lastAttemptAt: now })
     .where(
       and(
-        eq(calendarFeeds.id, FEED),
+        eq(calendarFeeds.id, AIRBNB_FEED),
         or(
           isNull(calendarFeeds.lastAttemptAt),
-          lt(calendarFeeds.lastAttemptAt, new Date(now.getTime() - REFRESH_AFTER_MS)),
+          lt(calendarFeeds.lastAttemptAt, new Date(now.getTime() - maxAgeMs)),
         ),
       ),
     )
@@ -63,36 +66,66 @@ export async function syncVillaCalendar(
 
     // A batch is one transaction: guests see the old calendar or the new one, never half of each.
     await db.batch([
-      db.delete(calendarBlocks).where(eq(calendarBlocks.feedId, FEED)),
-      ...blocks.map((b) =>
-        db.insert(calendarBlocks).values({ feedId: FEED, startsOn: b.start, endsOn: b.end }),
-      ),
+      db.delete(calendarBlocks).where(eq(calendarBlocks.feedId, AIRBNB_FEED)),
+      // One statement however full the calendar is, because D1 limits how many a visit may run.
+      db.insert(calendarBlocks).select(sql`
+        select null, ${AIRBNB_FEED}, value ->> 'start', value ->> 'end', value ->> 'reserved'
+        from json_each(${JSON.stringify(blocks)})`),
       db
         .update(calendarFeeds)
         .set({ lastSuccessAt: now, lastError: null })
-        .where(eq(calendarFeeds.id, FEED)),
+        .where(eq(calendarFeeds.id, AIRBNB_FEED)),
     ]);
   } catch (error) {
     const lastError = describe(error);
     console.error("Airbnb calendar sync failed:", lastError);
-    await db.update(calendarFeeds).set({ lastError }).where(eq(calendarFeeds.id, FEED));
+    await db.update(calendarFeeds).set({ lastError }).where(eq(calendarFeeds.id, AIRBNB_FEED));
   }
 }
 
+/** Every night a guest cannot book: taken on Airbnb, taken here, or blocked by us. */
 export async function readAvailability(db: Db, now = new Date()): Promise<Availability> {
-  const [feed] = await db.select().from(calendarFeeds).where(eq(calendarFeeds.id, FEED));
-  if (!feed?.lastSuccessAt) return { confirmed: false, blocks: [] };
-
-  const blocks = await readBlocks(db, [FEED, OWN], now);
+  const [feeds, taken, booked] = await Promise.all([
+    db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
+    readBlocks(db, [AIRBNB_FEED, OWN_FEED], now),
+    readBooked(db, ["held", "confirmed"], now),
+  ]);
+  const readAt = feeds[0]?.lastSuccessAt;
   return {
-    confirmed: now.getTime() - feed.lastSuccessAt.getTime() < TRUSTED_FOR_MS,
-    blocks,
+    confirmed: !!readAt && now.getTime() - readAt.getTime() < TRUSTED_FOR_MS,
+    blocks: byStart([...taken, ...booked]),
   };
 }
 
-/** The nights Airbnb should block because of us. */
-export function readOwnBlocks(db: Db, now = new Date()): Promise<Block[]> {
-  return readBlocks(db, [OWN], now);
+/**
+ * The nights Airbnb should block because of us, never the ones that came from it. Dates held for
+ * an unfinished payment stay out: Airbnb looks so rarely that it would keep them for hours.
+ */
+export async function readOwnBlocks(db: Db, now = new Date()): Promise<Block[]> {
+  const [blocked, booked] = await Promise.all([
+    readBlocks(db, [OWN_FEED], now),
+    readBooked(db, ["confirmed"], now),
+  ]);
+  return byStart([...blocked, ...booked]);
+}
+
+const byStart = (blocks: Block[]) => blocks.sort((a, b) => (a.start < b.start ? -1 : 1));
+
+function readBooked(
+  db: Db,
+  statuses: (typeof bookings.$inferSelect)["status"][],
+  now: Date,
+): Promise<Block[]> {
+  return db
+    .select({ start: bookings.startsOn, end: bookings.endsOn })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.roomTypeId, VILLA),
+        inArray(bookings.status, statuses),
+        gt(bookings.endsOn, todayInSriLanka(now)),
+      ),
+    );
 }
 
 function readBlocks(db: Db, feeds: string[], now: Date): Promise<Block[]> {
@@ -101,12 +134,11 @@ function readBlocks(db: Db, feeds: string[], now: Date): Promise<Block[]> {
     .from(calendarBlocks)
     .where(
       and(inArray(calendarBlocks.feedId, feeds), gt(calendarBlocks.endsOn, todayInSriLanka(now))),
-    )
-    .orderBy(asc(calendarBlocks.startsOn));
+    );
 }
 
 /** A short reason for the log. The calendar link is private, so it must never appear in one. */
-function describe(error: unknown): string {
+export function describe(error: unknown): string {
   const message = error instanceof Error ? error.message : "Unknown error";
   return message.replace(/https?:\/\/\S+/g, "[link]").slice(0, 200);
 }

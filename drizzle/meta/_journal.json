@@ -8,6 +8,13 @@
       "when": 1798447980941,
       "tag": "0000_start",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798492228945,
+      "tag": "0001_bookings",
+      "breakpoints": true
     }
   ]
 }

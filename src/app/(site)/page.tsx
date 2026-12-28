@@ -159,9 +159,7 @@ export default function Home() {
       <section className="now">
         <div className="now__in in">
           <h2>Book the villa</h2>
-          <p>
-            Choose your dates here, then book and pay on Airbnb, where you’ll also see the price.
-          </p>
+          <p>Choose your dates to see if they’re free, then book your stay.</p>
           <Link href="/reserve" className="go">
             Check availability
           </Link>
