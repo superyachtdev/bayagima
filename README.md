@@ -25,7 +25,8 @@ The pages also open without a database. The calendar then says that nights are n
 | `npm test` | Tests, with a throwaway database in memory |
 | `npm run lint`, `npm run typecheck` | Code checks |
 | `npm run db:generate` | Writes a migration after `src/db/schema.ts` changes |
-| `npm run db:migrate` | Applies migrations to `DATABASE_URL`. Run it before each release that has a new one |
+| `npm run db:migrate` | Applies migrations to `DATABASE_URL` |
+| `npm run preview` | Runs the site the way Cloudflare does |
 
 ## Where to change things
 
@@ -42,6 +43,24 @@ The pages also open without a database. The calendar then says that nights are n
 Set `AIRBNB_ICAL_URL` to the villa's export link from Airbnb. **Treat it like a password**: anyone who has it can see when the villa is booked. Keep it in your host's settings, never in this repository.
 
 When someone opens the Reserve page and the last copy is more than ten minutes old, the site reads the link again (`src/lib/availability.ts`). If Airbnb cannot be read, or sends something incomplete, the last good copy stays. After a day without a good copy, the page tells guests that Airbnb has the final word. Only dates are stored, never guest details.
+
+## Putting it online
+
+The site runs on [Cloudflare Workers](https://dash.cloudflare.com/?to=/:account/workers-and-pages), built with [OpenNext](https://opennext.js.org/cloudflare).
+
+1. In Cloudflare, open Workers & Pages, choose Create application, then GitHub, and pick this repository.
+2. Keep the name `bayagima`, which must match `wrangler.jsonc`. The build command is `npm run build` and the deploy command is `npx wrangler deploy`.
+3. Deploy. Cloudflare gives the site a `workers.dev` address, and every change to `main` goes out by itself.
+
+This is enough to look at the site. To make the calendar and the email form work:
+
+1. Create a Postgres database, for example with [Neon](https://neon.com).
+2. In the Worker's Settings, under Variables and Secrets, add `DATABASE_URL` and `AIRBNB_ICAL_URL` as secrets.
+3. Under Settings, Build, add `DATABASE_URL` as a secret there too, and change the deploy command to `npm run db:migrate && npx wrangler deploy`. New migrations are then applied before each release.
+
+Set `SITE_URL` in both places, and only when the site moves to its real address, because that lets search engines in.
+
+`npm run preview` runs the site on your own computer the way Cloudflare does. It reads its settings from `.dev.vars`, which looks like `.env.local`.
 
 ## Hotel sign-ups
 

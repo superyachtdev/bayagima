@@ -1,17 +1,21 @@
 import Link from "next/link";
 import { Arcade } from "@/components/arcade";
-import { Arches, HotelArches, Picture } from "@/components/pictures";
+import { HotelArches, Opening, Picture } from "@/components/pictures";
 import { Reveal } from "@/components/reveal";
 import { villa } from "@/content/site";
 import walkway from "@/photos/pavilion-walkway.webp";
-import house from "@/photos/pool-and-house-wide.webp";
+import pool from "@/photos/pool-framed-by-pavilion.webp";
 
 export default function Home() {
   return (
     <main>
-      <section className="open in">
-        <Arches photo={house} alt="The house, garden and long green pool" count={3} />
-        <div className="open__row">
+      <section className="open">
+        <Opening
+          photo={pool}
+          alt="The pool, sun loungers and garden pavilion, seen between two timber columns"
+          shape="full"
+        />
+        <div className="open__row in">
           <h1>A house by the sea, all of it yours</h1>
           <div className="open__side">
             <p>

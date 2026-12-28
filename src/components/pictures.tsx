@@ -12,23 +12,20 @@ export function Picture({ photo, alt, sizes, focus }: Props) {
   );
 }
 
-/** The opening photo of a page, seen through one arch or spread across three. */
-export function Arches({ photo, alt, count }: { photo: StaticImageData; alt: string; count: 1 | 3 }) {
+type OpeningProps = { photo: StaticImageData; alt: string; shape: "full" | "arch" };
+
+/** The opening photo of a page: edge to edge, or seen through one wide arch. */
+export function Opening({ photo, alt, shape }: OpeningProps) {
   return (
-    <div className={count === 1 ? "arches arches--one" : "arches"}>
-      {Array.from({ length: count }, (_, i) => (
-        <div className="arch" key={i}>
-          <Image
-            src={photo}
-            alt={i === 0 ? alt : ""}
-            // On a phone the photo is cropped at the sides, so it is wider than the screen.
-            sizes="(max-width: 600px) 170vw, 100vw"
-            preload={i === 0}
-            loading={i === 0 ? undefined : "eager"}
-            fetchPriority="high"
-          />
-        </div>
-      ))}
+    <div className={`opening opening--${shape}`}>
+      <Image
+        src={photo}
+        alt={alt}
+        // On a phone the photo is cropped at the sides, so it is wider than the screen.
+        sizes="(max-width: 600px) 170vw, 100vw"
+        preload
+        fetchPriority="high"
+      />
     </div>
   );
 }
