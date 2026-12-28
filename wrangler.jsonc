@@ -7,6 +7,8 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "bayagima" }],
   "images": { "binding": "IMAGES" },
+  // Cloudflare creates this database, named bayagima-db, at the first deploy.
+  "d1_databases": [{ "binding": "DB", "migrations_dir": "drizzle" }],
   // Branches other than the production one get their own preview address, without production settings.
   "previews": { "images": { "binding": "IMAGES" } },
   // Settings made in the Cloudflare dashboard stay when a new version goes out.

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, gt, isNull, lt, or } from "drizzle-orm";
-import { withDb, type Db } from "@/db";
+import { getDb, type Db } from "@/db";
 import { calendarBlocks, calendarFeeds } from "@/db/schema";
 import { todayInSriLanka, type Block } from "./dates";
 import { parseCalendar } from "./ical";
@@ -14,10 +14,9 @@ export type Availability = { confirmed: boolean; blocks: Block[] };
 
 export async function getVillaAvailability(): Promise<Availability> {
   try {
-    return await withDb(async (db) => {
-      await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
-      return readAvailability(db);
-    });
+    const db = getDb();
+    await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
+    return await readAvailability(db);
   } catch (error) {
     console.error("Villa calendar unavailable:", describe(error));
     return { confirmed: false, blocks: [] };
@@ -60,18 +59,17 @@ export async function syncVillaCalendar(
     if (!response.ok) throw new Error(`Airbnb answered ${response.status}`);
     const blocks = parseCalendar(await response.text());
 
-    await db.transaction(async (tx) => {
-      await tx.delete(calendarBlocks).where(eq(calendarBlocks.feedId, FEED));
-      if (blocks.length > 0) {
-        await tx
-          .insert(calendarBlocks)
-          .values(blocks.map((b) => ({ feedId: FEED, startsOn: b.start, endsOn: b.end })));
-      }
-      await tx
+    // A batch is one transaction: guests see the old calendar or the new one, never half of each.
+    await db.batch([
+      db.delete(calendarBlocks).where(eq(calendarBlocks.feedId, FEED)),
+      ...blocks.map((b) =>
+        db.insert(calendarBlocks).values({ feedId: FEED, startsOn: b.start, endsOn: b.end }),
+      ),
+      db
         .update(calendarFeeds)
         .set({ lastSuccessAt: now, lastError: null })
-        .where(eq(calendarFeeds.id, FEED));
-    });
+        .where(eq(calendarFeeds.id, FEED)),
+    ]);
   } catch (error) {
     const lastError = describe(error);
     console.error("Airbnb calendar sync failed:", lastError);

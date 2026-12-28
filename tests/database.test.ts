@@ -1,9 +1,8 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Db } from "@/db";
-import { calendarFeeds, hotelSignups } from "@/db/schema";
+import { migrate } from "drizzle-orm/d1/migrator";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { getPlatformProxy } from "wrangler";
+import { openDb, type Db } from "@/db";
+import { calendarBlocks, calendarFeeds, hotelSignups } from "@/db/schema";
 import { readAvailability, syncVillaCalendar } from "@/lib/availability";
 import { saveHotelSignup } from "@/lib/signups";
 
@@ -13,23 +12,27 @@ const later = (minutes: number) => new Date(START.getTime() + minutes * 60_000);
 const calendar = (start: string, end: string) =>
   `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${start}\r\nDTEND;VALUE=DATE:${end}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
 
-let client: PGlite;
+let cloudflare: Awaited<ReturnType<typeof getPlatformProxy<Required<CloudflareEnv>>>>;
 let db: Db;
 const airbnb = vi.fn<typeof fetch>();
 
+beforeAll(async () => {
+  cloudflare = await getPlatformProxy({ persist: false });
+  db = openDb(cloudflare.env.DB);
+  await migrate(db, { migrationsFolder: "drizzle" });
+}, 30_000);
+
+afterAll(() => cloudflare.dispose());
+
 beforeEach(async () => {
-  client = new PGlite();
-  const connection = drizzle(client, { casing: "snake_case" });
-  await migrate(connection, { migrationsFolder: "drizzle" });
-  db = connection;
+  await db.batch([db.delete(calendarBlocks), db.delete(calendarFeeds), db.delete(hotelSignups)]);
   vi.stubGlobal("fetch", airbnb);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks();
   airbnb.mockReset();
-  await client.close();
 });
 
 it("copies the calendar, and replaces it when bookings change", async () => {
@@ -45,6 +48,19 @@ it("copies the calendar, and replaces it when bookings change", async () => {
   expect((await readAvailability(db, later(11))).blocks).toEqual([
     { start: "2027-02-10", end: "2027-02-12" },
   ]);
+});
+
+it("copes with a very full calendar", async () => {
+  const events = Array.from({ length: 150 }, (_, i) => {
+    const day = (offset: number) =>
+      new Date(Date.UTC(2027, 1, 1 + i * 2 + offset)).toISOString().slice(0, 10).replaceAll("-", "");
+    return calendar(day(0), day(1)).split("\r\n").slice(1, -2).join("\r\n");
+  });
+  airbnb.mockResolvedValueOnce(
+    new Response(`BEGIN:VCALENDAR\r\n${events.join("\r\n")}\r\nEND:VCALENDAR\r\n`),
+  );
+  await syncVillaCalendar(db, LINK, START);
+  expect((await readAvailability(db, START)).blocks).toHaveLength(150);
 });
 
 it("asks Airbnb at most once every ten minutes, however many people visit", async () => {
