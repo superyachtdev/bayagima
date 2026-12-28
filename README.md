@@ -72,7 +72,19 @@ With the test key, pay with card number 4242 4242 4242 4242. For real payments, 
 
 **Double bookings with Airbnb are still possible**, because Airbnb learns about a booking here only when it next reads our link. The Bookings page points out any clash. Someone then has to move or refund a guest.
 
-Guests get Stripe's receipt, and their booking page stays online. The site sends no emails of its own, so look at the Bookings page, or turn on payment emails in Stripe.
+Guests get Stripe's receipt, and their booking page stays online.
+
+### Booking emails
+
+When a guest has paid, for the villa or a hotel room, the site sends them a confirmation and tells us about the booking. [Resend](https://resend.com) delivers both.
+
+1. In Resend, under Domains, add `bayagima.com`, and copy the records it shows to wherever the domain's DNS is managed.
+2. Under API Keys, make a key with "Sending access". Save it in Cloudflare as the secret `RESEND_API_KEY`.
+3. If you like, set `BOOKING_EMAILS_TO` (who hears about new bookings, usually `contact@bayagima.com`) and `EMAIL_FROM` (usually `Bayagima <bookings@bayagima.com>`).
+
+Until the domain is verified, Resend only delivers from `onboarding@resend.dev` to the address of your own Resend account. That is enough to try the notices to us.
+
+An email that fails is noted in `booking_emails` and tried again for three days, whenever someone opens the villa's Reserve page, a booking or the backend's first page. That page also lists what has not gone out. Bookings that staff add themselves, and cancellations, send no email (`src/lib/booking-emails.ts`).
 
 ### Staff logins
 

@@ -191,6 +191,29 @@ export const bookings = sqliteTable(
   ],
 );
 
+/**
+ * Emails about a booking that was just paid, for the guest and for us. The rows are saved together
+ * with the payment, so an email that could not be sent waits here and is tried again.
+ */
+export const bookingEmails = sqliteTable(
+  "booking_emails",
+  {
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["guest", "us"] }).notNull(),
+    createdAt: time().notNull(),
+    triedAt: time(),
+    sentAt: time(),
+    /** Why the last try failed. */
+    error: text(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bookingId, t.kind] }),
+    index("booking_emails_waiting").on(t.sentAt, t.createdAt),
+  ],
+);
+
 /** One row for each room and night that is not free. The key makes a double booking impossible. */
 export const bookingNights = sqliteTable(
   "booking_nights",
