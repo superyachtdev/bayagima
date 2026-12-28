@@ -7,10 +7,10 @@ export function StaySwitch({ title, here }: { title: string; here: "villa" | "ho
       <h1>{title}</h1>
       <nav className="which" aria-label="Where to stay">
         <Link href="/reserve" aria-current={here === "villa" ? "page" : undefined}>
-          The Villa, open now
+          The Villa
         </Link>
         <Link href="/hotel" aria-current={here === "hotel" ? "page" : undefined}>
-          The Hotel, being built
+          The Hotel, opening later
         </Link>
       </nav>
     </div>

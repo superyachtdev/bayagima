@@ -5,20 +5,20 @@ import { StaySwitch } from "@/components/stay-switch";
 
 export const metadata: Metadata = {
   title: "The Hotel",
-  description: "A boutique hotel with fourteen bedrooms, being built. Leave your email to hear when it opens.",
+  description: "We’re building a boutique hotel with 14 bedrooms. Leave your email and we’ll let you know when it opens.",
 };
 
 export default function HotelPage() {
   return (
     <main className="res in">
-      <StaySwitch title="The hotel is being built" here="hotel" />
+      <StaySwitch title="The hotel" here="hotel" />
       <section className="soon">
         <div className="soon__row">
-          <h2>Fourteen bedrooms, on their way</h2>
+          <h2>We’re building a boutique hotel with 14 bedrooms</h2>
           <div>
             <p>
-              Once the hotel opens you will choose your dates and room here, and pay us directly.
-              Until then, leave your email and we will write when reservations begin.
+              When it opens, you’ll be able to book a room here, directly with us. Leave your email
+              and we’ll let you know.
             </p>
             <SignupForm />
           </div>

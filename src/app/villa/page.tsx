@@ -13,7 +13,7 @@ import bath from "@/photos/stone-bath.webp";
 export const metadata: Metadata = {
   title: "The Villa",
   description:
-    "Six bedrooms for twelve people, one long pool and four staff, behind garden walls in Ahangama, Sri Lanka.",
+    "A six-bedroom villa for up to 12 guests in Ahangama, Sri Lanka, with a 22-metre pool, four staff and breakfast included.",
 };
 
 export default function VillaPage() {
@@ -29,12 +29,12 @@ export default function VillaPage() {
           <h1>The Villa</h1>
           <div className="open__side">
             <p>
-              Six bedrooms for twelve people, one long pool and four staff, behind garden walls in
-              Ahangama.
+              Six bedrooms for up to 12 guests, with a 22-metre pool, four staff and breakfast
+              included.
             </p>
             <div className="acts">
               <Link href="/reserve" className="go">
-                Choose your dates
+                Check availability
               </Link>
             </div>
           </div>
@@ -45,39 +45,40 @@ export default function VillaPage() {
         <div className="in">
           <a href="#house">The house</a>
           <a href="#rooms">Bedrooms</a>
-          <a href="#water">Water</a>
-          <a href="#table">The table</a>
+          <a href="#water">Pool and bathrooms</a>
+          <a href="#table">Food</a>
           <a href="#know">Good to know</a>
         </div>
       </nav>
 
       <section className="sect in about">
         <span className="at" id="house" />
-        <h2>High timber ceilings, polished floors, green shutters</h2>
+        <h2>The house</h2>
         <Reveal>
           <p>
-            Creeper covers the garden walls and frangipani grows beside the shutters. Inside, no two
-            rooms are alike.
+            The house mixes traditional Sri Lankan and colonial styles, with high timber ceilings,
+            tiled roofs and green shutters. The furniture and art are inspired by Sri Lankan plants
+            and animals, and every room is different.
           </p>
           <p>
-            The house is only taken whole, so the pool, the pavilion and the long dining table belong
-            to your group for as long as you stay.
+            We only rent the villa as a whole, so you won’t be sharing it with other guests.
           </p>
         </Reveal>
       </section>
 
       <section className="sect in">
         <span className="at" id="rooms" />
-        <h2>Where you will sleep</h2>
+        <h2>Bedrooms</h2>
         <Rooms />
       </section>
 
       <section className="sect in water">
         <span className="at" id="water" />
         <header>
-          <h2>Water, wherever you turn</h2>
+          <h2>Pool and bathrooms</h2>
           <p>
-            Stepping stones cross the pool. Some of the baths and showers are out under the sky.
+            The pool is 22 metres long. The Suite and the three Deluxe rooms also have outdoor
+            showers.
           </p>
         </header>
         <figure>
@@ -86,7 +87,7 @@ export default function VillaPage() {
             alt="Stone path crossing the pool"
             sizes="(max-width: 600px) 100vw, 60vw"
           />
-          <figcaption>The path across the pool</figcaption>
+          <figcaption>Stepping stones across the pool</figcaption>
         </figure>
         <figure>
           <Picture
@@ -94,7 +95,7 @@ export default function VillaPage() {
             alt="Open-air shower with an ochre wall"
             sizes="(max-width: 600px) 160vw, 930px"
           />
-          <figcaption>A shower in the garden</figcaption>
+          <figcaption>One of the outdoor showers</figcaption>
         </figure>
         <figure>
           <Picture
@@ -115,11 +116,12 @@ export default function VillaPage() {
           focus="50% 60%"
         />
         <div className="in table__txt">
-          <h2>A chef, and a table for twelve</h2>
+          <h2>Food</h2>
           <Reveal>
             <p>
-              Breakfast comes with the house. Lunch, three-course dinners and barbecues in the garden
-              are cooked to order, so tell the chef what you like.
+              Breakfast is included every day. The chef also cooks à la carte lunches, three-course
+              dinners, barbecues and buffets. You can eat in the dining room or outside on the
+              veranda.
             </p>
           </Reveal>
         </div>
@@ -141,8 +143,8 @@ export default function VillaPage() {
       <section className="ask">
         <div className="in">
           <div>
-            <h2>When would suit you?</h2>
-            <p>The calendar shows which nights are free.</p>
+            <h2>Check availability</h2>
+            <p>See which nights are free, then book on Airbnb.</p>
           </div>
           <Link href="/reserve" className="go go--pale">
             Open the calendar

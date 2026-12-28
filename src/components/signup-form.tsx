@@ -12,7 +12,7 @@ export function SignupForm() {
   if (state.status === "saved") {
     return (
       <p role="status" className="thanks">
-        Thank you. We will write to {state.email.trim()} when reservations begin.
+        Thank you. We’ll email {state.email.trim()} when the hotel opens.
       </p>
     );
   }
@@ -31,17 +31,17 @@ export function SignupForm() {
         <input name="website" tabIndex={-1} autoComplete="off" aria-label="Leave this empty" />
       </div>
       {state.status === "invalid" && (
-        <p role="alert">That does not look like an email address. Please check it.</p>
+        <p role="alert">Please check your email address.</p>
       )}
       {state.status === "failed" && (
         <p role="alert">
-          We could not save that just now. Please try again, or write to {site.email}.
+          Sorry, that didn’t save. Please try again, or email {site.email}.
         </p>
       )}
       <button type="submit" className="go go--pale" disabled={pending}>
-        Write to me
+        Let me know
       </button>
-      <p className="fine">We will only use it to tell you about the hotel.</p>
+      <p className="fine">We’ll only email you about the hotel.</p>
     </form>
   );
 }

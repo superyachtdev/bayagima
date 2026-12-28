@@ -320,16 +320,8 @@ main p {
 .walk {
   padding-top: var(--sec);
 }
-.walk__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: 20px 60px;
-  flex-wrap: wrap;
+.walk h2 {
   margin-bottom: 44px;
-}
-.walk__top p {
-  max-width: 38ch;
 }
 .arcade {
   display: flex;
@@ -362,8 +354,8 @@ main p {
 .bay__name {
   display: block;
   font-family: var(--fd);
-  font-size: clamp(22px, 2vw, 30px);
-  line-height: 1.1;
+  font-size: clamp(17px, 1.42vw, 27px);
+  line-height: 1.2;
   margin-top: 18px;
   color: var(--muted);
   white-space: nowrap;
@@ -385,6 +377,93 @@ main p {
 .bay.is-open .bay__txt {
   opacity: 1;
   transition: opacity 0.7s 0.5s;
+}
+
+/* bedrooms, food, beach */
+.sleep {
+  margin-top: var(--sec);
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 40px clamp(36px, 6vw, 96px);
+  align-items: center;
+}
+.sleep .pic {
+  height: clamp(420px, 44vw, 640px);
+  border-radius: 14px;
+}
+.sleep dl {
+  margin: 34px 0 30px;
+  border-bottom: 1px solid var(--line);
+}
+.sleep dl div {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 16px;
+  align-items: baseline;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+.sleep dt {
+  font-family: var(--fd);
+  font-size: 24px;
+  line-height: 1.2;
+}
+.sleep dd {
+  font-size: 16px;
+}
+.sleep dd span {
+  display: block;
+  font-size: 15px;
+  color: var(--muted);
+}
+.eat {
+  margin-top: var(--sec);
+}
+.eat .pic {
+  height: clamp(320px, 40vw, 600px);
+  border-radius: 14px;
+}
+.eat__row,
+.shore__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px clamp(40px, 7vw, 110px);
+  align-items: start;
+  padding-top: 40px;
+}
+.eat p,
+.shore p {
+  margin-top: 18px;
+  max-width: 52ch;
+}
+.eat h3 {
+  font-family: var(--fd);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+.eat ul {
+  margin-top: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.eat li {
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+}
+.shore {
+  margin-top: var(--sec);
+}
+.shore .pic {
+  height: clamp(300px, 36vw, 620px);
+}
+.shore__row p:first-child {
+  margin-top: 6px;
+}
+.shore .ln,
+.said .ln {
+  display: inline-block;
+  margin-top: 26px;
 }
 
 /* guests */
@@ -435,16 +514,6 @@ main p {
 .now h2 {
   font-size: clamp(40px, 4.6vw, 66px);
 }
-.now h2 small,
-.next h2 small {
-  display: block;
-  font-family: var(--fb);
-  font-size: 15px;
-  letter-spacing: 0;
-  color: var(--brand);
-  margin-bottom: 10px;
-  line-height: 1.4;
-}
 .now p {
   max-width: 48ch;
 }
@@ -463,9 +532,6 @@ main p {
 .next h2 {
   font-size: clamp(44px, 6.4vw, 96px);
   line-height: 0.98;
-}
-.next h2 small {
-  color: #b9ccc3;
 }
 .next p {
   color: #dce5e0;
@@ -991,6 +1057,9 @@ figcaption {
     padding-top: 74px;
   }
   .open__row,
+  .sleep,
+  .eat__row,
+  .shore__row,
   .about,
   .rooms,
   .table__txt,
@@ -1002,6 +1071,14 @@ figcaption {
   }
   .open__row {
     padding-top: 28px;
+  }
+  .sleep .pic {
+    order: -1;
+    height: 80vw;
+  }
+  .eat .pic,
+  .shore .pic {
+    height: 66vw;
   }
   .story {
     display: block;
@@ -1054,6 +1131,7 @@ figcaption {
     border-radius: 200px 200px 14px 14px;
   }
   .bay__name {
+    font-size: 26px;
     color: var(--ink);
   }
   .bay__txt,

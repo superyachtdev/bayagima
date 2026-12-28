@@ -1,7 +1,8 @@
 import type { StaticImageData } from "next/image";
 import dining from "@/photos/dining-room.webp";
 import pavilion from "@/photos/pavilion-daybed.webp";
-import house from "@/photos/pool-and-house-wide.webp";
+import frangipani from "@/photos/frangipani.webp";
+import living from "@/photos/living-room.webp";
 import loungers from "@/photos/pool-loungers.webp";
 import rose from "@/photos/rose-bedroom.webp";
 import suite from "@/photos/suite-blue-bed-and-screen.webp";
@@ -15,81 +16,101 @@ export type Place = Photo & { name: string; text: string };
 
 export const places: Place[] = [
   {
-    name: "The garden",
-    text: "Clipped green, frangipani and a clay urn, all inside the walls. Mornings start out here.",
-    photo: house,
-    focus: "20% 50%",
+    name: "Garden",
+    text: "A walled garden with frangipani trees. Monkeys often pass through.",
+    photo: frangipani,
+    focus: "66% 50%",
   },
   {
-    name: "The pool",
-    text: "Twenty-two metres of green water, with timber loungers down one side and shade at the far end.",
+    name: "Pool",
+    text: "22 metres long, with sun loungers and umbrellas. It’s only for you and your group.",
     photo: loungers,
     focus: "30% 50%",
   },
   {
-    name: "The pavilion",
-    text: "Open on every side, with water around it and a painted daybed in the middle.",
+    name: "Pavilion",
+    text: "Open on all sides, with the pool around it. A good place to read or nap in the shade.",
     photo: pavilion,
     focus: "50% 50%",
   },
   {
-    name: "The table",
-    text: "Long enough for all twelve of you. The chef cooks to order, inside or out in the garden.",
+    name: "Living room",
+    text: "High ceilings, comfortable sofas and a small courtyard next to it.",
+    photo: living,
+    focus: "62% 50%",
+  },
+  {
+    name: "Dining room",
+    text: "One long table inside, and another outside on the veranda.",
     photo: dining,
     focus: "50% 50%",
   },
-  {
-    name: "The rooms",
-    text: "Six, with netted beds, tall green doors and bathrooms that open to the sky.",
-    photo: suite,
-    focus: "45% 50%",
-  },
 ];
 
-export type Room = Photo & { name: string; bed: string; text: string; alt: string };
+/** `short` is for the list on the home page. */
+export type Room = Photo & { name: string; bed: string; short: string; text: string; alt: string };
 
 export const rooms: Room[] = [
   {
     name: "The Suite",
-    bed: "King",
-    text: "The whole top of the house, with a private living room, views over the pool and an outdoor bathroom among tropical plants.",
+    bed: "King bed",
+    short: "Upstairs, with its own living room",
+    text: "The largest room, and the only one upstairs. It has its own living room and an outdoor shower.",
     alt: "Upstairs suite with a netted four-poster and a carved timber screen",
     photo: suite,
     focus: "45% 50%",
   },
   {
     name: "Three Deluxe rooms",
-    bed: "King",
-    text: "Generous rooms with a place to sit, a garden patio and an outdoor shower.",
+    bed: "King bed in each",
+    short: "Each with a patio and outdoor shower",
+    text: "On the ground floor. Each has a sitting area, a walk-in closet, a private patio and an outdoor shower.",
     alt: "Deluxe room with rose armchairs and a netted four-poster",
     photo: rose,
     focus: "22% 50%",
   },
   {
-    name: "The Queen",
-    bed: "Queen",
-    text: "White walls, tall green doors and a carved chest at the foot of the bed.",
+    name: "Queen room",
+    bed: "Queen bed",
+    short: "Ground floor",
+    text: "On the ground floor, with a four-poster bed.",
     alt: "Symmetrical white bedroom with a carved chest at the foot of the bed",
     photo: white,
     focus: "50% 50%",
   },
   {
-    name: "The Twin",
-    bed: "Two singles",
-    text: "Two beds beneath an arched window. Good for children or friends.",
+    name: "Twin room",
+    bed: "Two single beds",
+    short: "Ground floor",
+    text: "On the ground floor. A good room for children or friends sharing.",
     alt: "Two netted beds either side of a green arched window",
     photo: twin,
     focus: "50% 50%",
   },
 ];
 
+/** What the price covers, for the home page. */
+export const included: string[] = [
+  "The whole villa, pool and garden",
+  "Breakfast every day",
+  "Four staff, including a chef",
+  "Room cleaning and fresh pool towels",
+  "Air conditioning and mosquito nets",
+  "Fast Wi-Fi, indoors and out",
+  "Parking",
+];
+
 export const goodToKnow: [string, string][] = [
-  ["Staff", "Four, on hand every day"],
-  ["Breakfast", "Included every morning"],
-  ["Beach", "A short walk from the gate"],
-  ["Getting about", "The staff will arrange transport"],
+  ["Guests", "Up to 12"],
+  ["Staff", "Four, including a chef"],
+  ["Breakfast", "Included every day"],
+  ["Beach", "About two minutes on foot"],
+  ["Children", "The pool and garden have gates you can close"],
+  ["Kitchenette", "Tea, coffee, a toaster and a fridge"],
   ["Cooling", "Air conditioning"],
-  ["Wi-Fi", "Fibre"],
-  ["Power", "A generator, for when the grid rests"],
-  ["Booking", "Choose dates here, finish on Airbnb"],
+  ["Wi-Fi", "Fibre, indoors and out"],
+  ["Power", "Backup generator"],
+  ["Transport", "The staff can arrange it"],
+  ["Parking", "At the villa"],
+  ["Booking", "Through Airbnb"],
 ];

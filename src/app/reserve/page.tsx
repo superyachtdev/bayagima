@@ -9,8 +9,8 @@ import { todayInSriLanka } from "@/lib/dates";
 import pool from "@/photos/pool-framed-by-pavilion.webp";
 
 export const metadata: Metadata = {
-  title: "Choose your dates",
-  description: "See which nights are free at the villa in Ahangama, and book them on Airbnb.",
+  title: "Check availability",
+  description: "See which nights are free at the villa in Ahangama, then book on Airbnb.",
 };
 
 export default function ReservePage() {
@@ -20,7 +20,7 @@ export default function ReservePage() {
       <Suspense
         fallback={
           <p className="desk--wait" role="status">
-            Opening the calendar…
+            Loading the calendar…
           </p>
         }
       >

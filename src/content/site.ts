@@ -4,8 +4,9 @@ import { type Day } from "@/lib/dates";
 export const site = {
   name: "Bayagima",
   description:
-    "A restored walawwa for up to twelve in Ahangama, on the south coast of Sri Lanka, with a boutique hotel to follow.",
+    "A private six-bedroom villa with a pool, a chef and four staff, close to the beach in Ahangama, Sri Lanka.",
   address: "40 Sri Dharmarama Road, Ahangama, Sri Lanka",
+  map: "https://www.google.com/maps/search/?api=1&query=Bayagima%2C+40+Sri+Dharmarama+Road%2C+Ahangama",
   email: "contact@bayagima.com",
   phone: { label: "+94 77 105 8081", href: "tel:+94771058081" },
   /** Set to "https://wa.me/94771058081" once that number is confirmed to be on WhatsApp. */
