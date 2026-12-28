@@ -50,7 +50,8 @@ The site runs on [Cloudflare Workers](https://dash.cloudflare.com/?to=/:account/
 
 1. In Cloudflare, open Workers & Pages, choose Create application, then GitHub, and pick this repository.
 2. Keep the name `bayagima`, which must match `wrangler.jsonc`. The build command is `npm run build` and the deploy command is `npx wrangler deploy`.
-3. Deploy. Cloudflare gives the site a `workers.dev` address, and every change to `main` goes out by itself.
+3. Deploy. Cloudflare gives the site a `workers.dev` address.
+4. Under Settings, Build, Branch control, make sure the production branch is `main`. Every change to `main` then goes out by itself, and pull requests get their own preview address.
 
 This is enough to look at the site. To make the calendar and the email form work:
 

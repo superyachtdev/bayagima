@@ -227,6 +227,9 @@ main p {
 .opening--full {
   height: clamp(380px, calc(100svh - 240px), 860px);
 }
+.opening--full img {
+  object-position: 50% 58%;
+}
 .opening--arch {
   height: clamp(340px, calc(100vh - 350px), 600px);
   border-radius: 50% 50% 14px 14px/42% 42% 14px 14px;
@@ -1060,12 +1063,11 @@ figcaption {
   }
 }
 @media (max-width: 600px) {
-  /* This height keeps both timber columns in the picture. */
   .opening--full {
     height: min(108vw, 56svh);
   }
   .opening--full img {
-    object-position: 54% 50%;
+    object-position: 62% 50%;
   }
   .opening--arch {
     height: min(44vh, 400px);
