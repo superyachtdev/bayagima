@@ -45,6 +45,17 @@ Set `AIRBNB_ICAL_URL` to the villa's export link from Airbnb. **Treat it like a 
 
 When someone opens the Reserve page and the last copy is more than ten minutes old, the site reads the link again (`src/lib/availability.ts`). If Airbnb cannot be read, or sends something incomplete, the last good copy stays. After a day without a good copy, the page tells guests that Airbnb has the final word. Only dates are stored, never guest details.
 
+### The link for Airbnb
+
+Airbnb asks for a calendar link in return. Give it the site's address followed by `/calendar/villa.ics`. It holds only nights blocked on our side, never the ones that came from Airbnb. There is no screen for blocking nights yet, so until then this does it, in the Console of `bayagima-db` under D1 in Cloudflare. The second date is the morning the villa is free again.
+
+```sql
+insert or ignore into calendar_feeds (id) values ('villa-own');
+insert into calendar_blocks (feed_id, starts_on, ends_on) values ('villa-own', '2027-03-01', '2027-03-05');
+```
+
+Airbnb reads the link about every three hours.
+
 ## Putting it online
 
 The site runs on [Cloudflare Workers](https://dash.cloudflare.com/?to=/:account/workers-and-pages), built with [OpenNext](https://opennext.js.org/cloudflare).

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { airbnbStay } from "@/content/site";
 import { monthAt, nightTaken, stayIsFree, todayInSriLanka } from "@/lib/dates";
-import { parseCalendar } from "@/lib/ical";
+import { parseCalendar, writeCalendar } from "@/lib/ical";
 
 const file = (...events: string[]) =>
   ["BEGIN:VCALENDAR", "VERSION:2.0", ...events, "END:VCALENDAR", ""].join("\r\n");
@@ -82,5 +82,22 @@ describe("dates", () => {
     expect(airbnbStay("2027-01-12", "2027-01-15", 4, 1)).toBe(
       "https://www.airbnb.com/rooms/47848874?check_in=2027-01-12&check_out=2027-01-15&adults=4&children=1",
     );
+  });
+});
+
+describe("writeCalendar", () => {
+  const now = new Date("2027-01-01T06:00:00.123Z");
+
+  it("sends whole days, which is all Airbnb accepts", () => {
+    const text = writeCalendar([{ start: "2027-03-01", end: "2027-03-05" }], now);
+    expect(text).toContain("DTSTART;VALUE=DATE:20270301\r\nDTEND;VALUE=DATE:20270305\r\n");
+    expect(text).toContain("DTSTAMP:20270101T060000Z\r\n");
+    expect(parseCalendar(text)).toContainEqual({ start: "2027-03-01", end: "2027-03-05" });
+  });
+
+  it("still holds an event when no nights are blocked, and it is in the past", () => {
+    expect(parseCalendar(writeCalendar([], now))).toEqual([
+      { start: "2026-01-01", end: "2026-01-02" },
+    ]);
   });
 });

@@ -42,3 +42,32 @@ export function parseCalendar(text: string): Block[] {
   }
   return blocks;
 }
+
+const compact = (day: Day) => day.replaceAll("-", "");
+
+/**
+ * Writes taken nights as an iCalendar file for Airbnb, which only accepts whole days.
+ * A calendar must hold at least one event, so it opens with one long past.
+ */
+export function writeCalendar(blocks: Block[], now = new Date()): string {
+  const stamp = now.toISOString().replace(/[-:]|\.\d+/g, "");
+  const event = ({ start, end }: Block, summary: string) => [
+    "BEGIN:VEVENT",
+    `UID:${start}-${end}@bayagima.com`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${compact(start)}`,
+    `DTEND;VALUE=DATE:${compact(end)}`,
+    `SUMMARY:${summary}`,
+    "END:VEVENT",
+  ];
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Bayagima//Villa//EN",
+    "CALSCALE:GREGORIAN",
+    ...event({ start: "2026-01-01", end: "2026-01-02" }, "Calendar start"),
+    ...blocks.flatMap((block) => event(block, "Not available")),
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+}

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import { getPlatformProxy } from "wrangler";
 import { openDb, type Db } from "@/db";
 import { calendarBlocks, calendarFeeds, hotelSignups } from "@/db/schema";
-import { readAvailability, syncVillaCalendar } from "@/lib/availability";
+import { readAvailability, readOwnBlocks, syncVillaCalendar } from "@/lib/availability";
 import { saveHotelSignup } from "@/lib/signups";
 
 const LINK = "https://airbnb.example/ical/1.ics?s=secret";
@@ -103,4 +103,25 @@ it("saves each hotel sign-up once, and refuses what is not an email", async () =
   expect((await db.select().from(hotelSignups)).map((row) => row.email)).toEqual([
     "guest@example.com",
   ]);
+});
+
+it("sends Airbnb only the nights we block, and shows guests both", async () => {
+  airbnb.mockResolvedValueOnce(new Response(calendar("20270110", "20270115")));
+  await syncVillaCalendar(db, LINK, START);
+  await db.insert(calendarFeeds).values({ id: "villa-own" });
+  await db
+    .insert(calendarBlocks)
+    .values({ feedId: "villa-own", startsOn: "2027-02-01", endsOn: "2027-02-04" });
+
+  const own = { start: "2027-02-01", end: "2027-02-04" };
+  expect(await readOwnBlocks(db, START)).toEqual([own]);
+  expect((await readAvailability(db, START)).blocks).toEqual([
+    { start: "2027-01-10", end: "2027-01-15" },
+    own,
+  ]);
+
+  // Reading Airbnb again leaves our own nights alone.
+  airbnb.mockResolvedValueOnce(new Response(calendar("20270210", "20270212")));
+  await syncVillaCalendar(db, LINK, later(11));
+  expect(await readOwnBlocks(db, later(11))).toEqual([own]);
 });
