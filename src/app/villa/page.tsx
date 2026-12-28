@@ -23,7 +23,6 @@ export default function VillaPage() {
         <Opening
           photo={aerial}
           alt="The villa from above: clay tile roofs, the long pool and the garden"
-          shape="arch"
         />
         <div className="open__row">
           <h1>The Villa</h1>

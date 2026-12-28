@@ -1,23 +1,26 @@
 import Link from "next/link";
 import { Arcade } from "@/components/arcade";
-import { HotelArches, Opening, Picture } from "@/components/pictures";
+import { Film } from "@/components/film";
+import { HotelArches, Picture } from "@/components/pictures";
 import { Reveal } from "@/components/reveal";
 import { site, villa } from "@/content/site";
 import { included, rooms } from "@/content/villa";
 import coast from "@/photos/coast.webp";
+import filmTall from "@/photos/film-tall.webp";
+import filmWide from "@/photos/film-wide.webp";
 import veranda from "@/photos/garden-veranda.webp";
 import walkway from "@/photos/pavilion-walkway.webp";
-import house from "@/photos/pool-and-house-wide.webp";
 import suite from "@/photos/suite-blue-wide.webp";
 
 export default function Home() {
   return (
     <main>
       <section className="open">
-        <Opening
-          photo={house}
-          alt="The long green pool, with the house on one side and the garden pavilion on the other"
-          shape="full"
+        <Film
+          film="/film/villa-1"
+          wide={filmWide}
+          tall={filmTall}
+          alt="The villa from above: the long green pool, the clay tile roof and the garden"
         />
         <div className="open__row in">
           <h1>A private villa in Ahangama</h1>

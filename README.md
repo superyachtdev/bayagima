@@ -37,6 +37,7 @@ The pages also open without a database. The calendar then says that nights are n
 | Other wording | the page itself, in `src/app/` |
 | Colours, type and spacing | the variables at the top of `src/styles/site.css` |
 | Photos | `src/photos/`. They all show the villa, so do not use them for the hotel |
+| Film on the home page | `public/film/`, with its first frames in `src/photos/film-*.webp`. A changed film needs a new name |
 
 ## The Airbnb calendar
 

@@ -12,12 +12,12 @@ export function Picture({ photo, alt, sizes, focus }: Props) {
   );
 }
 
-type OpeningProps = { photo: StaticImageData; alt: string; shape: "full" | "arch" };
+type OpeningProps = { photo: StaticImageData; alt: string };
 
-/** The opening photo of a page: edge to edge, or seen through one wide arch. */
-export function Opening({ photo, alt, shape }: OpeningProps) {
+/** The opening photo of a page, seen through one wide arch. */
+export function Opening({ photo, alt }: OpeningProps) {
   return (
-    <div className={`opening opening--${shape}`}>
+    <div className="opening opening--arch">
       <Image
         src={photo}
         alt={alt}
