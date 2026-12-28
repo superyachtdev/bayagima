@@ -2,7 +2,7 @@ import Link from "next/link";
 import { leave } from "@/app/staff/actions";
 import type { StaffMember } from "@/lib/staff";
 
-type Page = { href: string; name: string; managers?: boolean; everyone?: boolean };
+type Page = { href: string; name: string; managers?: boolean; also?: StaffMember["role"] };
 
 const GROUPS: { name: string; pages: Page[] }[] = [
   {
@@ -11,8 +11,9 @@ const GROUPS: { name: string; pages: Page[] }[] = [
       { href: "/staff/today", name: "Today" },
       { href: "/staff/calendar", name: "Calendar" },
       { href: "/staff/guests", name: "Guests" },
-      { href: "/staff/housekeeping", name: "Housekeeping", everyone: true },
-      { href: "/staff/repairs", name: "Repairs", everyone: true },
+      { href: "/staff/orders", name: "Orders", also: "service" },
+      { href: "/staff/housekeeping", name: "Housekeeping", also: "housekeeping" },
+      { href: "/staff/repairs", name: "Repairs", also: "housekeeping" },
       { href: "/staff/rooms", name: "Rooms", managers: true },
       { href: "/staff/rates?room=hotel", name: "Rates", managers: true },
     ],
@@ -44,7 +45,7 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
         {GROUPS.map((group) => {
           const pages = group.pages.filter((page) =>
             who.role === "manager" ||
-            page.everyone ||
+            page.also === who.role ||
             (who.role === "staff" && !page.managers),
           );
           return (

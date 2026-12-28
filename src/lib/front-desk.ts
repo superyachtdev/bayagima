@@ -407,6 +407,22 @@ export async function readDay(db: Db, day: Day) {
   };
 }
 
+/** Guests who have checked in and not out, each in the room they are in now. */
+export async function guestsInHouse(db: Db, today: Day): Promise<StayInRoom[]> {
+  const all = await readStays(db)
+    .where(
+      and(
+        eq(bookings.status, "confirmed"),
+        isNotNull(bookings.arrivedAt),
+        isNull(bookings.leftAt),
+      ),
+    )
+    .orderBy(asc(rooms.id));
+  return all.filter(
+    (s) => s.from <= today && (today < s.until || s.until === s.booking.endsOn),
+  );
+}
+
 /** One hotel booking with its room, or without one if it has ended. */
 export async function readStay(db: Db, id: string) {
   const [inRooms, booking] = await Promise.all([

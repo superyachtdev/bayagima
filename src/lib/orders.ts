@@ -1,0 +1,154 @@
+import "server-only";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import type { Db } from "@/db";
+import { bookings, charges, guests, menuItems, orderItems, orders } from "@/db/schema";
+import { addUp, businessDay, isUnlocked, running, takeOff } from "./bills";
+import { todayInSriLanka } from "./dates";
+
+/** Food and drinks for guests in the house. What they order is on their bill at once. */
+
+export type MenuItem = typeof menuItems.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;
+export type Status = OrderItem["status"];
+
+export const readMenu = (db: Db) =>
+  db
+    .select()
+    .from(menuItems)
+    .where(eq(menuItems.active, true))
+    .orderBy(desc(menuItems.kind), asc(menuItems.id));
+
+type NewOrder = Omit<typeof orders.$inferInsert, "at">;
+export type NewLine = Pick<OrderItem, "name" | "kind" | "cents" | "count">;
+
+/**
+ * Sends an order and puts it on the given bill, both or neither. Sending the same id again
+ * changes nothing. False if the guest is not in the house, or if the bill has an invoice.
+ */
+export async function placeOrder(
+  db: Db,
+  order: NewOrder,
+  bill: number,
+  lines: NewLine[],
+  now = new Date(),
+): Promise<boolean> {
+  const { id, bookingId, room, place, note, who } = order;
+  const items = JSON.stringify(lines.map((item, line) => ({ ...item, line })));
+  const isMine = sql`exists (select 1 from ${orders}
+    where ${orders.id} = ${id} and ${orders.bookingId} = ${bookingId} and ${orders.at} = ${now.getTime()})`;
+  await db.batch([
+    db
+      .insert(orders)
+      .select(
+        sql`select ${id}, ${bookingId}, ${room}, ${place}, ${note}, ${now.getTime()}, ${who}
+          where ${running(bookingId)} and ${isUnlocked(bookingId, bill)}
+          and exists (select 1 from ${bookings} where ${bookings.id} = ${bookingId}
+            and ${bookings.arrivedAt} is not null and ${bookings.leftAt} is null)`,
+      )
+      .onConflictDoNothing(),
+    db
+      .insert(orderItems)
+      .select(
+        sql`select ${id}, value ->> 'line', value ->> 'name', value ->> 'kind', value ->> 'cents',
+          value ->> 'count', 'new' from json_each(${items}) where ${isMine}`,
+      )
+      .onConflictDoNothing(),
+    db
+      .insert(charges)
+      .select(
+        sql`select null, ${bookingId}, ${bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
+          ${who}, kind, name || case when count > 1 then ' × ' || count else '' end,
+          cents * count, null, order_id || ':' || line
+          from ${orderItems} where ${orderItems.orderId} = ${id} and ${isMine}`,
+      )
+      .onConflictDoNothing(),
+    addUp(db, bookingId),
+  ]);
+  const [sent] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.id, id), eq(orders.bookingId, bookingId)));
+  return !!sent;
+}
+
+/** Moves lines on: from new to ready, and from there to served. Skipping a step is fine. */
+export async function moveOrder(
+  db: Db,
+  orderId: string,
+  lines: number[],
+  status: "new" | "ready" | "served",
+): Promise<boolean> {
+  const moved = await db
+    .update(orderItems)
+    .set({ status })
+    .where(
+      and(
+        eq(orderItems.orderId, orderId),
+        inArray(orderItems.line, lines),
+        inArray(orderItems.status, ["new", "ready", "served"]),
+      ),
+    )
+    .returning({ line: orderItems.line });
+  return moved.length > 0;
+}
+
+/** Cancels one line and takes it off the bill. False if an invoice has locked the bill. */
+export async function cancelLine(
+  db: Db,
+  orderId: string,
+  line: number,
+  who: string,
+  now = new Date(),
+): Promise<boolean> {
+  const [charge] = await db
+    .select()
+    .from(charges)
+    .where(eq(charges.orderLine, `${orderId}:${line}`));
+  if (!charge) return false;
+  await takeOff(db, charge, who, now);
+  // It may also have been taken off the bill before, on the booking's page.
+  const cancelled = await db
+    .update(orderItems)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(orderItems.orderId, orderId),
+        eq(orderItems.line, line),
+        sql`exists (select 1 from ${charges} where ${charges.takesOffId} = ${charge.id})`,
+      ),
+    )
+    .returning({ line: orderItems.line });
+  return cancelled.length > 0;
+}
+
+/** Orders that someone still waits for, oldest first, and the latest that are done. */
+export async function readOrders(db: Db, now = new Date()) {
+  const dayAgo = new Date(now.getTime() - 24 * 3600_000);
+  const waiting = sql`exists (select 1 from ${orderItems} where ${orderItems.orderId} = ${orders.id}
+    and ${orderItems.status} in ('new', 'ready'))`;
+  const list = (isOpen: boolean) =>
+    db
+      .select({ order: orders, name: bookings.name, allergies: guests.allergies })
+      .from(orders)
+      .innerJoin(bookings, eq(bookings.id, orders.bookingId))
+      .leftJoin(guests, eq(guests.id, bookings.guestId))
+      .where(isOpen ? waiting : and(gte(orders.at, dayAgo), sql`not ${waiting}`));
+  const [open, done] = await Promise.all([
+    list(true).orderBy(asc(orders.at)).limit(60),
+    list(false).orderBy(desc(orders.at)).limit(20),
+  ]);
+  const ids = [...open, ...done].map(({ order }) => order.id);
+  const lines =
+    ids.length === 0
+      ? []
+      : await db
+          .select()
+          .from(orderItems)
+          .where(inArray(orderItems.orderId, ids))
+          .orderBy(asc(orderItems.line));
+  const withLines = (rows: typeof open) =>
+    rows.map((row) => ({ ...row, lines: lines.filter((l) => l.orderId === row.order.id) }));
+  return { open: withLines(open), done: withLines(done) };
+}
+
+export type OpenOrder = Awaited<ReturnType<typeof readOrders>>["open"][number];

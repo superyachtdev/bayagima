@@ -117,6 +117,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Guests | One profile for each person, with their stays |
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
 | Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
+| Orders | Food and drinks for guests in the house. Staff order on a phone, the kitchen and the bar see it, and it goes on the room bill |
 | Repairs | Faults, with a photo |
 | Rooms | Room types, rooms and the opening date (managers) |
 | Rates | Peak, off-peak and own prices, longer stays, terms (managers) |
@@ -126,9 +127,9 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
 
-A housekeeping login only opens Housekeeping and Repairs, and sees no guest names.
+A housekeeping login only opens Housekeeping and Repairs, and sees no guest names. A kitchen and pool login only opens Orders.
 
-The extras, taxes and invoice details are placeholders. Invoices say "Sample" until a manager ticks in Settings that the accountant has confirmed them.
+The menu, extras, taxes and invoice details are placeholders. Invoices say "Sample" until a manager ticks in Settings that the accountant has confirmed them.
 
 How it fits together:
 
@@ -140,4 +141,4 @@ How it fits together:
 
 ## What comes next
 
-A rehearsal with staff, then orders at the pool, in the same database and backend.
+A rehearsal with staff.
