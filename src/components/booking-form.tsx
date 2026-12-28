@@ -26,14 +26,14 @@ type Props = {
   room: string;
   arrive: Day;
   leave: Day;
-  adults: number;
-  childCount: number;
+  /** Only for hotel rooms. The villa is rented whole, whatever the size of the group. */
+  guests?: { adults: number; children: number };
   offer: Offer;
   price: Quote;
 };
 
 /** The price of the chosen stay, the guest's details, and the way to Stripe's payment page. */
-export function BookingForm({ room, arrive, leave, adults, childCount, offer, price }: Props) {
+export function BookingForm({ room, arrive, leave, guests, offer, price }: Props) {
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
   const router = useRouter();
@@ -76,8 +76,12 @@ export function BookingForm({ room, arrive, leave, adults, childCount, offer, pr
       <input type="hidden" name="room" value={room} />
       <input type="hidden" name="arrive" value={arrive} />
       <input type="hidden" name="leave" value={leave} />
-      <input type="hidden" name="adults" value={adults} />
-      <input type="hidden" name="children" value={childCount} />
+      {guests && (
+        <>
+          <input type="hidden" name="adults" value={guests.adults} />
+          <input type="hidden" name="children" value={guests.children} />
+        </>
+      )}
       <input type="hidden" name="total" value={price.totalCents} />
       <div className="trap" aria-hidden="true">
         <input name="website" tabIndex={-1} autoComplete="off" aria-label="Leave this empty" />

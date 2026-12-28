@@ -127,6 +127,11 @@ describe("booking a hotel room on the website", () => {
     expect(await fullNights(db, [SUITE], "2027-01-01")).toHaveLength(3);
   });
 
+  it("asks how many guests are coming, because each room has a limit", async () => {
+    expect(await start({ adults: 0 })).toEqual({ ok: false, reason: "dates" });
+    expect(await start({ adults: 12 })).toEqual({ ok: false, reason: "dates" });
+  });
+
   it("charges the card and gives the guest one profile, however often they come", async () => {
     for (const dates of [{}, { arrive: "2027-03-03", leave: "2027-03-06" }]) {
       const result = await start(dates);

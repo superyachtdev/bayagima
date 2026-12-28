@@ -88,8 +88,8 @@ const stay = (arrive = "2027-02-03", leave = "2027-02-06", more: Partial<Stay> =
   arrive,
   leave,
   room: VILLA,
-  adults: 2,
-  children: 1,
+  adults: 0,
+  children: 0,
   name: "Test Guest",
   email: "guest@example.com",
   phone: "+61 400 000 000",
@@ -173,11 +173,10 @@ describe("booking the villa", () => {
     expect(await refusal(stay())).toBe("unsure");
   });
 
-  it("refuses wrong prices, short stays, short notice and too many guests", async () => {
+  it("refuses wrong prices, short stays and short notice", async () => {
     expect(await refusal(stay(undefined, undefined, { total: 100 }))).toBe("price");
     expect(await refusal(stay("2027-02-03", "2027-02-04", { total: 103900 }))).toBe("dates");
     expect(await refusal(stay("2027-01-01", "2027-01-04"))).toBe("dates");
-    expect(await refusal(stay(undefined, undefined, { adults: 12 }))).toBe("dates");
     await saveRoomType(db, VILLA, { bookable: false });
     expect(await refusal(stay())).toBe("closed");
   });

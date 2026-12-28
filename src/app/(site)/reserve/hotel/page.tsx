@@ -167,8 +167,7 @@ async function Rooms({ stay, offer, today, roomId }: RoomsProps) {
             room={chosen.room.id}
             arrive={arrive}
             leave={leave}
-            adults={adults}
-            childCount={childCount}
+            guests={{ adults, children: childCount }}
             offer={chosen.offer}
             price={chosen.price}
           />

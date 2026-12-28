@@ -15,17 +15,14 @@ export const site = {
 };
 
 export const villa = {
-  maxGuests: 12,
   airbnb: "https://www.airbnb.com/rooms/47848874",
   /** Copied from the Airbnb listing by hand. */
   rating: { score: "4.98", reviews: 56 },
 };
 
-export function airbnbStay(arrive: Day, leave: Day, adults: number, children: number): string {
+export function airbnbStay(arrive: Day, leave: Day): string {
   const url = new URL(villa.airbnb);
   url.searchParams.set("check_in", arrive);
   url.searchParams.set("check_out", leave);
-  url.searchParams.set("adults", String(adults));
-  url.searchParams.set("children", String(children));
   return url.href;
 }

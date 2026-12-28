@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { BookingForm } from "./booking-form";
-import { Counter, StayCalendar } from "./stay-calendar";
+import { StayCalendar } from "./stay-calendar";
 import { airbnbStay, villa } from "@/content/site";
 import type { Availability } from "@/lib/availability";
 import { addDays, formatDay, nightsBetween, type Day } from "@/lib/dates";
@@ -22,14 +22,11 @@ export function DatePicker({ today, availability, offer, children }: Props) {
   const { blocks, confirmed } = availability;
   const [arrive, setArrive] = useState<Day | null>(null);
   const [leave, setLeave] = useState<Day | null>(null);
-  const [adults, setAdults] = useState(2);
-  const [childCount, setChildCount] = useState(0);
   const firstArrival = offer ? addDays(today, offer.rates.noticeDays) : today;
   const price = offer && arrive && leave ? quote(offer.rates, arrive, leave) : null;
   const minNights = offer && arrive ? quote(offer.rates, arrive, addDays(arrive, 1)).minNights : 1;
-  const full = adults + childCount >= villa.maxGuests;
 
-  const airbnb = arrive && leave && airbnbStay(arrive, leave, adults, childCount);
+  const airbnb = arrive && leave && airbnbStay(arrive, leave);
   const long = (day: Day) => formatDay(day, { weekday: "long", day: "numeric", month: "long" });
   let summary = "Choose your check-in and check-out dates.";
   if (arrive) {
@@ -73,8 +70,6 @@ export function DatePicker({ today, availability, offer, children }: Props) {
           <p className="slip__say" aria-live="polite">
             {summary}
           </p>
-          <Counter name="Adults" value={adults} min={1} full={full} onChange={setAdults} />
-          <Counter name="Children" value={childCount} min={0} full={full} onChange={setChildCount} />
           {offer && !price && (
             <p className="slip__rate">
               {money(offer.rates.nightlyCents, offer.rates.currency)} a night
@@ -86,8 +81,6 @@ export function DatePicker({ today, availability, offer, children }: Props) {
               room="villa"
               arrive={arrive}
               leave={leave}
-              adults={adults}
-              childCount={childCount}
               offer={offer}
               price={price}
             />
