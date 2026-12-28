@@ -8,6 +8,7 @@ import { whoIs, type StaffMember } from "@/lib/staff";
 export const SESSION_COOKIE = "staff";
 
 export const currentStaff = cache(async (): Promise<StaffMember | null> => {
+  // Cookies come first: they tell Next.js not to build these pages ahead, without a database.
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   return whoIs(getDb(), token);
 });

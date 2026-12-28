@@ -2,11 +2,26 @@ import Link from "next/link";
 import { leave } from "@/app/staff/actions";
 import type { StaffMember } from "@/lib/staff";
 
-const PAGES = [
-  { href: "/staff", name: "Bookings" },
-  { href: "/staff/dates", name: "Dates" },
-  { href: "/staff/rates", name: "Rates", managers: true },
-  { href: "/staff/logins", name: "Logins", managers: true },
+const GROUPS = [
+  {
+    name: "Hotel",
+    pages: [
+      { href: "/staff/today", name: "Today" },
+      { href: "/staff/calendar", name: "Calendar" },
+      { href: "/staff/guests", name: "Guests" },
+      { href: "/staff/rooms", name: "Rooms", managers: true },
+      { href: "/staff/rates?room=hotel", name: "Rates", managers: true },
+    ],
+  },
+  {
+    name: "Villa",
+    pages: [
+      { href: "/staff", name: "Bookings" },
+      { href: "/staff/dates", name: "Dates" },
+      { href: "/staff/rates", name: "Rates", managers: true },
+    ],
+  },
+  { name: "Team", pages: [{ href: "/staff/logins", name: "Logins", managers: true }] },
 ];
 
 export function Bar({ who, here }: { who: StaffMember; here: string }) {
@@ -14,15 +29,26 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
     <header className="bar">
       <b>Bayagima</b>
       <nav aria-label="Backend">
-        {PAGES.filter((page) => !page.managers || who.role === "manager").map((page) => (
-          <Link
-            key={page.href}
-            href={page.href}
-            aria-current={page.href === here ? "page" : undefined}
-          >
-            {page.name}
-          </Link>
-        ))}
+        {GROUPS.map((group) => {
+          const pages = group.pages.filter((page) => !page.managers || who.role === "manager");
+          return (
+            pages.length > 0 && (
+              <div key={group.name}>
+                <small>{group.name}</small>
+                {pages.map((page) => (
+                  <Link
+                    key={page.href}
+                    href={page.href}
+                    aria-label={`${group.name}: ${page.name}`}
+                    aria-current={page.href === here ? "page" : undefined}
+                  >
+                    {page.name}
+                  </Link>
+                ))}
+              </div>
+            )
+          );
+        })}
       </nav>
       <form action={leave}>
         <span>{who.name}</span>

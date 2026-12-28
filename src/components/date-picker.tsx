@@ -2,23 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import { BookingForm } from "./booking-form";
+import { Counter, StayCalendar } from "./stay-calendar";
 import { airbnbStay, villa } from "@/content/site";
 import type { Availability } from "@/lib/availability";
-import {
-  addDays,
-  formatDay,
-  monthAt,
-  nightsBetween,
-  nightTaken,
-  stayIsFree,
-  type Day,
-} from "@/lib/dates";
+import { addDays, formatDay, nightsBetween, type Day } from "@/lib/dates";
 import type { Offer } from "@/lib/offer";
 import { countNights, money, quote } from "@/lib/rates";
-
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-/** Airbnb opens dates up to two years ahead. The calendar shows two months at a time. */
-const LAST_OFFSET = 22;
 
 type Props = {
   today: Day;
@@ -31,7 +20,6 @@ type Props = {
 /** The villa's calendar and the guest's stay. `children` is the photo at the top of the stay. */
 export function DatePicker({ today, availability, offer, children }: Props) {
   const { blocks, confirmed } = availability;
-  const [offset, setOffset] = useState(0);
   const [arrive, setArrive] = useState<Day | null>(null);
   const [leave, setLeave] = useState<Day | null>(null);
   const [adults, setAdults] = useState(2);
@@ -53,75 +41,21 @@ export function DatePicker({ today, availability, offer, children }: Props) {
     summary = `${long(arrive)} to ${long(leave)}, ${countNights(nights)}.`;
   }
 
-  const renderDay = (day: Day) => {
-    const past = day < firstArrival;
-    const taken = nightTaken(blocks, day);
-    // The morning a taken stretch begins is still a good day to leave.
-    const canLeave = arrive !== null && !leave && day > arrive && stayIsFree(blocks, arrive, day);
-    const tooShort = canLeave && arrive !== null && nightsBetween(arrive, day) < minNights;
-    const isEnd = day === arrive || day === leave;
-
-    let look = "day";
-    if (day === arrive) look += " end-a";
-    else if (day === leave) look += " end-b";
-    else if (arrive && leave && arrive < day && day < leave) look += " held";
-    else if (past) look += " past";
-    else if (taken) look += " taken";
-    else if (tooShort) look += " past";
-
-    return (
-      <button
-        key={day}
-        type="button"
-        className={look}
-        disabled={past || tooShort || (taken && !canLeave)}
-        aria-pressed={isEnd}
-        aria-label={formatDay(day, { day: "numeric", month: "long" }) + (taken ? ", booked" : "")}
-        onClick={() => {
-          if (canLeave) {
-            setLeave(day);
-          } else {
-            setArrive(day);
-            setLeave(null);
-          }
-        }}
-      >
-        {Number(day.slice(8))}
-      </button>
-    );
-  };
-
   return (
     <div className="desk">
       <section aria-label="Calendar">
-        <div className="months">
-          {[monthAt(today, offset), monthAt(today, offset + 1)].map((month) => (
-            <div className="month" key={month.name}>
-              <h2>{month.name}</h2>
-              <div className="month__grid">
-                {WEEKDAYS.map((name) => (
-                  <span key={name}>{name}</span>
-                ))}
-                {Array.from({ length: month.blanks }, (_, i) => (
-                  <i key={i} />
-                ))}
-                {month.days.map(renderDay)}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="turn">
-          <button type="button" disabled={offset === 0} onClick={() => setOffset(offset - 1)}>
-            Previous
-          </button>
-          <button
-            type="button"
-            disabled={offset === LAST_OFFSET}
-            onClick={() => setOffset(offset + 1)}
-          >
-            Next
-          </button>
-        </div>
+        <StayCalendar
+          today={today}
+          firstArrival={firstArrival}
+          blocks={blocks}
+          minNights={minNights}
+          arrive={arrive}
+          leave={leave}
+          onChoose={(first, last) => {
+            setArrive(first);
+            setLeave(last);
+          }}
+        />
         <p className="note">
           {blocks.length > 0 && "Crossed-out nights are booked. "}
           {confirmed
@@ -149,6 +83,7 @@ export function DatePicker({ today, availability, offer, children }: Props) {
           )}
           {offer && price && arrive && leave && (
             <BookingForm
+              room="villa"
               arrive={arrive}
               leave={leave}
               adults={adults}
@@ -180,41 +115,6 @@ export function DatePicker({ today, availability, offer, children }: Props) {
           )}
         </div>
       </aside>
-    </div>
-  );
-}
-
-type CounterProps = {
-  name: string;
-  value: number;
-  min: number;
-  full: boolean;
-  onChange: (value: number) => void;
-};
-
-function Counter({ name, value, min, full, onChange }: CounterProps) {
-  return (
-    <div className="who">
-      <span>{name}</span>
-      <span>
-        <button
-          type="button"
-          aria-label={`Fewer ${name.toLowerCase()}`}
-          disabled={value <= min}
-          onClick={() => onChange(value - 1)}
-        >
-          −
-        </button>
-        <b aria-live="polite">{value}</b>
-        <button
-          type="button"
-          aria-label={`More ${name.toLowerCase()}`}
-          disabled={full}
-          onClick={() => onChange(value + 1)}
-        >
-          +
-        </button>
-      </span>
     </div>
   );
 }

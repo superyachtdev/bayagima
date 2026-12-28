@@ -10,6 +10,8 @@ export type Rates = {
   cleaningCents: number;
   minNights: number;
   noticeDays: number;
+  /** A percentage off each night of a longer stay. */
+  longStay: { nights: number; percent: number } | null;
   periods: Period[];
 };
 
@@ -19,6 +21,8 @@ export type Quote = {
   lines: { nights: number; nightlyCents: number }[];
   cleaningCents: number;
   totalCents: number;
+  /** The discount for a longer stay, already in the prices above. */
+  percentOff: number;
   /** The shortest stay for this arrival date. The stay cannot be booked if it is shorter. */
   minNights: number;
 };
@@ -26,9 +30,11 @@ export type Quote = {
 export function quote(rates: Rates, arrive: Day, leave: Day): Quote {
   const periodOf = (night: Day) => rates.periods.find((p) => p.start <= night && night < p.end);
   const nights = nightsBetween(arrive, leave);
+  const percentOff = rates.longStay && nights >= rates.longStay.nights ? rates.longStay.percent : 0;
   const lines: Quote["lines"] = [];
   for (let i = 0; i < nights; i++) {
-    const { nightlyCents } = periodOf(addDays(arrive, i)) ?? rates;
+    const full = (periodOf(addDays(arrive, i)) ?? rates).nightlyCents;
+    const nightlyCents = Math.round((full * (100 - percentOff)) / 100);
     const line = lines.find((l) => l.nightlyCents === nightlyCents);
     if (line) line.nights++;
     else lines.push({ nights: 1, nightlyCents });
@@ -38,6 +44,7 @@ export function quote(rates: Rates, arrive: Day, leave: Day): Quote {
     lines,
     cleaningCents: rates.cleaningCents,
     totalCents: lines.reduce((sum, l) => sum + l.nights * l.nightlyCents, rates.cleaningCents),
+    percentOff,
     minNights: (periodOf(arrive) ?? rates).minNights,
   };
 }

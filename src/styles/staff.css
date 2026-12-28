@@ -227,3 +227,178 @@
   background: var(--brand);
   color: #fff;
 }
+.bar nav div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.bar nav div + div {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+.bar small {
+  font-size: 14px;
+  color: var(--muted);
+}
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin-top: 18px;
+}
+.adm .kinds a {
+  padding: 9px 0;
+  text-decoration: none;
+  border-bottom: 2px solid var(--line);
+}
+.adm .kinds [aria-current="page"] {
+  border-color: var(--brand);
+}
+.adm .inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.adm .inline input,
+.adm .inline select {
+  width: auto;
+  margin: 0;
+}
+.adm .turns {
+  margin: 12px 0;
+}
+.adm .warn {
+  color: #8a2f22;
+}
+.adm .facts {
+  margin: 20px 0;
+}
+.adm .facts div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+/* The hotel calendar: a row for each room, a column for each night. */
+.adm main.wide {
+  max-width: 1500px;
+}
+.key--held {
+  background: #fff;
+  border: 1px dashed var(--brand);
+}
+.key--closed,
+.adm .is-closed {
+  background: #d9dcd9;
+}
+.line {
+  overflow-x: auto;
+  margin: 18px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.line__in {
+  min-width: calc(130px + var(--days) * 62px);
+}
+.line__row {
+  display: grid;
+  grid-template-columns: 130px repeat(var(--days), minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+.line__head {
+  border-top: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+}
+.line__head span {
+  padding: 8px 0;
+}
+.line__head .is-today {
+  background: var(--brand);
+  color: #fff;
+}
+.line__row b {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  grid-column: 1;
+  grid-row: 1;
+  padding: 10px 14px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.adm .line h2 {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  margin: 0;
+  padding: 12px 14px 4px;
+  font-size: 20px;
+}
+.line__free {
+  grid-row: 1;
+  min-height: 44px;
+  border-left: 1px solid var(--line);
+}
+.line__free[href]:hover {
+  background: var(--mist);
+}
+.adm .line__stay {
+  grid-row: 1;
+  z-index: 1;
+  align-self: center;
+  margin: 0 3px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adm .line__stay.is-held {
+  background: #fff;
+  color: var(--ink);
+  border: 1px dashed var(--brand);
+}
+.adm .line__stay.is-closed {
+  background: #d9dcd9;
+  color: var(--ink);
+}
+.adm .line__stay.from-earlier {
+  margin-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.adm .line__stay.to-later {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+@media (max-width: 700px) {
+  .bar nav {
+    order: 1;
+    flex: 0 0 100%;
+  }
+  .bar form {
+    margin-left: auto;
+  }
+  .bar nav div + div {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .bar small {
+    width: 40px;
+  }
+}

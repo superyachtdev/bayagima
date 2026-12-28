@@ -1,12 +1,15 @@
 import "server-only";
+import { cache } from "react";
 import { getDb, type Db } from "@/db";
 import { VILLA } from "./availability";
 import { nameOf, releaseOldHolds, type Services } from "./bookings";
-import { readRoomType, type RoomType } from "./rate-store";
+import { fullNights, HOTEL, readHotel, type Hotel } from "./hotel";
+import { readRoomType, readRoomTypes, type RoomType } from "./rate-store";
+import type { Block, Day } from "./dates";
 import type { Rates } from "./rates";
 import { getStripe, inTestMode } from "./stripe";
 
-/** What a guest needs to book the villa here. */
+/** What a guest needs to book here. */
 export type Offer = { rates: Rates; terms: string; testMode: boolean };
 
 /** What still has to happen before guests can book here. Empty when they can. */
@@ -38,3 +41,48 @@ export async function getVillaOffer(): Promise<Offer | null> {
     return null;
   }
 }
+
+/** The same for the hotel. It has nothing to do with Airbnb. */
+export function whatHotelIsMissing({ opensOn, types }: Hotel): string[] {
+  return [
+    !getStripe() && "Add Stripe’s two keys in Cloudflare.",
+    !opensOn && "Set the opening date.",
+    !types.some((t) => t.terms) && "Write the cancellation terms, on the Rates page.",
+    !types.some((t) => t.bookable) && "Turn on “Take bookings on the website”, on the Rates page.",
+  ].filter((step) => step !== false);
+}
+
+export type HotelOffer = {
+  opensOn: Day;
+  /** Nights with no room left at all. */
+  full: Block[];
+  types: { room: RoomType; offer: Offer }[];
+};
+
+/** Null until the hotel can be booked here. Guests can then only leave their email. */
+export const getHotelOffer = cache(async (today: Day): Promise<HotelOffer | null> => {
+  try {
+    const services = getServices();
+    if (!services) return null;
+    const { db } = services;
+    const hotel = await readHotel(db);
+    if (whatHotelIsMissing(hotel).length > 0 || !hotel.opensOn) return null;
+    await releaseOldHolds(services);
+    const onSale = (await readRoomTypes(db, HOTEL)).filter(({ room }) => room.bookable && room.terms);
+    return {
+      opensOn: hotel.opensOn,
+      full: await fullNights(
+        db,
+        onSale.map(({ room }) => room.id),
+        today,
+      ),
+      types: onSale.map(({ room, rates }) => ({
+        room,
+        offer: { rates, terms: room.terms, testMode: inTestMode() },
+      })),
+    };
+  } catch (error) {
+    console.error("Hotel booking is unavailable:", nameOf(error));
+    return null;
+  }
+});

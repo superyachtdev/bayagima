@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 
 const time = () => integer({ mode: "timestamp_ms" });
 
@@ -37,6 +37,8 @@ export const calendarBlocks = sqliteTable(
 export const properties = sqliteTable("properties", {
   id: text().primaryKey(),
   name: text().notNull(),
+  /** The first night guests can stay. Empty when it is open already, as the villa is. */
+  opensOn: text(),
 });
 
 /**
@@ -49,19 +51,55 @@ export const roomTypes = sqliteTable("room_types", {
     .notNull()
     .references(() => properties.id),
   name: text().notNull(),
-  units: integer().notNull().default(1),
+  /** Shown to guests, such as "One king bed". */
+  beds: text().notNull().default(""),
+  about: text().notNull().default(""),
   maxGuests: integer().notNull(),
   currency: text().notNull().default("usd"),
   offPeakCents: integer().notNull(),
   peakCents: integer().notNull(),
   cleaningCents: integer().notNull().default(0),
   minNights: integer().notNull().default(1),
+  /** A percentage off every night of a stay this long or longer. No offer while either is 0. */
+  longStayNights: integer().notNull().default(0),
+  longStayPercent: integer().notNull().default(0),
   /** How many days ahead a guest must book. */
   noticeDays: integer().notNull().default(1),
   /** The cancellation terms a guest agrees to. */
   terms: text().notNull().default(""),
   /** Whether guests can book and pay on this site. */
   bookable: integer({ mode: "boolean" }).notNull().default(false),
+});
+
+/** The rooms of each type. `unit` counts from 1 and never changes, because sold nights refer to it. */
+export const rooms = sqliteTable(
+  "rooms",
+  {
+    id: integer().primaryKey(),
+    roomTypeId: text()
+      .notNull()
+      .references(() => roomTypes.id),
+    unit: integer().notNull(),
+    name: text().notNull(),
+    /** False once we stop using the room. */
+    active: integer({ mode: "boolean" }).notNull().default(true),
+  },
+  (t) => [unique("rooms_type_unit").on(t.roomTypeId, t.unit)],
+);
+
+/** One profile for each person, across all their stays. Emails are stored in lower case. */
+export const guests = sqliteTable("guests", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  email: text().unique(),
+  phone: text().notNull().default(""),
+  country: text().notNull().default(""),
+  allergies: text().notNull().default(""),
+  preferences: text().notNull().default(""),
+  notes: text().notNull().default(""),
+  createdAt: time()
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
 });
 
 /**
@@ -89,7 +127,9 @@ export const ratePeriods = sqliteTable(
 );
 
 /**
- * `held` waits for the payment, `confirmed` is paid. The others no longer hold any nights:
+ * `held` waits for the payment. `confirmed` is paid, or was taken by staff, who may collect the
+ * money later. `closed` is not a guest: we keep the room empty, and `note` says why. It is here so
+ * that it uses the same lock on nights. The others no longer hold any nights:
  * `expired` was never paid, `clashed` lost its dates to Airbnb and was not charged, and
  * `cancelled` was called off by us. The price and the terms stay as the guest agreed to them.
  */
@@ -101,7 +141,10 @@ export const bookings = sqliteTable(
     roomTypeId: text()
       .notNull()
       .references(() => roomTypes.id),
-    status: text({ enum: ["held", "confirmed", "expired", "clashed", "cancelled"] }).notNull(),
+    /** Empty until the booking is confirmed, so people who never paid get no profile. */
+    guestId: text().references(() => guests.id, { onDelete: "set null" }),
+    source: text({ enum: ["website", "staff"] }).notNull().default("website"),
+    status: text({ enum: ["held", "confirmed", "closed", "expired", "clashed", "cancelled"] }).notNull(),
     startsOn: text().notNull(),
     endsOn: text().notNull(),
     adults: integer().notNull(),
@@ -112,6 +155,7 @@ export const bookings = sqliteTable(
     note: text().notNull(),
     currency: text().notNull(),
     totalCents: integer().notNull(),
+    paidCents: integer().notNull().default(0),
     refundedCents: integer().notNull().default(0),
     terms: text().notNull(),
     stripeSession: text(),
@@ -125,7 +169,7 @@ export const bookings = sqliteTable(
   ],
 );
 
-/** One row for each room and night that is sold. The key makes a double booking impossible. */
+/** One row for each room and night that is not free. The key makes a double booking impossible. */
 export const bookingNights = sqliteTable(
   "booking_nights",
   {

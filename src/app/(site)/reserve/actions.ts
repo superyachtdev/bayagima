@@ -1,11 +1,13 @@
 "use server";
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { letGo, nameOf, readBooking, startBooking, Stay } from "@/lib/bookings";
 import { getServices } from "@/lib/offer";
 import { withinLimit } from "@/lib/limits";
+import { siteUrl } from "@/lib/site-url";
+import { VILLA } from "@/lib/availability";
 
 export type BookState = {
   problem?: "form" | "closed" | "dates" | "taken" | "price" | "unsure" | "failed" | "busy";
@@ -78,16 +80,13 @@ export async function pay(form: FormData): Promise<void> {
 export async function chooseOtherDates(form: FormData): Promise<void> {
   const id = String(form.get("id") ?? "");
   const services = getServices();
+  let next = "/reserve";
   if (services) {
     await letGo(services, id);
+    const booking = await readBooking(services.db, id);
     // They may have paid in another tab. Then the booking stands.
-    if ((await readBooking(services.db, id))?.status === "confirmed") redirect(pageOf(id));
+    if (booking?.status === "confirmed") redirect(pageOf(id));
+    if (booking && booking.roomTypeId !== VILLA) next = "/reserve/hotel";
   }
-  redirect("/reserve");
-}
-
-async function siteUrl(): Promise<string> {
-  if (process.env.SITE_URL) return process.env.SITE_URL;
-  const sent = await headers();
-  return `${sent.get("x-forwarded-proto") ?? "https"}://${sent.get("host")}`;
+  redirect(next);
 }

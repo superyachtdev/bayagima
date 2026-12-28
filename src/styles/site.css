@@ -1436,3 +1436,57 @@ figcaption {
     grid-template-columns: 1fr;
   }
 }
+
+/* The hotel's rooms, once a guest has chosen dates */
+.slip--low {
+  border-radius: 14px;
+}
+.pick {
+  margin-top: clamp(48px, 6vw, 84px);
+}
+.pick h2 {
+  font-size: clamp(30px, 3.4vw, 44px);
+  margin-bottom: 14px;
+}
+.pick h3 {
+  font-size: 28px;
+  margin-bottom: 4px;
+}
+.pick li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 12px 40px;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: lining-nums;
+}
+.pick li .go {
+  margin-top: 12px;
+}
+.pick__no {
+  color: var(--muted);
+}
+.pick__book {
+  max-width: 560px;
+  padding-top: 34px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 110px;
+}
+.pick__book .go {
+  margin-top: 18px;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 700px) {
+  .pick li {
+    grid-template-columns: 1fr;
+  }
+}
+.soon p + p .go {
+  margin-top: 22px;
+}

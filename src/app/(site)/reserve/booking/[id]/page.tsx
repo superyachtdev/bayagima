@@ -4,8 +4,11 @@ import { notFound } from "next/navigation";
 import { chooseOtherDates, pay } from "../../actions";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
+import { VILLA } from "@/lib/availability";
 import { describePrice, describeStay, nameOf, readBooking, settle } from "@/lib/bookings";
 import { getServices } from "@/lib/offer";
+import { readRoomType } from "@/lib/rate-store";
+import { money } from "@/lib/rates";
 
 export const metadata: Metadata = {
   title: "Your booking",
@@ -19,7 +22,8 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
   const { id } = await params;
   const db = getDb();
   let booking = await readBooking(db, id);
-  if (!booking) notFound();
+  // A room we closed ourselves is not a booking.
+  if (!booking || booking.status === "closed") notFound();
 
   const services = getServices();
   if (booking.status === "held" && services) {
@@ -34,8 +38,11 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
 
   const stay = describeStay(booking);
   const total = describePrice(booking);
+  const isVilla = booking.roomTypeId === VILLA;
+  const { room } = await readRoomType(db, booking.roomTypeId);
+  const owed = booking.totalCents - booking.paidCents;
   const chooseAgain = (
-    <Link href="/reserve" className="go">
+    <Link href={isVilla ? "/reserve" : "/reserve/hotel"} className="go">
       Choose other dates
     </Link>
   );
@@ -46,15 +53,17 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
         <>
           <h1>Your stay is booked</h1>
           <p>
-            Thank you, {booking.name}. The villa is yours from {stay}. Stripe will email your
-            receipt to {booking.email}.
+            Thank you, {booking.name}.{" "}
+            {isVilla ? `The villa is yours from ${stay}.` : `Your ${room.name} is booked from ${stay}.`}
+            {booking.stripePayment && ` Stripe will email your receipt to ${booking.email}.`}
           </p>
           <dl>
             <Fact name="Booking reference">{booking.reference}</Fact>
             <Fact name="Guests">{booking.adults + booking.children}</Fact>
-            <Fact name="Paid">{total}</Fact>
-            <Fact name="Address">{site.address}</Fact>
-            <Fact name="Cancellation">{booking.terms}</Fact>
+            <Fact name="Paid">{money(booking.paidCents, booking.currency)}</Fact>
+            {owed > 0 && <Fact name="Still to pay">{money(owed, booking.currency)}</Fact>}
+            {isVilla && <Fact name="Address">{site.address}</Fact>}
+            {booking.terms && <Fact name="Cancellation">{booking.terms}</Fact>}
           </dl>
           <p>
             Questions, or something to change? Email{" "}
@@ -67,8 +76,20 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
         <>
           <h1>Not paid yet</h1>
           <p>
-            We’re keeping {stay} for you for about half an hour. The total is {total}. If you’ve
-            just paid, open this page again in a minute.
+            We’re keeping {isVilla ? "the villa" : `a ${room.name}`} for you from {stay}, until{" "}
+            {booking.heldUntil.toLocaleString("en-GB", {
+              timeZone: "Asia/Colombo",
+              weekday: "long",
+              hour: "numeric",
+              minute: "2-digit",
+            })}{" "}
+            Sri Lanka time. The total is {total}. If you’ve just paid, open this page again in a
+            minute.
+          </p>
+          {booking.terms && <p>By paying, you agree to these cancellation terms: {booking.terms}</p>}
+          <p>
+            {booking.adults + booking.children}{" "}
+            {booking.adults + booking.children === 1 ? "guest" : "guests"}, booked for {booking.name}.
           </p>
           <form action={pay}>
             <input type="hidden" name="id" value={id} />
@@ -102,7 +123,7 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
           <p>
             Your stay from {stay} was cancelled.
             {booking.refundedCents > 0 &&
-              ` We refunded ${describePrice({ ...booking, totalCents: booking.refundedCents })} to your card. Banks can take a week or two to show it.`}
+              ` We refunded ${money(booking.refundedCents, booking.currency)}.${booking.stripePayment ? " Banks can take a week or two to show it." : ""}`}
           </p>
           {chooseAgain}
         </>
