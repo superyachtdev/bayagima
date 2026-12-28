@@ -2,8 +2,9 @@
 
 The website for Bayagima in Ahangama, Sri Lanka: the villa, and the fourteen-bedroom hotel that is being built.
 
-- **Villa**: guests pick their dates here and finish the booking on Airbnb. The calendar is copied from Airbnb.
-- **Hotel**: collects emails until it opens. It will be booked and paid for directly on this site.
+- **Villa**: guests book the whole villa here once direct booking is turned on, and on Airbnb. The two calendars are linked.
+- **Hotel**: collects emails until booking is turned on. Then guests choose a room type, and pay on this site.
+- **Backend**: at `/staff`, for bookings, rates, rooms and guests.
 
 Built with Next.js and TypeScript. It runs on Cloudflare, with Cloudflare D1 as the database.
 
@@ -84,6 +85,26 @@ Emails are saved in the `hotel_signups` table. To read them, open `bayagima-db` 
 select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_signups order by created_at;
 ```
 
+## The backend
+
+`/staff` has two halves that share only the logins. The villa is let as a whole, so it keeps its own bookings, dates and rates. The hotel has:
+
+| Page | What it is for |
+| --- | --- |
+| Today | Who arrives, leaves and stays, allergies, and money still to pay |
+| Calendar | Every room and night. Click an empty night to add a booking, or a booking to move, change or cancel it |
+| Guests | One profile for each person, with their stays |
+| Rooms | Room types, rooms and the opening date (managers) |
+| Rates | Peak, off-peak and own prices, longer stays, terms (managers) |
+
+The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
+
+How it fits together:
+
+- `booking_nights` has one row for each room and night, and the database refuses a second one. Closed rooms use the same rows, so nothing can be sold twice (`src/lib/hotel.ts`, `src/lib/bookings.ts`).
+- Guests book a room type. The site picks the room that leaves the fewest odd gaps (`src/lib/rooms.ts`), and staff can move them.
+- What staff do with bookings is in `src/lib/front-desk.ts`, and guest profiles are in `src/lib/guests.ts`.
+
 ## What comes next
 
-Rooms, rates, reservations and guests for the hotel will be new tables in the same database, with Stripe taking the payments. The villa's calendar already lives there, so a later property management system can read everything in one place.
+Bills, housekeeping and orders at the pool, in the same database and backend.

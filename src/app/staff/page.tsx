@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
-import { cancel } from "./actions";
 import { requireStaff } from "./session";
 import { Bar } from "@/components/staff/bar";
-import { ResultForm } from "@/components/staff/result-form";
+import { Cancel } from "@/components/staff/cancel";
 import { getDb } from "@/db";
 import { bookings } from "@/db/schema";
 import { VILLA } from "@/lib/availability";
@@ -14,13 +13,13 @@ import {
   releaseOldHolds,
   type Booking,
 } from "@/lib/bookings";
-import { nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { todayInSriLanka } from "@/lib/dates";
 import { getServices, whatIsMissing } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
 import { inTestMode } from "@/lib/stripe";
 
-export const metadata: Metadata = { title: "Bookings" };
+export const metadata: Metadata = { title: "Villa bookings" };
 
 export default async function BookingsPage() {
   const who = await requireStaff();
@@ -34,15 +33,24 @@ export default async function BookingsPage() {
     db
       .select()
       .from(bookings)
-      .where(and(inArray(bookings.status, ["held", "confirmed"]), gte(bookings.endsOn, today)))
+      .where(
+        and(
+          eq(bookings.roomTypeId, VILLA),
+          inArray(bookings.status, ["held", "confirmed"]),
+          gte(bookings.endsOn, today),
+        ),
+      )
       .orderBy(bookings.startsOn),
     db
       .select()
       .from(bookings)
       .where(
-        or(
-          eq(bookings.status, "cancelled"),
-          and(eq(bookings.status, "confirmed"), lt(bookings.endsOn, today)),
+        and(
+          eq(bookings.roomTypeId, VILLA),
+          or(
+            eq(bookings.status, "cancelled"),
+            and(eq(bookings.status, "confirmed"), lt(bookings.endsOn, today)),
+          ),
         ),
       )
       .orderBy(desc(bookings.startsOn))
@@ -58,7 +66,7 @@ export default async function BookingsPage() {
     <>
       <Bar who={who} here="/staff" />
       <main>
-        <h1>Bookings</h1>
+        <h1>The Villa: bookings</h1>
         {missing.length > 0 ? (
           <div className="bad">
             <p>Guests can’t book on the website yet. They are sent to Airbnb. Still to do:</p>
@@ -135,26 +143,5 @@ function Card({ booking: b, clash, children }: CardProps) {
       </p>
       {children}
     </article>
-  );
-}
-
-function Cancel({ booking: b, today }: { booking: Booking; today: string }) {
-  const days = nightsBetween(today, b.startsOn);
-  return (
-    <details>
-      <summary>Cancel this booking</summary>
-      <ResultForm action={cancel}>
-        <p>
-          Check-in is {days > 0 ? `in ${days} days` : "today or has passed"}. The guest agreed to: “
-          {b.terms}”
-        </p>
-        <input type="hidden" name="id" value={b.id} />
-        <label>
-          Refund, up to {describePrice(b)}
-          <input name="refund" inputMode="decimal" required placeholder="0" />
-        </label>
-        <button className="stop">Cancel the booking and refund</button>
-      </ResultForm>
-    </details>
   );
 }

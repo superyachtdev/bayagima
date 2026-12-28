@@ -7,11 +7,11 @@ import { Bar } from "@/components/staff/bar";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { bookings, calendarBlocks, calendarFeeds } from "@/db/schema";
-import { AIRBNB_FEED, OWN_FEED, syncVillaCalendar } from "@/lib/availability";
+import { AIRBNB_FEED, OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { describeStay } from "@/lib/bookings";
 import { todayInSriLanka } from "@/lib/dates";
 
-export const metadata: Metadata = { title: "Dates" };
+export const metadata: Metadata = { title: "Villa dates" };
 
 export default async function DatesPage() {
   const who = await requireStaff();
@@ -24,7 +24,13 @@ export default async function DatesPage() {
     db
       .select()
       .from(bookings)
-      .where(and(eq(bookings.status, "confirmed"), gt(bookings.endsOn, today))),
+      .where(
+        and(
+          eq(bookings.roomTypeId, VILLA),
+          eq(bookings.status, "confirmed"),
+          gt(bookings.endsOn, today),
+        ),
+      ),
     db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
   ]);
   const taken = [

@@ -17,26 +17,60 @@ export async function readRoomType(db: Db, id: string): Promise<{ room: RoomType
       .orderBy(ratePeriods.startsOn),
   ]);
   if (!room) throw new Error("No such room type");
-  return {
+  return { room, rates: ratesOf(room, periods) };
+}
+
+/** Every room type of a place, with the cheapest first. */
+export async function readRoomTypes(db: Db, propertyId: string) {
+  const [types, periods] = await db.batch([
+    db
+      .select()
+      .from(roomTypes)
+      .where(eq(roomTypes.propertyId, propertyId))
+      .orderBy(roomTypes.offPeakCents, roomTypes.id),
+    db
+      .select({ period: ratePeriods })
+      .from(ratePeriods)
+      .innerJoin(roomTypes, eq(roomTypes.id, ratePeriods.roomTypeId))
+      .where(eq(roomTypes.propertyId, propertyId))
+      .orderBy(ratePeriods.startsOn),
+  ]);
+  return types.map((room) => ({
     room,
-    rates: {
-      currency: room.currency,
-      nightlyCents: room.offPeakCents,
-      cleaningCents: room.cleaningCents,
-      minNights: room.minNights,
-      noticeDays: room.noticeDays,
-      longStay:
-        room.longStayNights > 0 && room.longStayPercent > 0
-          ? { nights: room.longStayNights, percent: room.longStayPercent }
-          : null,
-      periods: periods.map((p) => ({
-        start: p.startsOn,
-        end: p.endsOn,
-        rate: p.rate,
-        nightlyCents: p.nightlyCents ?? room.peakCents,
-        minNights: p.minNights,
-      })),
-    },
+    rates: ratesOf(
+      room,
+      periods.map((p) => p.period).filter((p) => p.roomTypeId === room.id),
+    ),
+  }));
+}
+
+/** The ids of all room types in the same place, this one included. */
+export async function typesLike(db: Db, room: RoomType): Promise<string[]> {
+  const types = await db
+    .select({ id: roomTypes.id })
+    .from(roomTypes)
+    .where(eq(roomTypes.propertyId, room.propertyId));
+  return types.map((type) => type.id);
+}
+
+function ratesOf(room: RoomType, periods: (typeof ratePeriods.$inferSelect)[]): Rates {
+  return {
+    currency: room.currency,
+    nightlyCents: room.offPeakCents,
+    cleaningCents: room.cleaningCents,
+    minNights: room.minNights,
+    noticeDays: room.noticeDays,
+    longStay:
+      room.longStayNights > 0 && room.longStayPercent > 0
+        ? { nights: room.longStayNights, percent: room.longStayPercent }
+        : null,
+    periods: periods.map((p) => ({
+      start: p.startsOn,
+      end: p.endsOn,
+      rate: p.rate,
+      nightlyCents: p.nightlyCents ?? room.peakCents,
+      minNights: p.minNights,
+    })),
   };
 }
 

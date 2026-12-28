@@ -1,0 +1,184 @@
+import type { Metadata } from "next";
+import { z } from "zod";
+import { newBooking } from "../../hotel-actions";
+import { requireStaff } from "../../session";
+import { Bar } from "@/components/staff/bar";
+import { ResultForm } from "@/components/staff/result-form";
+import { getDb } from "@/db";
+import { describeStay } from "@/lib/bookings";
+import { addDays, nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { readGuest } from "@/lib/guests";
+import { freeUnitsByType, HOTEL, readHotel } from "@/lib/hotel";
+import { getStripe } from "@/lib/stripe";
+import { readRoomTypes } from "@/lib/rate-store";
+import { money, quote } from "@/lib/rates";
+
+export const metadata: Metadata = { title: "New booking" };
+
+const one = z.string().max(80).optional().catch(undefined);
+
+/** First the dates, which stay in the address, then a free room and the guest. */
+export default async function NewBookingPage({ searchParams }: PageProps<"/staff/bookings/new">) {
+  const who = await requireStaff();
+  const db = getDb();
+  const today = todayInSriLanka();
+  const query = await searchParams;
+  const day = z.iso.date().optional().catch(undefined);
+  const arrive = day.parse(query.arrive);
+  const leave = day.parse(query.leave);
+  const wanted = one.parse(query.room);
+  const guestId = one.parse(query.guest);
+  const guest = guestId ? (await readGuest(db, guestId))?.guest : undefined;
+  const nights = arrive && leave ? nightsBetween(arrive, leave) : 0;
+  const ready = arrive && leave && arrive >= today && nights > 0 && nights <= 90;
+
+  return (
+    <>
+      <Bar who={who} here="/staff/calendar" />
+      <main>
+        <h1>New hotel booking</h1>
+        {guest && <p>For {guest.name}, who has a profile.</p>}
+        <form className="row" action="/staff/bookings/new">
+          {wanted && <input type="hidden" name="room" value={wanted} />}
+          {guest && <input type="hidden" name="guest" value={guest.id} />}
+          <div className="row">
+            <label>
+              Arrives
+              <input name="arrive" type="date" min={today} required defaultValue={arrive} />
+            </label>
+            <label>
+              Leaves
+              <input
+                name="leave"
+                type="date"
+                min={addDays(today, 1)}
+                required
+                defaultValue={leave ?? (arrive && addDays(arrive, 1))}
+              />
+            </label>
+            <button className={ready ? "plain" : undefined}>Show free rooms</button>
+          </div>
+        </form>
+        {arrive && leave && !ready && (
+          <p className="bad">Please choose dates from today on, with at most 90 nights.</p>
+        )}
+        {ready && (
+          <Details
+            key={`${arrive}${leave}`}
+            arrive={arrive}
+            leave={leave}
+            wanted={wanted}
+            guest={guest}
+            manager={who.role === "manager"}
+          />
+        )}
+      </main>
+    </>
+  );
+}
+
+type DetailsProps = {
+  arrive: string;
+  leave: string;
+  wanted?: string;
+  guest?: { id: string; name: string; email: string | null; phone: string };
+  manager: boolean;
+};
+
+async function Details({ arrive, leave, wanted, guest, manager }: DetailsProps) {
+  const db = getDb();
+  const [{ types }, rates] = await Promise.all([readHotel(db), readRoomTypes(db, HOTEL)]);
+  const free = await freeUnitsByType(
+    db,
+    types.map((type) => type.id),
+    arrive,
+    leave,
+  );
+  const choices = types.flatMap((type) => {
+    const units = free.get(type.id) ?? [];
+    const found = rates.find((r) => r.room.id === type.id);
+    if (units.length === 0 || !found) return [];
+    const price = quote(found.rates, arrive, leave);
+    return [{ type, units, price: money(price.totalCents, type.currency) }];
+  });
+  if (choices.length === 0) return <p className="bad">No room is free for all of those nights.</p>;
+
+  const values = choices.flatMap((c) => c.units.map((unit) => `${c.type.id}:${unit}`));
+  const taken = wanted && !values.includes(wanted);
+  return (
+    <>
+      <h2>{describeStay({ startsOn: arrive, endsOn: leave })}</h2>
+      {taken && <p className="bad">The room you clicked is not free for all of those nights.</p>}
+      <ResultForm action={newBooking}>
+        <input type="hidden" name="arrive" value={arrive} />
+        <input type="hidden" name="leave" value={leave} />
+        {guest && <input type="hidden" name="guest" value={guest.id} />}
+        <div className="row">
+          <label>
+            Room and normal price
+            <select name="room" defaultValue={wanted && !taken ? wanted : undefined}>
+              {choices.map(({ type, units, price }) => (
+                <optgroup key={type.id} label={`${type.name}, ${price}, up to ${type.maxGuests} guests`}>
+                  <option value={`${type.id}:`}>
+                    Any {type.name}, {price}
+                  </option>
+                  {type.rooms
+                    .filter((room) => units.includes(room.unit))
+                    .map((room) => (
+                      <option key={room.id} value={`${type.id}:${room.unit}`}>
+                        {room.name}, {price}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <label>
+            Adults
+            <input name="adults" type="number" min={1} max={12} required defaultValue={2} />
+          </label>
+          <label>
+            Children
+            <input name="children" type="number" min={0} max={12} required defaultValue={0} />
+          </label>
+        </div>
+        <div className="row">
+          <label>
+            Full name
+            <input name="name" required minLength={2} maxLength={120} defaultValue={guest?.name} />
+          </label>
+          <label>
+            Email, to recognise them next time
+            <input name="email" type="email" maxLength={254} defaultValue={guest?.email ?? ""} />
+          </label>
+          <label>
+            Phone
+            <input name="phone" type="tel" maxLength={40} defaultValue={guest?.phone} />
+          </label>
+        </div>
+        <label>
+          Note
+          <textarea name="note" rows={2} maxLength={1000} />
+        </label>
+        <div className="row">
+          <label>
+            Payment
+            <select name="pay" defaultValue="later">
+              <option value="later">Book now, take the money later</option>
+              <option value="link" disabled={!getStripe()}>
+                Send a payment link, keep the room for a day
+              </option>
+            </select>
+          </label>
+          {manager && (
+            <label>
+              Agreed total, if it is not the normal price
+              <input name="agreed" inputMode="decimal" />
+            </label>
+          )}
+        </div>
+        <button>Add the booking</button>
+      </ResultForm>
+    </>
+  );
+}

@@ -145,10 +145,10 @@ export function nightAlreadySold(error: unknown): boolean {
 
 export type TypeDetails = Pick<
   typeof roomTypes.$inferSelect,
-  "name" | "beds" | "about" | "maxGuests" | "longStayNights" | "longStayPercent"
+  "name" | "beds" | "about" | "maxGuests"
 >;
 
-/** Adds a room type that costs the same as the first one, until its own rates are set. */
+/** Adds a room type that costs the same as the first one. Guests can’t book it until it is turned on. */
 export async function addRoomType(db: Db, details: TypeDetails): Promise<string> {
   const id = `hotel-${crypto.randomUUID().slice(0, 8)}`;
   const { types } = await readHotel(db);
@@ -170,6 +170,10 @@ export async function addRoom(db: Db, roomTypeId: string, name: string): Promise
   await db.insert(rooms).select(sql`
     select null, ${roomTypeId}, coalesce(max(${rooms.unit}), 0) + 1, ${name}, 1
     from ${rooms} where ${rooms.roomTypeId} = ${roomTypeId}`);
+}
+
+export async function renameRoom(db: Db, id: number, name: string): Promise<void> {
+  await db.update(rooms).set({ name }).where(eq(rooms.id, id));
 }
 
 /** Stops using a room, unless someone is booked into it from today on. */

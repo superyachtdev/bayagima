@@ -6,15 +6,15 @@ import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { Id, Money, Nights, no, Period, Price, yes, type Result } from "./forms";
 import { requireStaff, SESSION_COOKIE } from "./session";
 import { getDb } from "@/db";
 import { bookings, calendarBlocks } from "@/db/schema";
 import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { cancelBooking, describeStay, nameOf, readBooking } from "@/lib/bookings";
-import { addDays } from "@/lib/dates";
 import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
-import { markNights, readRoomType, saveRoomType } from "@/lib/rate-store";
+import { markNights, readRoomType, saveRoomType, typesLike } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
 import {
   addStaff,
@@ -25,29 +25,6 @@ import {
   signIn,
   signOut,
 } from "@/lib/staff";
-
-export type Result = { ok: boolean; message: string } | null;
-const no = (message: string): Result => ({ ok: false, message });
-const yes = (message: string): Result => {
-  refresh();
-  return { ok: true, message };
-};
-
-const Id = z.coerce.number().int().positive();
-/** "1,039" or "1039.50" typed by a person, as cents. */
-const Money = z
-  .string()
-  .trim()
-  .transform((value) => value.replace(/[$,\s]/g, ""))
-  .pipe(z.string().regex(/^\d{1,6}(\.\d{1,2})?$/))
-  .transform((value) => Math.round(Number(value) * 100));
-const Price = Money.refine((cents) => cents >= 100);
-const Nights = z.coerce.number().int().min(1).max(60);
-/** The first and the last night, as people choose them. We store the morning after instead. */
-const Period = z
-  .object({ first: z.iso.date(), last: z.iso.date() })
-  .refine((p) => p.first <= p.last)
-  .transform((p) => ({ start: p.first, end: addDays(p.last, 1) }));
 
 // ---------------------------------------------------------------- signing in
 
@@ -86,28 +63,35 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("manager");
   const input = z.object({ id: z.uuid(), refund: Money }).safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please enter the amount to refund, or 0.");
-  const services = getServices();
-  if (!services) return no("Stripe is not set up, so nothing can be refunded.");
 
+  const db = getDb();
   const { id, refund } = input.data;
+  let done: { byHand: number } | null;
   try {
-    if (!(await cancelBooking(services, id, refund))) {
-      return no("That didn’t work. The refund can’t be more than the guest paid.");
-    }
+    done = await cancelBooking({ db, stripe: getServices(db)?.stripe ?? null }, id, refund);
+    if (!done) return no("That didn’t work. The refund can’t be more than the guest paid.");
   } catch (error) {
     console.error("Refund failed:", nameOf(error));
     return no("Stripe didn’t accept the refund, so the booking still stands. Check it in Stripe.");
   }
-  const booking = (await readBooking(services.db, id))!;
+  const booking = (await readBooking(db, id))!;
   const refunded = money(booking.refundedCents, booking.currency);
-  await log(services.db, who, `Cancelled ${booking.reference} and refunded ${refunded}`);
-  return yes(`Cancelled. Refunded: ${refunded}.`);
+  await log(db, who, `Cancelled ${booking.reference} and refunded ${refunded}`);
+  if (done.byHand === 0) return yes(`Cancelled. Refunded: ${refunded}.`);
+  const byHand = money(done.byHand, booking.currency);
+  return yes(`Cancelled. Please give ${byHand} back to the guest yourself, by bank or in cash.`);
 }
 
 // ---------------------------------------------------------------- rates
 
+/** The room type that a rates form is about. */
+const roomOf = (form: FormData) =>
+  readRoomType(getDb(), String(form.get("room") ?? "")).catch(() => null);
+
 export async function saveRates(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("manager");
+  const found = await roomOf(form);
+  if (!found) return no("That room type no longer exists.");
   const input = z
     .object({
       offPeak: Price,
@@ -115,30 +99,38 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
       cleaning: Money,
       minNights: Nights,
       noticeDays: z.coerce.number().int().min(0).max(365),
+      longStayNights: z.coerce.number().int().min(0).max(90).default(0),
+      longStayPercent: z.coerce.number().int().min(0).max(90).default(0),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the numbers.");
-  const { offPeak, peak, cleaning, minNights, noticeDays } = input.data;
+  const { offPeak, peak, cleaning, minNights, noticeDays, longStayNights, longStayPercent } =
+    input.data;
   const db = getDb();
-  await saveRoomType(db, VILLA, {
+  const { room } = found;
+  await saveRoomType(db, room.id, {
     offPeakCents: offPeak,
     peakCents: peak,
     cleaningCents: cleaning,
     minNights,
     noticeDays,
+    longStayNights,
+    longStayPercent,
   });
-  const { room } = await readRoomType(db, VILLA);
   const say = (cents: number) => money(cents, room.currency);
   await log(
     db,
     who,
-    `Set the villa’s rates: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead`,
+    `Set the rates of ${room.name}: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead${longStayPercent > 0 ? `, ${longStayPercent}% off from ${longStayNights} nights` : ""}`,
   );
   return yes("Saved. The website shows the new prices.");
 }
 
 export async function markRate(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("manager");
+  const found = await roomOf(form);
+  if (!found) return no("That room type no longer exists.");
+  const { room } = found;
   const fields = Object.fromEntries(form);
   const period = Period.safeParse(fields);
   if (!period.success) return no("Choose the first and the last night on the calendar.");
@@ -147,33 +139,39 @@ export async function markRate(_: Result, form: FormData): Promise<Result> {
 
   const base = { ...period.data, minNights: minNights.data };
   const db = getDb();
+  const types = fields.all === "on" ? await typesLike(db, room) : [room.id];
   let label: string;
   if (fields.rate === "own") {
     const price = Price.safeParse(fields.price);
     if (!price.success) return no("Please enter the price for these nights.");
-    await markNights(db, VILLA, { ...base, rate: "own", nightlyCents: price.data });
-    const { room } = await readRoomType(db, VILLA);
+    // A price of its own is only ever for the room type on the page.
+    await markNights(db, room.id, { ...base, rate: "own", nightlyCents: price.data });
     label = money(price.data, room.currency);
   } else if (fields.rate === "peak" || fields.rate === "off-peak") {
-    await markNights(db, VILLA, { ...base, rate: fields.rate });
+    for (const type of types) await markNights(db, type, { ...base, rate: fields.rate });
     label = fields.rate;
   } else {
     return no("Choose Peak, Off-peak or an own price.");
   }
   const dates = describeStay({ startsOn: base.start, endsOn: base.end });
-  await log(db, who, `Marked ${dates} as ${label}`);
+  const which = fields.rate !== "own" && types.length > 1 ? "every hotel room" : room.name;
+  await log(db, who, `Marked ${dates} as ${label} for ${which}`);
   return yes(`Marked as ${label}.`);
 }
 
 export async function saveTerms(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("manager");
+  const found = await roomOf(form);
+  if (!found) return no("That room type no longer exists.");
   const terms = String(form.get("terms") ?? "").trim();
   const bookable = form.get("bookable") === "on";
   if (terms.length > 2000) return no("Please keep the terms under 2,000 characters.");
   if (bookable && !terms) return no("Guests must agree to cancellation terms, so write them first.");
   const db = getDb();
-  await saveRoomType(db, VILLA, { terms, bookable });
-  await log(db, who, `Saved the terms, with bookings on the website turned ${bookable ? "on" : "off"}`);
+  const { room } = found;
+  for (const type of await typesLike(db, room)) await saveRoomType(db, type, { terms, bookable });
+  const place = room.id === VILLA ? "villa" : "hotel";
+  await log(db, who, `Saved the ${place}’s terms, with bookings on the website turned ${bookable ? "on" : "off"}`);
   return yes("Saved.");
 }
 

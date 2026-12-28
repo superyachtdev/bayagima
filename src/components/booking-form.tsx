@@ -22,6 +22,8 @@ const PROBLEMS: Record<NonNullable<BookState["problem"]>, string> = {
 const start: BookState = { typed: { name: "", email: "", phone: "", note: "" } };
 
 type Props = {
+  /** The room type. */
+  room: string;
   arrive: Day;
   leave: Day;
   adults: number;
@@ -31,7 +33,7 @@ type Props = {
 };
 
 /** The price of the chosen stay, the guest's details, and the way to Stripe's payment page. */
-export function BookingForm({ arrive, leave, adults, childCount, offer, price }: Props) {
+export function BookingForm({ room, arrive, leave, adults, childCount, offer, price }: Props) {
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
   const router = useRouter();
@@ -53,6 +55,12 @@ export function BookingForm({ arrive, leave, adults, childCount, offer, price }:
             <dd>{money(line.nights * line.nightlyCents, currency)}</dd>
           </div>
         ))}
+        {price.percentOff > 0 && (
+          <div>
+            <dt>Longer stay</dt>
+            <dd>{price.percentOff}% off, included</dd>
+          </div>
+        )}
         {price.cleaningCents > 0 && (
           <div>
             <dt>Cleaning</dt>
@@ -65,6 +73,7 @@ export function BookingForm({ arrive, leave, adults, childCount, offer, price }:
         </div>
       </dl>
 
+      <input type="hidden" name="room" value={room} />
       <input type="hidden" name="arrive" value={arrive} />
       <input type="hidden" name="leave" value={leave} />
       <input type="hidden" name="adults" value={adults} />

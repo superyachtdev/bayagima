@@ -94,8 +94,8 @@ const byPhone = (more: Partial<NewStay> = {}): NewStay => ({
   terms: "",
   ...more,
 });
-const start = (more?: Partial<Stay>, source?: "staff") =>
-  startBooking(services, online(more), SITE, NOW, source);
+const start = (more?: Partial<Stay>, byStaff?: { unit?: number }) =>
+  startBooking(services, online(more), SITE, NOW, byStaff);
 const nightsOf = (id: string) =>
   db.select().from(bookingNights).where(eq(bookingNights.bookingId, id));
 
@@ -155,7 +155,7 @@ describe("booking a hotel room on the website", () => {
   it("lets staff send a payment link for a short stay before the opening, open for a day", async () => {
     const one = { arrive: "2027-01-01", leave: "2027-01-02", total: 38000 };
     expect(await start(one)).toMatchObject({ reason: "dates" });
-    const result = await start(one, "staff");
+    const result = await start(one, { unit: 2 });
     if (!result.ok) throw new Error(result.reason);
     const later = new Date(NOW.getTime() + 20 * 3600_000);
     fake.guestPays(result.id);

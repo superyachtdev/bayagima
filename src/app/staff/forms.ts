@@ -1,0 +1,29 @@
+import "server-only";
+import { refresh } from "next/cache";
+import { z } from "zod";
+import { addDays } from "@/lib/dates";
+
+/** What the staff forms have in common: how they answer, and how they read what people type. */
+
+export type Result = { ok: boolean; message: string } | null;
+export const no = (message: string): Result => ({ ok: false, message });
+export const yes = (message: string): Result => {
+  refresh();
+  return { ok: true, message };
+};
+
+export const Id = z.coerce.number().int().positive();
+/** "1,039" or "1039.50" typed by a person, as cents. */
+export const Money = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[$,\s]/g, ""))
+  .pipe(z.string().regex(/^\d{1,6}(\.\d{1,2})?$/))
+  .transform((value) => Math.round(Number(value) * 100));
+export const Price = Money.refine((cents) => cents >= 100);
+export const Nights = z.coerce.number().int().min(1).max(60);
+/** The first and the last night, as people choose them. We store the morning after instead. */
+export const Period = z
+  .object({ first: z.iso.date(), last: z.iso.date() })
+  .refine((p) => p.first <= p.last)
+  .transform((p) => ({ start: p.first, end: addDays(p.last, 1) }));

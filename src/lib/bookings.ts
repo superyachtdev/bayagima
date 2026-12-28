@@ -30,7 +30,7 @@ const PAY_LINK_WITHIN = 23 * 60 * MINUTE;
 const HOLD_LONGER = 4 * MINUTE;
 /** Direct booking stops when Airbnb's calendar has not been read for this long. */
 const AIRBNB_FRESH_FOR = 60 * MINUTE;
-const LONGEST_STAY = 90;
+export const LONGEST_STAY = 90;
 const FURTHEST_AHEAD = 730;
 
 // ---------------------------------------------------------------- starting a booking
@@ -70,13 +70,13 @@ export async function startBooking(
   stay: Stay,
   siteUrl: string,
   now = new Date(),
-  source: Booking["source"] = "website",
+  byStaff?: { unit?: number },
 ): Promise<StartResult> {
   const found = await readRoomType(db, stay.room).catch(() => null);
   if (!found) return { ok: false, reason: "closed" };
   const { room, rates } = found;
   const isVilla = room.id === VILLA;
-  const byStaff = source === "staff" && !isVilla;
+  if (byStaff && isVilla) return { ok: false, reason: "closed" };
   if (!room.terms || (!byStaff && !room.bookable)) return { ok: false, reason: "closed" };
 
   const price = quote(rates, stay.arrive, stay.leave);
@@ -108,7 +108,7 @@ export async function startBooking(
     id,
     reference: newReference(),
     roomTypeId: room.id,
-    source,
+    source: byStaff ? ("staff" as const) : ("website" as const),
     status: "held" as const,
     startsOn: stay.arrive,
     endsOn: stay.leave,
@@ -124,7 +124,8 @@ export async function startBooking(
     heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
     createdAt: now,
   };
-  if (!(await saveBooking(db, booking, isVilla ? [1] : undefined))) {
+  const units = isVilla ? [1] : byStaff?.unit ? [byStaff.unit] : undefined;
+  if (!(await saveBooking(db, booking, units))) {
     return { ok: false, reason: "taken" };
   }
 
