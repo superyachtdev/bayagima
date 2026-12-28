@@ -48,14 +48,35 @@ When someone opens the Reserve page and the last copy is more than ten minutes o
 
 ### The link for Airbnb
 
-Airbnb asks for a calendar link in return. Give it the site's address followed by `/calendar/villa.ics`. It holds only nights blocked on our side, never the ones that came from Airbnb. There is no screen for blocking nights yet, so until then this does it, in the Console of `bayagima-db` under D1 in Cloudflare. The second date is the morning the villa is free again.
-
-```sql
-insert or ignore into calendar_feeds (id) values ('villa-own');
-insert into calendar_blocks (feed_id, starts_on, ends_on) values ('villa-own', '2027-03-01', '2027-03-05');
-```
+Airbnb asks for a calendar link in return. Give it the site's address followed by `/calendar/villa.ics`. It holds paid bookings and the nights blocked under Dates in the backend, never the ones that came from Airbnb.
 
 Airbnb reads the link about every three hours.
+
+## Booking the villa here
+
+Guests are sent to Airbnb until all of this is done. The Bookings page of the backend lists what is still missing.
+
+1. In Cloudflare, open the Worker's Settings, then Variables and Secrets, and add these as secrets:
+   - `OWNER_PASSWORD`: at least 16 characters. It is the password of the user `owner` at `/staff`.
+   - `STRIPE_SECRET_KEY`: from Stripe, under Developers, API keys. Start with the test key.
+2. In Stripe, under Developers, Webhooks, add an endpoint with the site's address followed by `/stripe`. Choose the events `checkout.session.completed`, `checkout.session.expired` and `payment_intent.canceled`. Save its signing secret in Cloudflare as `STRIPE_WEBHOOK_SECRET`.
+3. In the backend, under Rates, check the prices and the cancellation terms, then turn on "Take bookings on the website".
+
+With the test key, pay with card number 4242 4242 4242 4242. For real payments, replace both Stripe secrets with the live ones. Live mode needs its own webhook endpoint.
+
+### How a booking works
+
+1. The site reads Airbnb again, then holds the nights for about half an hour. The database has one row for each night, so it cannot sell a night twice.
+2. The guest pays on Stripe's page. Stripe approves the card but does not charge it yet.
+3. The site looks at Airbnb once more. If the nights are still free, it charges the card and confirms the booking. If not, it cancels the payment.
+
+**Double bookings with Airbnb are still possible**, because Airbnb learns about a booking here only when it next reads our link. The Bookings page points out any clash. Someone then has to move or refund a guest.
+
+Guests get Stripe's receipt, and their booking page stays online. The site sends no emails of its own, so look at the Bookings page, or turn on payment emails in Stripe.
+
+### Staff logins
+
+A manager makes logins in the backend, under Logins. The system makes up each password, because it stores them with a fast hash that is only safe for long random ones. Changing `OWNER_PASSWORD` signs everyone out.
 
 ## Putting it online
 
@@ -75,7 +96,7 @@ For the calendar, add `AIRBNB_ICAL_URL` in the Worker's Settings, under Variable
 
 Set `SITE_URL` there and in the build variables, but only when the site moves to its real address, because that lets search engines in.
 
-Preview addresses of pull requests have no database, so their calendar and email form do not work.
+Preview addresses of pull requests have no database, so their calendar, email form, bookings and backend do not work.
 
 ## Hotel sign-ups
 

@@ -46,6 +46,7 @@
   border-radius: 8px;
   background: var(--brand);
   color: #fff;
+  text-align: center;
 }
 .adm button:disabled {
   opacity: 0.45;
