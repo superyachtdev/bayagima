@@ -1,11 +1,13 @@
 import "server-only";
-import { and, asc, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
 import { getDb, type Db } from "@/db";
 import { calendarBlocks, calendarFeeds } from "@/db/schema";
 import { todayInSriLanka, type Block } from "./dates";
 import { parseCalendar } from "./ical";
 
 const FEED = "villa-airbnb";
+/** Nights we block ourselves. Only these go to Airbnb, never the ones that came from it. */
+const OWN = "villa-own";
 const REFRESH_AFTER_MS = 10 * 60_000;
 const TRUSTED_FOR_MS = 24 * 60 * 60_000;
 
@@ -81,17 +83,26 @@ export async function readAvailability(db: Db, now = new Date()): Promise<Availa
   const [feed] = await db.select().from(calendarFeeds).where(eq(calendarFeeds.id, FEED));
   if (!feed?.lastSuccessAt) return { confirmed: false, blocks: [] };
 
-  const blocks = await db
-    .select({ start: calendarBlocks.startsOn, end: calendarBlocks.endsOn })
-    .from(calendarBlocks)
-    .where(
-      and(eq(calendarBlocks.feedId, FEED), gt(calendarBlocks.endsOn, todayInSriLanka(now))),
-    )
-    .orderBy(asc(calendarBlocks.startsOn));
+  const blocks = await readBlocks(db, [FEED, OWN], now);
   return {
     confirmed: now.getTime() - feed.lastSuccessAt.getTime() < TRUSTED_FOR_MS,
     blocks,
   };
+}
+
+/** The nights Airbnb should block because of us. */
+export function readOwnBlocks(db: Db, now = new Date()): Promise<Block[]> {
+  return readBlocks(db, [OWN], now);
+}
+
+function readBlocks(db: Db, feeds: string[], now: Date): Promise<Block[]> {
+  return db
+    .select({ start: calendarBlocks.startsOn, end: calendarBlocks.endsOn })
+    .from(calendarBlocks)
+    .where(
+      and(inArray(calendarBlocks.feedId, feeds), gt(calendarBlocks.endsOn, todayInSriLanka(now))),
+    )
+    .orderBy(asc(calendarBlocks.startsOn));
 }
 
 /** A short reason for the log. The calendar link is private, so it must never appear in one. */
