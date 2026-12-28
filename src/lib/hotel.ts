@@ -168,7 +168,7 @@ export async function addRoomType(db: Db, details: TypeDetails): Promise<string>
 export async function addRoom(db: Db, roomTypeId: string, name: string): Promise<void> {
   // One statement, so two people adding a room together get different numbers.
   await db.insert(rooms).select(sql`
-    select null, ${roomTypeId}, coalesce(max(${rooms.unit}), 0) + 1, ${name}, 1
+    select null, ${roomTypeId}, coalesce(max(${rooms.unit}), 0) + 1, ${name}, 1, 'checked', null, null
     from ${rooms} where ${rooms.roomTypeId} = ${roomTypeId}`);
 }
 

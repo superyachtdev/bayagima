@@ -13,10 +13,14 @@ export const currentStaff = cache(async (): Promise<StaffMember | null> => {
   return whoIs(getDb(), token);
 });
 
-/** Every backend page and every action starts with this, because each can be reached by itself. */
-export async function requireStaff(role?: "manager"): Promise<StaffMember> {
+/**
+ * Every backend page and every action starts with this, because each can be reached by itself.
+ * Housekeeping only gets in where it is named, so a new page is closed to them until we say so.
+ */
+export async function requireStaff(open?: "manager" | "housekeeping"): Promise<StaffMember> {
   const person = await currentStaff();
   if (!person) redirect("/staff/sign-in");
-  if (role && person.role !== role) redirect("/staff");
+  if (person.role === "housekeeping" && open !== "housekeeping") redirect("/staff/housekeeping");
+  if (open === "manager" && person.role !== "manager") redirect("/staff");
   return person;
 }

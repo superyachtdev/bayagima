@@ -10,6 +10,7 @@ type Payment = {
   id: string;
   status: "requires_capture" | "succeeded" | "canceled";
   amount: number;
+  amount_received: number;
   cancellation_reason: string | null;
   latest_charge: { amount_refunded: number };
 };
@@ -20,6 +21,9 @@ export class FakeStripe {
   captures = 0;
   refunded = 0;
   lastCheckout?: Stripe.Checkout.SessionCreateParams;
+  /** Payments from before the days that are asked for. */
+  olderPayments = new Set<string>();
+  private refundsMade: { id: string; payment_intent?: string }[] = [];
   private sessions = new Map<string, Session>();
   private totals = new Map<string, number>();
 
@@ -32,6 +36,7 @@ export class FakeStripe {
       id: `pi_${booking}`,
       status: "requires_capture",
       amount: this.totals.get(session.id)!,
+      amount_received: 0,
       cancellation_reason: null,
       latest_charge: { amount_refunded: 0 },
     };
@@ -93,6 +98,7 @@ export class FakeStripe {
         const payment = this.payment(id);
         if (payment.status !== "requires_capture") throw new Error("Nothing to capture");
         payment.status = "succeeded";
+        payment.amount_received = payment.amount;
         this.captures++;
         return payment;
       }),
@@ -111,7 +117,30 @@ export class FakeStripe {
       this.answer(() => {
         this.payment(payment_intent!).latest_charge.amount_refunded += amount!;
         this.refunded += amount!;
+        this.refundsMade.push({ id: `re_${this.refundsMade.length}`, payment_intent });
         return { status: "succeeded" };
       }),
+    list: () => this.answer(() => ({ data: this.refundsMade, has_more: false })),
+  };
+
+  charges = {
+    list: () =>
+      this.answer(() => ({
+        data: [...this.sessions.values()].flatMap(({ payment_intent: p }) =>
+          p?.status === "succeeded" && !this.olderPayments.has(p.id)
+            ? [
+                {
+                  id: p.id.replace("pi_", "ch_"),
+                  payment_intent: p.id,
+                  captured: true,
+                  amount_captured: p.amount,
+                  amount_refunded: p.latest_charge.amount_refunded,
+                  metadata: { booking: p.id.slice(3) },
+                },
+              ]
+            : [],
+        ),
+        has_more: false,
+      })),
   };
 }

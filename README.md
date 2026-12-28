@@ -115,17 +115,29 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Today | Who arrives, leaves and stays, allergies, and money still to pay |
 | Calendar | Every room and night. Click an empty night to add a booking, or a booking to move, change or cancel it |
 | Guests | One profile for each person, with their stays |
+| A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
+| Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
+| Repairs | Faults, with a photo |
 | Rooms | Room types, rooms and the opening date (managers) |
 | Rates | Peak, off-peak and own prices, longer stays, terms (managers) |
+| Close the day | The day's income and payments, compared with the cash and with Stripe (managers) |
+| Reports | Rooms sold, average price, income, taxes and payments by month, with a download (managers) |
+| Settings | Extras and their prices, taxes, invoice details, how long to keep passport details (managers) |
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
+
+A housekeeping login only opens Housekeeping and Repairs, and sees no guest names.
+
+The extras, taxes and invoice details are placeholders. Invoices say "Sample" until a manager ticks in Settings that the accountant has confirmed them.
 
 How it fits together:
 
 - `booking_nights` has one row for each room and night, and the database refuses a second one. Closed rooms use the same rows, so nothing can be sold twice (`src/lib/hotel.ts`, `src/lib/bookings.ts`).
 - Guests book a room type. The site picks the room that leaves the fewest odd gaps (`src/lib/rooms.ts`), and staff can move them.
 - What staff do with bookings is in `src/lib/front-desk.ts`, and guest profiles are in `src/lib/guests.ts`.
+- Lines on a bill and payments are only ever added. A mistake is taken off with a second line, and an invoice locks its bill until a credit note cancels it (`src/lib/bills.ts`).
+- Closing a day stores its report. Whatever is added later counts for the next day, so a closed day never changes (`src/lib/day-close.ts`).
 
 ## What comes next
 
-Bills, housekeeping and orders at the pool, in the same database and backend.
+A rehearsal with staff, then orders at the pool, in the same database and backend.

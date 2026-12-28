@@ -1,0 +1,378 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { Id, Money, no, yes, type Result } from "./forms";
+import { requireStaff } from "./session";
+import { getDb } from "@/db";
+import { charges, extras } from "@/db/schema";
+import {
+  addCharge,
+  creditInvoice,
+  makeInvoice,
+  nameBill,
+  readBills,
+  readInvoice,
+  shareBill,
+  takeOff,
+  takePayment,
+} from "@/lib/bills";
+import { nameOf, refundCard } from "@/lib/bookings";
+import { formatDay, nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { checkIn, checkOut, readStay, undoDesk, type Person } from "@/lib/front-desk";
+import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
+import { readRoomsToday } from "@/lib/housekeeping";
+import { getServices } from "@/lib/offer";
+import { countNights, money } from "@/lib/rates";
+import { log } from "@/lib/staff";
+
+/** What the front desk does with a booking, its bills and its invoices. */
+
+const text = (max: number) => z.string().trim().max(max).default("");
+const Name = text(120).pipe(z.string().min(1));
+const Bill = z.coerce.number().int().min(1).max(20);
+const Kind = z.enum(["food", "drinks", "transport", "laundry", "other"]);
+const LOCKED = "Nothing was changed. That bill has an invoice, so cancel the invoice first.";
+
+/** The booking a form is about, only if it is a hotel booking. */
+const stayOf = (form: FormData) => readStay(getDb(), String(form.get("id") ?? ""));
+const GONE = "That booking no longer exists.";
+
+// ---------------------------------------------------------------- arriving and leaving
+
+const MOST_PEOPLE = 12;
+
+export async function checkGuestIn(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const people: Person[] = [];
+  for (let i = 0; i < MOST_PEOPLE; i++) {
+    const field = (name: string) => form.get(`${name}-${i}`) ?? "";
+    const person = z
+      .object({
+        name: text(120),
+        nationality: text(80),
+        passport: text(40),
+        bornOn: z.literal("").or(z.iso.date()),
+        address: text(300),
+      })
+      .safeParse({
+        name: field("name"),
+        nationality: field("nationality"),
+        passport: field("passport"),
+        bornOn: field("bornOn"),
+        address: field("address"),
+      });
+    if (!person.success) return no(`Please check the details of guest ${i + 1}.`);
+    if (person.data.name) people.push(person.data);
+  }
+  if (people.length === 0) return no("Please enter at least one guest’s name.");
+
+  const db = getDb();
+  const today = todayInSriLanka();
+  const { booking, room } = stay;
+  if (!booking.arrivedAt && form.get("anyway") !== "on") {
+    const now = (await readRoomsToday(db, today)).find((r) => r.room.id === room?.id);
+    if (now?.hasGuest) return no(`The guest before is still in ${now.room.name}. Check them out first.`);
+    if (now?.cleaning === "dirty") {
+      return no(`${now.room.name} is not clean yet. Tick “Check in anyway” if that is fine.`);
+    }
+  }
+  if (!(await checkIn(db, booking.id, people, today))) {
+    return no("This guest can only check in from the day they arrive until the day they leave.");
+  }
+  // The log keeps no names, so a guest can be forgotten completely.
+  await log(db, who, `${booking.arrivedAt ? "Changed who stays with" : "Checked in"} ${booking.reference}`);
+  return yes(booking.arrivedAt ? "Saved." : `Checked in to ${room?.name}.`);
+}
+
+export async function checkGuestOut(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const letOwe = who.role === "manager" && form.get("owe") === "on";
+  const db = getDb();
+  // All bills together can be even while one is not.
+  const { bills } = await readBills(db, stay.booking);
+  if (!letOwe && bills.some((b) => b.owedCents !== 0)) {
+    return no("There is a bill that is not settled yet.");
+  }
+  if (!(await checkOut(db, stay.booking.id, todayInSriLanka(), letOwe))) {
+    return no("That didn’t work. Is everything paid?");
+  }
+  await log(db, who, `Checked out ${stay.booking.reference}${letOwe ? ", with a bill still open" : ""}`);
+  return yes("Checked out. Housekeeping sees that the room needs cleaning.");
+}
+
+export async function undoLast(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const db = getDb();
+  const undone = await undoDesk(db, stay.booking.id, todayInSriLanka());
+  if (!undone) return no("It is too late to undo that.");
+  await log(db, who, `Undid the check-${undone} of ${stay.booking.reference}`);
+  return yes(undone === "in" ? "The guest is not checked in any more." : "The guest is still here.");
+}
+
+// ---------------------------------------------------------------- what is on a bill
+
+export async function addExtra(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const fields = Object.fromEntries(form);
+  const input = z
+    .object({ bill: Bill, count: z.coerce.number().int().min(1).max(99) })
+    .safeParse(fields);
+  if (!input.success) return no("Please check how many.");
+  const { bill, count } = input.data;
+  const db = getDb();
+
+  let item: { name: string; kind: z.infer<typeof Kind>; cents: number };
+  if (fields.extra !== undefined) {
+    const [found] = await db
+      .select()
+      .from(extras)
+      .where(and(eq(extras.id, Number(fields.extra)), eq(extras.active, true)));
+    if (!found) return no("Please choose something from the list.");
+    item = found;
+  } else {
+    const own = z
+      .object({ name: Name, kind: Kind, cents: Money.refine((cents) => cents > 0) })
+      .safeParse(fields);
+    if (!own.success) return no("Please enter what it is and its price.");
+    item = own.data;
+  }
+  const { booking } = stay;
+  const what = count > 1 ? `${item.name} × ${count}` : item.name;
+  const cents = item.cents * count;
+  const line = { bookingId: booking.id, bill, kind: item.kind, what, cents, who: who.name };
+  if (!(await addCharge(db, line))) return no(LOCKED);
+  await log(db, who, `Added ${what}, ${money(cents, booking.currency)}, to ${booking.reference}`);
+  return yes(`Added ${what}.`);
+}
+
+export async function giveDiscount(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const input = z
+    .object({ bill: Bill, what: Name, cents: Money.refine((cents) => cents > 0) })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please enter the amount and what it is for.");
+  const { bill, what, cents } = input.data;
+  const { booking } = stay;
+  const db = getDb();
+  const line = { bookingId: booking.id, bill, kind: "discount" as const, what, cents: -cents };
+  if (!(await addCharge(db, { ...line, who: who.name }))) {
+    return no("Nothing was changed. The discount is more than the bill, or the bill has an invoice.");
+  }
+  await log(db, who, `Gave ${booking.reference} a discount of ${money(cents, booking.currency)}: ${what}`);
+  return yes("Saved.");
+}
+
+export async function removeLine(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const stay = await stayOf(form);
+  const line = Id.safeParse(form.get("line"));
+  if (!stay || !line.success) return no(GONE);
+  const db = getDb();
+  const [found] = await db
+    .select()
+    .from(charges)
+    .where(and(eq(charges.id, line.data), eq(charges.bookingId, stay.booking.id)));
+  if (!found || !(await takeOff(db, found, who.name))) return no(LOCKED);
+  const { reference, currency } = stay.booking;
+  await log(db, who, `Took ${found.what}, ${money(found.cents, currency)}, off ${reference}`);
+  return yes(`Took off ${found.what}.`);
+}
+
+export async function splitBill(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const input = z
+    .object({ from: Bill, to: Bill, cents: Money, what: text(120) })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please check the amount.");
+  const { from, to, cents, what } = input.data;
+  if (from === to) return no("Please choose two different bills.");
+  const { booking } = stay;
+  const db = getDb();
+  const share = { from, to, cents, what: what || `Part of bill ${from}`, who: who.name };
+  if (!(await shareBill(db, { bookingId: booking.id, ...share }))) {
+    return no(`Nothing was moved. Bill ${from} is less than that, or one of the two has an invoice.`);
+  }
+  const sum = money(cents, booking.currency);
+  await log(db, who, `Moved ${sum} from bill ${from} to bill ${to} of ${booking.reference}`);
+  return yes(`Moved ${sum} to bill ${to}.`);
+}
+
+export async function saveBillName(_: Result, form: FormData): Promise<Result> {
+  await requireStaff();
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const input = z
+    .object({ bill: Bill, name: Name, address: text(300), taxNumber: text(30) })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please enter a name.");
+  if (!(await nameBill(getDb(), { bookingId: stay.booking.id, ...input.data }))) return no(LOCKED);
+  return yes("Saved.");
+}
+
+// ---------------------------------------------------------------- money
+
+export async function recordPayment(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const input = z
+    .object({
+      bill: Bill,
+      amount: Money.refine((cents) => cents > 0),
+      method: z.enum(["cash", "card machine", "bank transfer", "stripe"]),
+      way: z.enum(["in", "back"]),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please check the amount.");
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const { bill, amount, method, way } = input.data;
+  const { booking } = stay;
+  const db = getDb();
+  let cents = way === "in" ? amount : -amount;
+  let stripePayment: string | null = null;
+
+  if (method === "stripe") {
+    // Money only comes in through Stripe on the website. Going back, Stripe has to send it.
+    if (way === "in" || who.role !== "manager") return no("Only a manager can refund a card here.");
+    stripePayment = booking.stripePayment;
+    const services = getServices(db);
+    if (!services || !stripePayment || bill !== 1) return no("This was not paid on the website.");
+    const [first] = (await readBills(db, booking)).bills;
+    if (amount > -first.owedCents) return no("That is more than we owe the guest.");
+    try {
+      const key = `refund-${booking.id}-${booking.paidCents}`;
+      cents = -(await refundCard(services, stripePayment, amount, key));
+    } catch (error) {
+      console.error("Refund failed:", nameOf(error));
+      return no("Stripe didn’t accept the refund. Check it in Stripe.");
+    }
+    if (cents === 0) return no("Nothing is left of the card payment. Give it back another way.");
+  }
+
+  const payment = { bookingId: booking.id, bill, cents, method, who: who.name, stripePayment };
+  if (!(await takePayment(db, payment))) {
+    return no(
+      way === "in" ? "That is more than this bill still owes." : "That is more than we owe the guest.",
+    );
+  }
+  const sum = money(Math.abs(cents), booking.currency);
+  const did = way === "in" ? "Took" : "Gave back";
+  await log(db, who, `${did} ${sum} for ${booking.reference}, by ${method}`);
+  return yes(`Saved. ${sum} ${way === "in" ? "received" : "given back"}.`);
+}
+
+// ---------------------------------------------------------------- invoices
+
+export async function issueInvoice(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const stay = await stayOf(form);
+  if (!stay) return no(GONE);
+  const input = z
+    .object({ bill: Bill, rupees: z.coerce.number().min(0).max(10_000) })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please check the exchange rate.");
+  const { bill: number, rupees } = input.data;
+  const db = getDb();
+  const [settings, { bills }] = await Promise.all([readSettings(db), readBills(db, stay.booking)]);
+  if (settings.confirmed && rupees === 0) {
+    return no("A tax invoice needs the amounts in rupees, so please enter today’s exchange rate.");
+  }
+  const bill = bills.find((b) => b.number === number);
+  if (!bill || bill.totalCents <= 0) return no("There is nothing on that bill.");
+  if (rupees !== settings.rupees) await saveSettings(db, { rupees });
+  const { booking, room, type } = stay;
+  const nights = countNights(nightsBetween(booking.startsOn, booking.endsOn));
+  const day = (d: string) => formatDay(d, { day: "numeric", month: "short", year: "numeric" });
+  const line = `${room?.name ?? type.name}, ${nights}, ${day(booking.startsOn)} to ${day(booking.endsOn)}`;
+  const made = await makeInvoice(db, booking, bill, line, { ...settings, rupees }, who.name);
+  if (!made) return no("The bill has just changed. Please look at it again.");
+  await log(db, who, `Made invoice ${made.serial} for ${booking.reference}`);
+  redirect(`/staff/bookings/${booking.id}/invoice/${made.number}`);
+}
+
+export async function cancelInvoice(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const input = z.object({ number: Id, why: Name }).safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please write why.");
+  const db = getDb();
+  const found = await readInvoice(db, input.data.number);
+  const made =
+    found && (await creditInvoice(db, found.invoice, input.data.why, await readSettings(db), who.name));
+  if (!made) return no("That invoice is cancelled already.");
+  await log(db, who, `Cancelled invoice ${found.invoice.serial} with ${made.serial}: ${input.data.why}`);
+  return yes(`Cancelled with credit note ${made.serial}. The bill can be changed again.`);
+}
+
+// ---------------------------------------------------------------- settings
+
+export async function saveInvoiceSettings(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const number = z.coerce.number();
+  const input = z
+    .object({
+      company: Name,
+      address: text(300),
+      phone: text(40),
+      taxNumber: text(20),
+      service: number,
+      otherTax: number,
+      vat: number,
+      invoiceCode: z.string().trim().toUpperCase(),
+      keepPassportDays: number,
+      confirmed: z
+        .literal("on")
+        .optional()
+        .transform((value) => value === "on"),
+    })
+    .safeParse(Object.fromEntries(form));
+  const settings = input.success ? HotelSettings.partial().safeParse(input.data) : null;
+  if (!settings?.success) {
+    return no("Please check the percentages, and use only letters and digits in the invoice code.");
+  }
+  const { confirmed, taxNumber, address } = settings.data;
+  if (confirmed && (!taxNumber || !address)) {
+    return no("A tax invoice needs our address and tax number.");
+  }
+  const db = getDb();
+  await saveSettings(db, settings.data);
+  const { service, otherTax, vat } = settings.data;
+  await log(
+    db,
+    who,
+    `Saved the invoice settings: service ${service}%, other tax ${otherTax}%, VAT ${vat}%, ${confirmed ? "confirmed" : "not confirmed"}`,
+  );
+  return yes("Saved. New invoices use this. Old ones stay as they are.");
+}
+
+export async function saveExtra(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const db = getDb();
+  const id = Id.safeParse(form.get("id"));
+  if (id.success && form.get("do") === "remove") {
+    await db.update(extras).set({ active: false }).where(eq(extras.id, id.data));
+    await log(db, who, "Took an extra off the list");
+    return yes("Removed. Bills that have it stay as they are.");
+  }
+  const input = z
+    .object({ name: Name, kind: Kind, cents: Money.refine((cents) => cents > 0) })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please check the name and the price.");
+  if (id.success) await db.update(extras).set(input.data).where(eq(extras.id, id.data));
+  else await db.insert(extras).values(input.data);
+  const price = (input.data.cents / 100).toFixed(2);
+  await log(db, who, `${id.success ? "Changed" : "Added"} the extra ${input.data.name}, ${price}`);
+  return yes("Saved.");
+}

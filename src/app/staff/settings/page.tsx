@@ -1,0 +1,141 @@
+import type { Metadata } from "next";
+import { saveExtra, saveInvoiceSettings } from "../desk-actions";
+import { requireStaff } from "../session";
+import { Bar } from "@/components/staff/bar";
+import { KINDS } from "@/components/staff/bills";
+import { ResultForm } from "@/components/staff/result-form";
+import { getDb } from "@/db";
+import type { extras as extrasTable } from "@/db/schema";
+import { readExtras } from "@/lib/bills";
+import { readSettings } from "@/lib/hotel-settings";
+
+export const metadata: Metadata = { title: "Settings" };
+
+export default async function SettingsPage() {
+  const who = await requireStaff("manager");
+  const db = getDb();
+  const [s, extras] = await Promise.all([readSettings(db), readExtras(db)]);
+
+  return (
+    <>
+      <Bar who={who} here="/staff/settings" />
+      <main>
+        <h1>Hotel settings</h1>
+
+        <h2>Extras</h2>
+        <p>What staff can add to a bill with one click. Prices include all taxes.</p>
+        {extras.map((extra) => (
+          <ExtraForm key={`${extra.id}-${extra.cents}`} extra={extra} />
+        ))}
+        <h3>New extra</h3>
+        <ExtraForm key={extras.length} />
+
+        <h2>Taxes and invoices</h2>
+        {!s.confirmed && (
+          <p className="bad">
+            These are placeholders. Ask the accountant to confirm every line. Until then, invoices
+            are marked as samples.
+          </p>
+        )}
+        <ResultForm action={saveInvoiceSettings}>
+          <div className="row">
+            <label>
+              Company name
+              <input name="company" required maxLength={120} defaultValue={s.company} />
+            </label>
+            <label>
+              Address
+              <input name="address" maxLength={300} defaultValue={s.address} />
+            </label>
+            <label>
+              Phone
+              <input name="phone" maxLength={40} defaultValue={s.phone} />
+            </label>
+            <label>
+              Our tax number (TIN)
+              <input name="taxNumber" maxLength={20} defaultValue={s.taxNumber} />
+            </label>
+            <label>
+              Code in the invoice numbers
+              <input name="invoiceCode" required maxLength={15} defaultValue={s.invoiceCode} />
+            </label>
+          </div>
+          <p>
+            All our prices include these. Changing them never changes what a guest pays, only how
+            the invoice divides it.
+          </p>
+          <div className="row">
+            <Percent name="service" label="Service charge, %" value={s.service} />
+            <Percent name="otherTax" label="Other taxes, %" value={s.otherTax} />
+            <Percent name="vat" label="VAT, %" value={s.vat} />
+          </div>
+          <label className="tick">
+            <input type="checkbox" name="confirmed" defaultChecked={s.confirmed} />
+            Our accountant has confirmed all of this, so make real tax invoices
+          </label>
+          <h3>Passport details</h3>
+          <label>
+            Delete them this many days after check-out. 0 keeps them. Ask a lawyer what the rules are
+            <input
+              name="keepPassportDays"
+              type="number"
+              min={0}
+              max={3650}
+              required
+              defaultValue={s.keepPassportDays}
+            />
+          </label>
+          <button>Save</button>
+        </ResultForm>
+      </main>
+    </>
+  );
+}
+
+function Percent({ name, label, value }: { name: string; label: string; value: number }) {
+  return (
+    <label>
+      {label}
+      <input name={name} type="number" min={0} max={100} step="0.01" required defaultValue={value} />
+    </label>
+  );
+}
+
+function ExtraForm({ extra }: { extra?: typeof extrasTable.$inferSelect }) {
+  return (
+    <ResultForm action={saveExtra} className="row">
+      {extra && <input type="hidden" name="id" value={extra.id} />}
+      <label>
+        Name
+        <input name="name" required maxLength={120} defaultValue={extra?.name} />
+      </label>
+      <label>
+        Kind
+        <select name="kind" defaultValue={extra?.kind ?? "food"}>
+          {Object.entries(KINDS).map(([kind, label]) => (
+            <option key={kind} value={kind}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Price
+        <input
+          name="cents"
+          inputMode="decimal"
+          required
+          defaultValue={extra ? extra.cents / 100 : undefined}
+        />
+      </label>
+      <div className="turns">
+        <button className={extra && "plain"}>{extra ? "Save" : "Add"}</button>
+        {extra && (
+          <button className="plain" name="do" value="remove">
+            Remove
+          </button>
+        )}
+      </div>
+    </ResultForm>
+  );
+}

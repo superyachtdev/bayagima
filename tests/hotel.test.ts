@@ -4,7 +4,7 @@ import Stripe from "stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { openDb, type Db } from "@/db";
-import { bookingNights, bookings, guests, properties, rooms } from "@/db/schema";
+import { bookingNights, bookings, guests, payments, properties, rooms } from "@/db/schema";
 import { VILLA } from "@/lib/availability";
 import {
   cancelBooking,
@@ -19,12 +19,12 @@ import {
   closeRoom,
   moveStay,
   readStay,
-  readToday,
+  readDay,
   reopenRoom,
   staysBetween,
-  takePayment,
   type NewStay,
 } from "@/lib/front-desk";
+import { takePayment } from "@/lib/bills";
 import { findGuests, readGuest, saveGuest } from "@/lib/guests";
 import { addRoom, freeUnits, fullNights, HOTEL, readHotel, retireRoom } from "@/lib/hotel";
 import { saveRoomType } from "@/lib/rate-store";
@@ -32,6 +32,7 @@ import { FakeStripe } from "./fake-stripe";
 
 const NOW = new Date("2027-01-01T06:00:00Z");
 const SITE = "https://hotel.example";
+const TODAY = "2027-01-01";
 const SUITE = "hotel-3";
 const STAY = { start: "2027-02-03", end: "2027-02-06" };
 
@@ -50,7 +51,7 @@ beforeAll(async () => {
 afterAll(() => cloudflare.dispose());
 
 beforeEach(async () => {
-  await db.batch([db.delete(bookings), db.delete(guests)]);
+  await db.batch([db.delete(payments), db.delete(bookings), db.delete(guests)]);
   await db.update(properties).set({ opensOn: "2027-01-15" }).where(eq(properties.id, HOTEL));
   await saveRoomType(db, SUITE, {
     offPeakCents: 38000,
@@ -96,6 +97,8 @@ const byPhone = (more: Partial<NewStay> = {}): NewStay => ({
 });
 const start = (more?: Partial<Stay>, byStaff?: { unit?: number }) =>
   startBooking(services, online(more), SITE, NOW, byStaff);
+const take = (bookingId: string, cents: number) =>
+  takePayment(db, { bookingId, bill: 1, cents, method: "cash", who: "Desk" });
 const nightsOf = (id: string) =>
   db.select().from(bookingNights).where(eq(bookingNights.bookingId, id));
 
@@ -198,7 +201,7 @@ describe("bookings that staff take", () => {
     const id = (await addStay(db, byPhone({ unit: 1 })))!;
     const to = { start: "2027-02-05", end: "2027-02-09" };
     const room = { roomTypeId: "hotel-1", unit: 2 };
-    expect(await moveStay(db, id, { room, stay: to, totalCents: 5 })).toBe(true);
+    expect(await moveStay(db, id, { room, stay: to, totalCents: 5 }, TODAY)).toBe(true);
     expect(await nightsOf(id)).toHaveLength(4);
     expect(await readStay(db, id)).toMatchObject({ room, booking: { totalCents: 5 } });
     expect(await freeUnits(db, SUITE, STAY.start, STAY.end)).toContain(1);
@@ -212,7 +215,7 @@ describe("bookings that staff take", () => {
       { roomTypeId: SUITE, unit: 99 },
       { roomTypeId: VILLA, unit: 1 },
     ]) {
-      expect(await moveStay(db, id, { room, stay: STAY })).toBe(false);
+      expect(await moveStay(db, id, { room, stay: STAY }, TODAY)).toBe(false);
     }
     expect((await nightsOf(id)).map((n) => n.unit)).toEqual([1, 1, 1]);
   });
@@ -232,20 +235,20 @@ describe("bookings that staff take", () => {
   it("sorts today's guests", async () => {
     await addStay(db, byPhone({ name: "A", totalCents: 0 }));
     await addStay(db, byPhone({ name: "B", stay: { start: "2027-02-01", end: "2027-02-03" } }));
-    const today = await readToday(db, "2027-02-03");
+    const today = await readDay(db, "2027-02-03");
     const names = (list: typeof today.owing) => list.map((s) => s.booking.name);
     expect(names(today.arriving)).toEqual(["A"]);
     expect(names(today.leaving)).toEqual(["B"]);
     expect(names(today.staying)).toEqual([]);
     expect(names(today.owing)).toEqual(["B"]);
-    expect(names((await readToday(db, "2027-02-04")).staying)).toEqual(["A"]);
+    expect(names((await readDay(db, "2027-02-04")).missing)).toEqual(["A"]);
   });
 
   it("counts money taken at the desk, and says what to give back by hand", async () => {
     const id = (await addStay(db, byPhone()))!;
-    expect(await takePayment(db, id, 60000)).toMatchObject({ paidCents: 60000 });
-    expect(await takePayment(db, id, 60000)).toBeUndefined();
-    expect(await takePayment(db, id, -10000)).toBeUndefined();
+    expect(await take(id, 60000)).toBe(true);
+    expect(await take(id, 60000)).toBe(false);
+    expect(await take(id, -10000)).toBe(false);
     expect(await cancelBooking({ db, stripe: null }, id, 60001)).toBeNull();
     expect(await cancelBooking({ db, stripe: null }, id, 50000)).toEqual({ byHand: 50000 });
     expect(await readBooking(db, id)).toMatchObject({ status: "cancelled", refundedCents: 50000 });
@@ -259,8 +262,8 @@ describe("bookings that staff take", () => {
     await settle(services, result.id, NOW);
     const longer = { start: STAY.start, end: "2027-02-07" };
     const room = (await readStay(db, result.id))!.room!;
-    await moveStay(db, result.id, { room, stay: longer, totalCents: 4 * 38000 });
-    await takePayment(db, result.id, 38000);
+    await moveStay(db, result.id, { room, stay: longer, totalCents: 4 * 38000 }, TODAY);
+    await take(result.id, 38000);
     expect(await cancelBooking(services, result.id, 4 * 38000)).toEqual({ byHand: 38000 });
     expect(fake.refunded).toBe(3 * 38000);
   });
@@ -278,9 +281,9 @@ describe("bookings that staff take", () => {
       createdAt: NOW,
     });
     expect(await readStay(db, "villa-booking")).toBeNull();
-    expect(await takePayment(db, "villa-booking", 100)).toBeUndefined();
+    expect(await take("villa-booking", 100)).toBe(false);
     const room = { roomTypeId: SUITE, unit: 1 };
-    expect(await moveStay(db, "villa-booking", { room, stay: STAY })).toBe(false);
+    expect(await moveStay(db, "villa-booking", { room, stay: STAY }, TODAY)).toBe(false);
     const [row] = await db
       .select()
       .from(bookings)
