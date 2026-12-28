@@ -6,6 +6,7 @@ import { Cancel } from "@/components/staff/cancel";
 import { getDb } from "@/db";
 import { bookings } from "@/db/schema";
 import { VILLA } from "@/lib/availability";
+import { readUnsent, sendBookingEmails } from "@/lib/booking-emails";
 import {
   describePrice,
   describeStay,
@@ -14,6 +15,7 @@ import {
   type Booking,
 } from "@/lib/bookings";
 import { todayInSriLanka } from "@/lib/dates";
+import { emailSettings } from "@/lib/email";
 import { getServices, whatIsMissing } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
@@ -26,9 +28,10 @@ export default async function BookingsPage() {
   const db = getDb();
   const services = getServices(db);
   if (services) await releaseOldHolds(services);
+  await sendBookingEmails(db);
 
   const today = todayInSriLanka();
-  const [{ room }, active, past, clashes] = await Promise.all([
+  const [{ room }, active, past, clashes, unsent] = await Promise.all([
     readRoomType(db, VILLA),
     db
       .select()
@@ -56,6 +59,7 @@ export default async function BookingsPage() {
       .orderBy(desc(bookings.startsOn))
       .limit(30),
     readClashes(db),
+    readUnsent(db),
   ]);
   const upcoming = active.filter((b) => b.status === "confirmed");
   const paying = active.filter((b) => b.status === "held");
@@ -81,6 +85,25 @@ export default async function BookingsPage() {
             Guests can book the villa on the website.
             {inTestMode() && " Stripe is in test mode, so no real money moves."}
           </p>
+        )}
+
+        {!emailSettings() && (
+          <p className="bad">
+            Booking emails are off. Add Resend’s key in Cloudflare, as RESEND_API_KEY.
+          </p>
+        )}
+        {unsent.length > 0 && (
+          <div className="bad">
+            <p>These emails have not gone out:</p>
+            <ul>
+              {unsent.map((e) => (
+                <li key={e.reference + e.kind}>
+                  {e.kind === "guest" ? `Confirmation to ${e.email}` : "New booking notice to us"},
+                  for {e.reference}. {e.error}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <h2>Coming up</h2>

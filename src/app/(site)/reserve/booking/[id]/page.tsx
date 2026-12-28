@@ -5,6 +5,7 @@ import { chooseOtherDates, pay } from "../../actions";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
+import { sendBookingEmails } from "@/lib/booking-emails";
 import { describePrice, describeStay, nameOf, readBooking, settle } from "@/lib/bookings";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
@@ -35,6 +36,8 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
       console.error("Could not settle a booking:", nameOf(error));
     }
   }
+
+  if (booking.status === "confirmed") await sendBookingEmails(db);
 
   const stay = describeStay(booking);
   const total = describePrice(booking);

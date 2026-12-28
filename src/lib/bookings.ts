@@ -15,6 +15,7 @@ import {
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, nightsBetween, stayIsFree, todayInSriLanka, type Day } from "./dates";
 import { paymentRow } from "./bills";
+import { emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
 import { countNights, money, quote, type Quote } from "./rates";
@@ -286,7 +287,7 @@ export async function settle(services: Services, id: string, now = new Date()): 
   }
 
   if (payment?.status === "succeeded") {
-    const [, [paid]] = await db.batch([
+    const [, , [paid]] = await db.batch([
       paymentRow(
         db,
         {
@@ -300,6 +301,7 @@ export async function settle(services: Services, id: string, now = new Date()): 
         hotelBookingIs(id, "held"),
         now,
       ),
+      emailRows(db, id, now),
       db
         .update(bookings)
         .set({ status: "confirmed", stripePayment: payment.id, paidCents: bookings.totalCents })
