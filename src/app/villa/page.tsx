@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Arches, Picture } from "@/components/pictures";
+import { Opening, Picture } from "@/components/pictures";
 import { Reveal } from "@/components/reveal";
 import { Rooms } from "@/components/rooms";
 import { goodToKnow } from "@/content/villa";
@@ -20,10 +20,10 @@ export default function VillaPage() {
   return (
     <main>
       <section className="open in">
-        <Arches
+        <Opening
           photo={aerial}
           alt="The villa from above: clay tile roofs, the long pool and the garden"
-          count={1}
+          shape="arch"
         />
         <div className="open__row">
           <h1>The Villa</h1>

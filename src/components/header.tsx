@@ -3,13 +3,23 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import logo from "@/photos/logo.png";
 
 const places = [
   { href: "/villa", name: "The Villa" },
   { href: "/hotel", name: "The Hotel" },
 ];
+
+/**
+ * The header stays on screen between pages, so a clicked link would keep the focus and show its
+ * outline at the next key press. People who press Enter on it (detail 0) keep their place.
+ */
+function releaseFocus(event: MouseEvent) {
+  if (event.detail > 0 && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
 
 export function Header() {
   const pathname = usePathname();
@@ -49,7 +59,7 @@ export function Header() {
 
   return (
     <>
-      <header className="top">
+      <header className="top" onClick={releaseFocus}>
         <nav className="top__places" aria-label="Main">
           {links}
           {contact}

@@ -25,7 +25,8 @@ The pages also open without a database. The calendar then says that nights are n
 | `npm test` | Tests, with a throwaway database in memory |
 | `npm run lint`, `npm run typecheck` | Code checks |
 | `npm run db:generate` | Writes a migration after `src/db/schema.ts` changes |
-| `npm run db:migrate` | Applies migrations to `DATABASE_URL`. Vercel does this by itself |
+| `npm run db:migrate` | Applies migrations to `DATABASE_URL` |
+| `npm run preview` | Runs the site the way Cloudflare does |
 
 ## Where to change things
 
@@ -45,9 +46,21 @@ When someone opens the Reserve page and the last copy is more than ten minutes o
 
 ## Putting it online
 
-The site is set up for [Vercel](https://vercel.com/new), with a Neon Postgres database from Vercel's Storage tab. Connecting the database adds `DATABASE_URL`. Add `AIRBNB_ICAL_URL` under Settings, Environment Variables, and mark it as sensitive. New settings only apply after a redeploy.
+The site runs on [Cloudflare Workers](https://dash.cloudflare.com/?to=/:account/workers-and-pages), built with [OpenNext](https://opennext.js.org/cloudflare).
 
-Each production release from Vercel applies new migrations first (`vercel-build` in `package.json`). Set `SITE_URL` only when the site moves to its real address, because that lets search engines in.
+1. In Cloudflare, open Workers & Pages, choose Create application, then GitHub, and pick this repository.
+2. Keep the name `bayagima`, which must match `wrangler.jsonc`. The build command is `npm run build` and the deploy command is `npx wrangler deploy`.
+3. Deploy. Cloudflare gives the site a `workers.dev` address, and every change to `main` goes out by itself.
+
+This is enough to look at the site. To make the calendar and the email form work:
+
+1. Create a Postgres database, for example with [Neon](https://neon.com).
+2. In the Worker's Settings, under Variables and Secrets, add `DATABASE_URL` and `AIRBNB_ICAL_URL` as secrets.
+3. Under Settings, Build, add `DATABASE_URL` as a secret there too, and change the deploy command to `npm run db:migrate && npx wrangler deploy`. New migrations are then applied before each release.
+
+Set `SITE_URL` in both places, and only when the site moves to its real address, because that lets search engines in.
+
+`npm run preview` runs the site on your own computer the way Cloudflare does. It reads its settings from `.dev.vars`, which looks like `.env.local`.
 
 ## Hotel sign-ups
 

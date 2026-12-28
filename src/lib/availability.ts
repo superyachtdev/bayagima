@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, gt, isNull, lt, or } from "drizzle-orm";
-import { getDb, type Db } from "@/db";
+import { withDb, type Db } from "@/db";
 import { calendarBlocks, calendarFeeds } from "@/db/schema";
 import { todayInSriLanka, type Block } from "./dates";
 import { parseCalendar } from "./ical";
@@ -14,9 +14,10 @@ export type Availability = { confirmed: boolean; blocks: Block[] };
 
 export async function getVillaAvailability(): Promise<Availability> {
   try {
-    const db = getDb();
-    await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
-    return await readAvailability(db);
+    return await withDb(async (db) => {
+      await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
+      return readAvailability(db);
+    });
   } catch (error) {
     console.error("Villa calendar unavailable:", describe(error));
     return { confirmed: false, blocks: [] };

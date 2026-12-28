@@ -202,24 +202,13 @@ main p {
 .open {
   padding-top: 104px;
 }
-.arches {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--g);
-  height: clamp(320px, calc(100vh - 380px), 580px);
+.open:has(.opening--full) {
+  padding-top: 88px;
 }
-.arch {
-  position: relative;
+.opening {
   overflow: hidden;
   background: var(--mist);
-  border-radius: 50% 50% 14px 14px/34% 34% 14px 14px;
   animation: lift 1.5s var(--ease) both;
-}
-.arch:nth-child(2) {
-  animation-delay: 0.16s;
-}
-.arch:nth-child(3) {
-  animation-delay: 0.32s;
 }
 @keyframes lift {
   from {
@@ -229,33 +218,20 @@ main p {
     clip-path: inset(0);
   }
 }
-.arches .arch img {
-  position: absolute;
-  top: 0;
+.opening img {
+  width: 100%;
   height: 100%;
-  max-width: none;
-  width: calc(300% + 2 * var(--g));
   object-fit: cover;
-  object-position: 50% 58%;
 }
-.arch:nth-child(1) img {
-  left: 0;
+/* Tall enough to fill the screen and still show the first line of the headline. */
+.opening--full {
+  height: clamp(380px, calc(100svh - 240px), 860px);
 }
-.arch:nth-child(2) img {
-  left: calc(-100% - var(--g));
-}
-.arch:nth-child(3) img {
-  left: calc(-200% - 2 * var(--g));
-}
-.arches--one {
-  grid-template-columns: 1fr;
+.opening--arch {
   height: clamp(340px, calc(100vh - 350px), 600px);
-}
-.arches--one .arch {
   border-radius: 50% 50% 14px 14px/42% 42% 14px 14px;
 }
-.arches--one .arch img {
-  width: 100%;
+.opening--arch img {
   object-position: 50% 62%;
 }
 .open__row {
@@ -1008,6 +984,9 @@ figcaption {
   .open {
     padding-top: 88px;
   }
+  .open:has(.opening--full) {
+    padding-top: 74px;
+  }
   .open__row,
   .about,
   .rooms,
@@ -1081,27 +1060,19 @@ figcaption {
   }
 }
 @media (max-width: 600px) {
-  .arches,
-  .arches--one {
+  /* This height keeps both timber columns in the picture. */
+  .opening--full {
+    height: min(108vw, 56svh);
+  }
+  .opening--full img {
+    object-position: 54% 50%;
+  }
+  .opening--arch {
     height: min(44vh, 400px);
     min-height: 280px;
-  }
-  .arches:not(.arches--one) {
-    grid-template-columns: 1fr;
-  }
-  .arches:not(.arches--one) .arch:not(:first-child) {
-    display: none;
-  }
-  .arches .arch img,
-  .arches .arch:nth-child(1) img {
-    width: 100%;
-    object-position: 66% 50%;
-  }
-  .arch,
-  .arches--one .arch {
     border-radius: 50% 50% 14px 14px/34% 34% 14px 14px;
   }
-  .arches--one .arch img {
+  .opening--arch img {
     object-position: 24% 50%;
   }
   .open h1 {
