@@ -25,7 +25,7 @@ The pages also open without a database. The calendar then says that nights are n
 | `npm test` | Tests, with a throwaway database in memory |
 | `npm run lint`, `npm run typecheck` | Code checks |
 | `npm run db:generate` | Writes a migration after `src/db/schema.ts` changes |
-| `npm run db:migrate` | Applies migrations to `DATABASE_URL`. Run it before each release that has a new one |
+| `npm run db:migrate` | Applies migrations to `DATABASE_URL`. Vercel does this by itself |
 
 ## Where to change things
 
@@ -42,6 +42,12 @@ The pages also open without a database. The calendar then says that nights are n
 Set `AIRBNB_ICAL_URL` to the villa's export link from Airbnb. **Treat it like a password**: anyone who has it can see when the villa is booked. Keep it in your host's settings, never in this repository.
 
 When someone opens the Reserve page and the last copy is more than ten minutes old, the site reads the link again (`src/lib/availability.ts`). If Airbnb cannot be read, or sends something incomplete, the last good copy stays. After a day without a good copy, the page tells guests that Airbnb has the final word. Only dates are stored, never guest details.
+
+## Putting it online
+
+The site is set up for [Vercel](https://vercel.com/new), with a Neon Postgres database from Vercel's Storage tab. Connecting the database adds `DATABASE_URL`. Add `AIRBNB_ICAL_URL` under Settings, Environment Variables, and mark it as sensitive. New settings only apply after a redeploy.
+
+Each production release from Vercel applies new migrations first (`vercel-build` in `package.json`). Set `SITE_URL` only when the site moves to its real address, because that lets search engines in.
 
 ## Hotel sign-ups
 
