@@ -81,8 +81,8 @@ describe("dates", () => {
   });
 
   it("carries the stay over to Airbnb", () => {
-    expect(airbnbStay("2027-01-12", "2027-01-15", 4, 1)).toBe(
-      "https://www.airbnb.com/rooms/47848874?check_in=2027-01-12&check_out=2027-01-15&adults=4&children=1",
+    expect(airbnbStay("2027-01-12", "2027-01-15")).toBe(
+      "https://www.airbnb.com/rooms/47848874?check_in=2027-01-12&check_out=2027-01-15",
     );
   });
 });

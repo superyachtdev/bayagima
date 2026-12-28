@@ -127,8 +127,7 @@ function Card({ booking: b, clash, children }: CardProps) {
         </p>
       )}
       <p>
-        <b>{b.name}</b>, {b.adults + b.children} guests
-        {b.children > 0 && ` (${b.children} children)`}. Reference {b.reference}.
+        <b>{b.name}</b>. Reference {b.reference}.
       </p>
       <p>
         <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>{b.email}</a>

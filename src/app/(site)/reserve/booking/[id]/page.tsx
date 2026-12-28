@@ -59,7 +59,7 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
           </p>
           <dl>
             <Fact name="Booking reference">{booking.reference}</Fact>
-            <Fact name="Guests">{booking.adults + booking.children}</Fact>
+            {!isVilla && <Fact name="Guests">{booking.adults + booking.children}</Fact>}
             <Fact name="Paid">{money(booking.paidCents, booking.currency)}</Fact>
             {owed > 0 && <Fact name="Still to pay">{money(owed, booking.currency)}</Fact>}
             {isVilla && <Fact name="Address">{site.address}</Fact>}
@@ -88,8 +88,9 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
           </p>
           {booking.terms && <p>By paying, you agree to these cancellation terms: {booking.terms}</p>}
           <p>
-            {booking.adults + booking.children}{" "}
-            {booking.adults + booking.children === 1 ? "guest" : "guests"}, booked for {booking.name}.
+            {!isVilla &&
+              `${booking.adults + booking.children} ${booking.adults + booking.children === 1 ? "guest" : "guests"}. `}
+            Booked for {booking.name}.
           </p>
           <form action={pay}>
             <input type="hidden" name="id" value={id} />

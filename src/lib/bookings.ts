@@ -44,8 +44,9 @@ export const Stay = z
     leave: day,
     /** The room type. */
     room: text(60),
-    adults: z.coerce.number().int().min(1),
-    children: z.coerce.number().int().min(0),
+    /** Both stay at 0 for the villa, which is rented whole, whatever the size of the group. */
+    adults: z.coerce.number().int().min(0).default(0),
+    children: z.coerce.number().int().min(0).default(0),
     name: text(120).min(2),
     email: text(254).toLowerCase().pipe(z.email()),
     phone: text(40).min(5),
@@ -90,7 +91,7 @@ export async function startBooking(
     stay.leave > addDays(today, FURTHEST_AHEAD) ||
     (!byStaff && price.nights < price.minNights) ||
     price.nights > LONGEST_STAY ||
-    stay.adults + stay.children > room.maxGuests
+    (!isVilla && (stay.adults < 1 || stay.adults + stay.children > room.maxGuests))
   ) {
     return { ok: false, reason: "dates" };
   }
@@ -112,8 +113,8 @@ export async function startBooking(
     status: "held" as const,
     startsOn: stay.arrive,
     endsOn: stay.leave,
-    adults: stay.adults,
-    children: stay.children,
+    adults: isVilla ? 0 : stay.adults,
+    children: isVilla ? 0 : stay.children,
     name: stay.name,
     email: stay.email,
     phone: stay.phone,
