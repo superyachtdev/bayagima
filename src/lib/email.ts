@@ -19,7 +19,7 @@ export function emailSettings(): EmailSettings | null {
     .filter(Boolean);
   return {
     key,
-    from: process.env.EMAIL_FROM?.trim() || `${site.name} <bookings@bayagima.com>`,
+    from: process.env.EMAIL_FROM?.trim() || `${site.name} <reservations@bayagima.com>`,
     us: us.length > 0 ? us : [site.email],
   };
 }

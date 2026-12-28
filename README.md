@@ -80,7 +80,7 @@ When a guest has paid, for the villa or a hotel room, the site sends them a conf
 
 1. In Resend, under Domains, add `bayagima.com`, and copy the records it shows to wherever the domain's DNS is managed.
 2. Under API Keys, make a key with "Sending access". Save it in Cloudflare as the secret `RESEND_API_KEY`.
-3. If you like, set `BOOKING_EMAILS_TO` (who hears about new bookings, usually `contact@bayagima.com`) and `EMAIL_FROM` (usually `Bayagima <bookings@bayagima.com>`).
+3. If you like, set `BOOKING_EMAILS_TO` (who hears about new bookings, usually `contact@bayagima.com`) and `EMAIL_FROM` (usually `Bayagima <reservations@bayagima.com>`).
 
 Until the domain is verified, Resend only delivers from `onboarding@resend.dev` to the address of your own Resend account. That is enough to try the notices to us.
 
