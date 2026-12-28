@@ -27,3 +27,5 @@ export const Period = z
   .object({ first: z.iso.date(), last: z.iso.date() })
   .refine((p) => p.first <= p.last)
   .transform((p) => ({ start: p.first, end: addDays(p.last, 1) }));
+/** Like "2027-01". */
+export const Month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/);

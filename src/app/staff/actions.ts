@@ -61,15 +61,26 @@ export async function leave(): Promise<void> {
 
 export async function cancel(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("manager");
-  const input = z.object({ id: z.uuid(), refund: Money }).safeParse(Object.fromEntries(form));
+  const input = z
+    .object({
+      id: z.uuid(),
+      refund: Money,
+      by: z.enum(["cash", "bank transfer"]).default("cash"),
+    })
+    .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please enter the amount to refund, or 0.");
 
   const db = getDb();
-  const { id, refund } = input.data;
+  const { id, refund, by } = input.data;
   let done: { byHand: number } | null;
   try {
-    done = await cancelBooking({ db, stripe: getServices(db)?.stripe ?? null }, id, refund);
-    if (!done) return no("That didn’t work. The refund can’t be more than the guest paid.");
+    const stripe = getServices(db)?.stripe ?? null;
+    done = await cancelBooking({ db, stripe }, id, refund, { who: who.name, method: by });
+    if (!done) {
+      return no(
+        "That didn’t work. The refund can’t be more than the guest paid, and a guest who has checked in checks out instead.",
+      );
+    }
   } catch (error) {
     console.error("Refund failed:", nameOf(error));
     return no("Stripe didn’t accept the refund, so the booking still stands. Check it in Stripe.");
@@ -231,7 +242,7 @@ export async function newLogin(_: LoginResult, form: FormData): Promise<LoginRes
         .trim()
         .toLowerCase()
         .regex(/^[a-z0-9._-]{2,40}$/),
-      role: z.enum(["manager", "staff"]),
+      role: z.enum(["manager", "staff", "housekeeping"]),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Use only letters, numbers, dots and dashes in the username.");

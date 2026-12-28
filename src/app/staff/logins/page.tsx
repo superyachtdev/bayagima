@@ -38,8 +38,9 @@ export default async function LoginsPage() {
           <label>
             Can do
             <select name="role" defaultValue="staff">
-              <option value="staff">Staff: see bookings, block dates</option>
-              <option value="manager">Manager: also rates, refunds and logins</option>
+              <option value="staff">Staff: bookings, front desk, guest bills</option>
+              <option value="housekeeping">Housekeeping: only cleaning and repairs</option>
+              <option value="manager">Manager: also rates, refunds, income and logins</option>
             </select>
           </label>
           <button>Make login</button>

@@ -2,15 +2,27 @@ import Link from "next/link";
 import { leave } from "@/app/staff/actions";
 import type { StaffMember } from "@/lib/staff";
 
-const GROUPS = [
+type Page = { href: string; name: string; managers?: boolean; everyone?: boolean };
+
+const GROUPS: { name: string; pages: Page[] }[] = [
   {
     name: "Hotel",
     pages: [
       { href: "/staff/today", name: "Today" },
       { href: "/staff/calendar", name: "Calendar" },
       { href: "/staff/guests", name: "Guests" },
+      { href: "/staff/housekeeping", name: "Housekeeping", everyone: true },
+      { href: "/staff/repairs", name: "Repairs", everyone: true },
       { href: "/staff/rooms", name: "Rooms", managers: true },
       { href: "/staff/rates?room=hotel", name: "Rates", managers: true },
+    ],
+  },
+  {
+    name: "Money",
+    pages: [
+      { href: "/staff/close", name: "Close the day", managers: true },
+      { href: "/staff/reports", name: "Reports", managers: true },
+      { href: "/staff/settings", name: "Settings", managers: true },
     ],
   },
   {
@@ -30,7 +42,11 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
       <b>Bayagima</b>
       <nav aria-label="Backend">
         {GROUPS.map((group) => {
-          const pages = group.pages.filter((page) => !page.managers || who.role === "manager");
+          const pages = group.pages.filter((page) =>
+            who.role === "manager" ||
+            page.everyone ||
+            (who.role === "staff" && !page.managers),
+          );
           return (
             pages.length > 0 && (
               <div key={group.name}>

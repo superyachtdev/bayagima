@@ -150,8 +150,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
   );
 }
 
-function Stay({ stay: { booking: b }, from, days }: { stay: StayInRoom; from: string; days: number }) {
-  const bar = barOnTimeline({ start: b.startsOn, end: b.endsOn }, from, days);
+function Stay({ stay: { booking: b, ...part }, from, days }: { stay: StayInRoom; from: string; days: number }) {
+  const bar = barOnTimeline({ start: part.from, end: part.until }, from, days);
   if (!bar) return null;
   const name = b.status === "closed" ? b.note || "Closed" : b.name;
   const look = [

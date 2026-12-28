@@ -9,7 +9,7 @@ import { getDb } from "@/db";
 import { properties } from "@/db/schema";
 import { describeStay, letGo, nameOf, readBooking, startBooking } from "@/lib/bookings";
 import { nightsBetween, todayInSriLanka } from "@/lib/dates";
-import { addStay, closeRoom, moveStay, readStay, reopenRoom, takePayment } from "@/lib/front-desk";
+import { addStay, closeRoom, moveStay, readStay, reopenRoom } from "@/lib/front-desk";
 import { readGuest, saveGuest } from "@/lib/guests";
 import { addRoom, addRoomType, HOTEL, readHotel, renameRoom, retireRoom } from "@/lib/hotel";
 import { getServices } from "@/lib/offer";
@@ -168,8 +168,16 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
     totalCents = agreed;
   }
   const room = { roomTypeId: choice.roomTypeId, unit: choice.unit };
-  if (!(await moveStay(db, id, { room, stay: dates.data, totalCents }))) {
-    return no("That room is not free on all of those nights, so nothing was changed.");
+  const { arrivedAt, startsOn } = booking;
+  if (arrivedAt && dates.data.start !== startsOn) {
+    return no("The guest has checked in, so the day of arrival stays as it is.");
+  }
+  if (!(await moveStay(db, id, { room, stay: dates.data, totalCents }, todayInSriLanka()))) {
+    return no(
+      totalCents === booking.totalCents
+        ? "That room is not free on all of those nights, so nothing was changed."
+        : "Nothing was changed. The room is not free on all of those nights, or the bill has an invoice.",
+    );
   }
   const after = (await readStay(db, id))!;
   await log(
@@ -178,33 +186,6 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
     `Changed booking ${booking.reference} to ${after.room?.name}, ${describeStay(after.booking)}, ${money(totalCents, booking.currency)}`,
   );
   return yes(`Changed. The total is ${money(totalCents, booking.currency)}.`);
-}
-
-const METHODS = ["cash", "card machine", "bank transfer"] as const;
-
-export async function recordPayment(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
-  const input = z
-    .object({
-      id: z.uuid(),
-      amount: Money.refine((cents) => cents > 0),
-      method: z.enum(METHODS),
-      way: z.enum(["in", "back"]),
-    })
-    .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("Please check the amount.");
-  const { id, amount, method, way } = input.data;
-  const db = getDb();
-  const booking = await takePayment(db, id, way === "in" ? amount : -amount);
-  if (!booking) {
-    return no(
-      way === "in" ? "That is more than the guest still owes." : "That is more than we owe the guest.",
-    );
-  }
-  const sum = money(amount, booking.currency);
-  const did = way === "in" ? "Took" : "Gave back";
-  await log(db, who, `${did} ${sum} for ${booking.reference}, by ${method}`);
-  return yes(`Saved. ${sum} ${way === "in" ? "received" : "given back"}.`);
 }
 
 /** Stops waiting for a guest who was sent a payment link or is on the payment page. */

@@ -2,16 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
-import { moveBooking, openAgain, recordPayment, stopWaiting } from "../../hotel-actions";
+import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
+import { Bills } from "@/components/staff/bills";
 import { Cancel } from "@/components/staff/cancel";
+import { Desk } from "@/components/staff/desk";
+import { Fact } from "@/components/staff/fact";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
+import { readBills, readExtras } from "@/lib/bills";
 import { describeStay, type Booking } from "@/lib/bookings";
 import { todayInSriLanka } from "@/lib/dates";
-import { readStay } from "@/lib/front-desk";
+import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
+import { readSettings } from "@/lib/hotel-settings";
+import { readRoomsToday } from "@/lib/housekeeping";
 import { money } from "@/lib/rates";
 import { siteUrl } from "@/lib/site-url";
 
@@ -33,7 +39,15 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
   const [stay, hotel] = await Promise.all([readStay(db, id), readHotel(db)]);
   if (!stay) notFound();
   const { booking: b, type, room } = stay;
-  const owed = b.totalCents - b.paidCents;
+  const isManager = who.role === "manager";
+  const today = todayInSriLanka();
+  const [{ bills, papers }, people, rooms, extras, settings] = await Promise.all([
+    readBills(db, b),
+    readPeople(db, id),
+    b.status === "confirmed" ? readRoomsToday(db, today) : [],
+    readExtras(db),
+    readSettings(db),
+  ]);
   const say = (cents: number) => money(cents, b.currency);
   const isClosed = b.status === "closed";
 
@@ -52,7 +66,9 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
           )}
         </p>
         <dl className="facts">
-          <Fact name="Status">{STATUS[b.status]}</Fact>
+          <Fact name="Status">
+            {b.leftAt ? "Checked out" : b.arrivedAt ? "Checked in" : STATUS[b.status]}
+          </Fact>
           <Fact name="Dates">{describeStay(b)}</Fact>
           <Fact name="Room">{room ? `${room.name}, ${type.name}` : type.name}</Fact>
           {b.note && <Fact name={isClosed ? "Why" : "Note"}>{b.note}</Fact>}
@@ -78,7 +94,9 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                 {b.reference}, {b.source === "staff" ? "added by staff" : "booked on the website"}
               </Fact>
               <Fact name="Price">
-                {say(b.totalCents)}, {say(b.paidCents)} paid
+                {say(b.totalCents)}
+                {b.extrasCents !== 0 && ` and ${say(b.extrasCents)} for extras`}, {say(b.paidCents)}{" "}
+                paid
                 {b.refundedCents > 0 && `, ${say(b.refundedCents)} refunded`}
               </Fact>
             </>
@@ -109,43 +127,29 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
 
         {b.status === "confirmed" && (
           <>
-            <h2>Money</h2>
-            <p>
-              {owed > 0 && `Still to pay: ${say(owed)}.`}
-              {owed === 0 && "Paid in full."}
-              {owed < 0 && `The guest has paid ${say(-owed)} too much. Give it back, then save it here.`}
-            </p>
-            {owed !== 0 && (
-              <ResultForm action={recordPayment} className="row" key={owed}>
-                <input type="hidden" name="id" value={b.id} />
-                <input type="hidden" name="way" value={owed > 0 ? "in" : "back"} />
-                <label>
-                  {owed > 0 ? "Amount received" : "Amount given back"}
-                  <input
-                    name="amount"
-                    inputMode="decimal"
-                    required
-                    defaultValue={Math.abs(owed) / 100}
-                  />
-                </label>
-                <label>
-                  How
-                  <select name="method">
-                    <option value="cash">Cash</option>
-                    <option value="card machine">Card machine</option>
-                    <option value="bank transfer">Bank transfer</option>
-                  </select>
-                </label>
-                <button>{owed > 0 ? "Save payment" : "Save"}</button>
-              </ResultForm>
-            )}
+            <Desk
+              booking={b}
+              people={people}
+              room={rooms.find((r) => r.room.id === room?.id)}
+              settled={bills.every((bill) => bill.owedCents === 0)}
+              manager={isManager}
+              today={today}
+            />
+            <Bills
+              booking={b}
+              bills={bills}
+              papers={papers}
+              extras={extras}
+              settings={settings}
+              manager={isManager}
+            />
           </>
         )}
 
-        {(b.status === "confirmed" || isClosed) && room && (
+        {(b.status === "confirmed" || isClosed) && !b.leftAt && room && (
           <>
             <h2>Change the dates or the room</h2>
-            <Change booking={b} room={room} hotel={hotel} manager={who.role === "manager"} />
+            <Change booking={b} room={room} hotel={hotel} manager={isManager} />
           </>
         )}
 
@@ -156,8 +160,8 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
             <button>Open it again</button>
           </form>
         )}
-        {b.status === "confirmed" && who.role === "manager" && (
-          <Cancel booking={b} today={todayInSriLanka()} />
+        {b.status === "confirmed" && !b.arrivedAt && isManager && (
+          <Cancel booking={b} today={today} />
         )}
       </main>
     </>
@@ -174,7 +178,7 @@ function Change({ booking: b, room, hotel, manager }: ChangeProps) {
       <Fragment key={[b.startsOn, b.endsOn, room.id, b.totalCents].join()}>
         <label>
           {b.status === "closed" ? "From" : "Arrives"}
-          <input name="arrive" type="date" required defaultValue={b.startsOn} />
+          <input name="arrive" type="date" required readOnly={!!b.arrivedAt} defaultValue={b.startsOn} />
         </label>
         <label>
           {b.status === "closed" ? "Open again on" : "Leaves"}
@@ -213,14 +217,5 @@ function Change({ booking: b, room, hotel, manager }: ChangeProps) {
       </Fragment>
       <button>Save the change</button>
     </ResultForm>
-  );
-}
-
-function Fact({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt>{name}</dt>
-      <dd>{children}</dd>
-    </div>
   );
 }

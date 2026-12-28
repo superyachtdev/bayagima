@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import {
+  blob,
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  unique,
+} from "drizzle-orm/sqlite-core";
 
 const time = () => integer({ mode: "timestamp_ms" });
 
@@ -83,6 +92,12 @@ export const rooms = sqliteTable(
     name: text().notNull(),
     /** False once we stop using the room. */
     active: integer({ mode: "boolean" }).notNull().default(true),
+    /** `checked` means that someone looked at the room after it was cleaned. */
+    cleaning: text({ enum: ["dirty", "clean", "checked"] }).notNull().default("checked"),
+    /** The day it was last cleaned. A room with a guest in it needs cleaning again the next day. */
+    cleanedOn: text(),
+    /** Who should clean it. */
+    cleanerId: integer().references(() => staff.id, { onDelete: "set null" }),
   },
   (t) => [unique("rooms_type_unit").on(t.roomTypeId, t.unit)],
 );
@@ -154,13 +169,20 @@ export const bookings = sqliteTable(
     phone: text().notNull(),
     note: text().notNull(),
     currency: text().notNull(),
+    /** The price of the room for the whole stay. */
     totalCents: integer().notNull(),
+    /** Extras, which are the sum of `charges`. */
+    extrasCents: integer().notNull().default(0),
+    /** For the hotel, this is the sum of `payments` until the booking is cancelled. */
     paidCents: integer().notNull().default(0),
     refundedCents: integer().notNull().default(0),
     terms: text().notNull(),
     stripeSession: text(),
     stripePayment: text(),
     heldUntil: time().notNull(),
+    /** When the guest checked in and out. Only for the hotel. */
+    arrivedAt: time(),
+    leftAt: time(),
     createdAt: time().notNull(),
   },
   (t) => [
@@ -187,14 +209,15 @@ export const bookingNights = sqliteTable(
 );
 
 /**
- * People who can sign in to the backend. Managers can also change rates, refund guests and hand
- * out logins. The first one, `owner`, has no hash here: its password is the OWNER_PASSWORD secret.
+ * People who can sign in to the backend. Managers can also change rates, refund guests, see income
+ * and hand out logins. Housekeeping only sees which rooms to clean and what to repair. The first
+ * one, `owner`, has no hash here: its password is the OWNER_PASSWORD secret.
  */
 export const staff = sqliteTable("staff", {
   id: integer().primaryKey(),
   name: text().notNull(),
   username: text().notNull().unique(),
-  role: text({ enum: ["manager", "staff"] }).notNull(),
+  role: text({ enum: ["manager", "staff", "housekeeping"] }).notNull(),
   passwordHash: text(),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
@@ -224,3 +247,180 @@ export const hotelSignups = sqliteTable("hotel_signups", {
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
 });
+
+// ---------------------------------------------------------------- the hotel's front desk
+
+/** What the hotel charges tax on and how its invoices look, as one row of settings. */
+export const hotelSettings = sqliteTable("hotel_settings", {
+  id: text().primaryKey(),
+  value: text({ mode: "json" }).notNull(),
+});
+
+/** Who stays in a room, as written down at check-in. */
+export const stayGuests = sqliteTable(
+  "stay_guests",
+  {
+    id: integer().primaryKey(),
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    nationality: text().notNull(),
+    /** Emptied when the time to keep it is over. */
+    passport: text().notNull(),
+    bornOn: text().notNull(),
+    address: text().notNull(),
+  },
+  (t) => [index("stay_guests_booking").on(t.bookingId)],
+);
+
+/** Things that staff often add to a bill, with their usual price. */
+export const extras = sqliteTable("extras", {
+  id: integer().primaryKey(),
+  name: text().notNull(),
+  kind: text({ enum: ["food", "drinks", "transport", "laundry", "other"] }).notNull(),
+  cents: integer().notNull(),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/**
+ * Lines on a guest's bill, apart from the room. Rows are never changed: a mistake is taken off
+ * with a second line that points at the first. `share` moves an amount between the bills of one
+ * booking, in two lines that add up to nothing. `day` is the business day, see `day_closes`.
+ */
+export const charges = sqliteTable(
+  "charges",
+  {
+    id: integer().primaryKey(),
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id),
+    bill: integer().notNull(),
+    day: text().notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+    kind: text({
+      enum: ["food", "drinks", "transport", "laundry", "other", "discount", "share"],
+    }).notNull(),
+    what: text().notNull(),
+    cents: integer().notNull(),
+    takesOffId: integer().unique(),
+  },
+  (t) => [index("charges_booking").on(t.bookingId), index("charges_day").on(t.day)],
+);
+
+/** Money for hotel bookings. Less than nothing when we gave it back. Rows are never changed. */
+export const payments = sqliteTable(
+  "payments",
+  {
+    id: integer().primaryKey(),
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id),
+    bill: integer().notNull(),
+    day: text().notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+    method: text({ enum: ["stripe", "cash", "card machine", "bank transfer"] }).notNull(),
+    cents: integer().notNull(),
+    /** Stripe's id of the payment, to compare the two. */
+    stripePayment: text(),
+  },
+  (t) => [index("payments_booking").on(t.bookingId), index("payments_day").on(t.day)],
+);
+
+/** Who a bill is for, when it is not simply the guest. */
+export const billNames = sqliteTable(
+  "bill_names",
+  {
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id),
+    bill: integer().notNull(),
+    name: text().notNull(),
+    address: text().notNull(),
+    taxNumber: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.bookingId, t.bill] })],
+);
+
+/**
+ * Invoices and the credit notes that call them off, numbered together without gaps. `content` is
+ * everything on the paper, so an old invoice never changes. A bill with an invoice is locked.
+ */
+export const invoices = sqliteTable(
+  "invoices",
+  {
+    number: integer().primaryKey(),
+    /** The number as printed. */
+    serial: text().notNull().unique(),
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id),
+    bill: integer().notNull(),
+    day: text().notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+    /** Only for a credit note: the invoice it calls off. */
+    creditsNumber: integer().unique(),
+    content: text({ mode: "json" }).notNull(),
+  },
+  (t) => [index("invoices_booking").on(t.bookingId)],
+);
+
+/** Faults that staff report. */
+export const repairs = sqliteTable(
+  "repairs",
+  {
+    id: integer().primaryKey(),
+    /** Empty for a place that is not a room, such as the pool. */
+    roomId: integer().references(() => rooms.id),
+    what: text().notNull(),
+    urgent: integer({ mode: "boolean" }).notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+    fixedAt: time(),
+    fixedBy: text(),
+  },
+  (t) => [index("repairs_fixed").on(t.fixedAt)],
+);
+
+/** Apart from the faults, so that a list of them does not read every photo. */
+export const repairPhotos = sqliteTable("repair_photos", {
+  repairId: integer()
+    .primaryKey()
+    .references(() => repairs.id, { onDelete: "cascade" }),
+  jpeg: blob({ mode: "buffer" }).notNull(),
+});
+
+/**
+ * Days whose books are closed, usually one at a time. What is added to a bill afterwards counts
+ * for the day after. `report` is how the days ended.
+ */
+export const dayCloses = sqliteTable("day_closes", {
+  /** The last day. */
+  day: text().primaryKey(),
+  startsOn: text().notNull(),
+  at: time().notNull(),
+  who: text().notNull(),
+  note: text().notNull(),
+  report: text({ mode: "json" }).notNull(),
+});
+
+/**
+ * How much of a booking's room price each close counted as income. The next close counts what is
+ * still missing, so the parts add up to the price even when it changes during the stay.
+ */
+export const roomIncome = sqliteTable(
+  "room_income",
+  {
+    day: text()
+      .notNull()
+      .references(() => dayCloses.day),
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id),
+    cents: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.bookingId] }), index("room_income_booking").on(t.bookingId)],
+);

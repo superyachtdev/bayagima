@@ -8,12 +8,15 @@ import {
   bookings,
   calendarBlocks,
   calendarFeeds,
+  payments,
   properties,
+  roomTypes,
 } from "@/db/schema";
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, nightsBetween, stayIsFree, todayInSriLanka, type Day } from "./dates";
+import { paymentRow } from "./bills";
 import { linkGuests } from "./guests";
-import { freeUnits, nightAlreadySold, sellNights } from "./hotel";
+import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
 import { countNights, money, quote, type Quote } from "./rates";
 import { readRoomType, type RoomType } from "./rate-store";
 
@@ -283,11 +286,26 @@ export async function settle(services: Services, id: string, now = new Date()): 
   }
 
   if (payment?.status === "succeeded") {
-    const [paid] = await db
-      .update(bookings)
-      .set({ status: "confirmed", stripePayment: payment.id, paidCents: bookings.totalCents })
-      .where(and(eq(bookings.id, id), eq(bookings.status, "held")))
-      .returning({ id: bookings.id });
+    const [, [paid]] = await db.batch([
+      paymentRow(
+        db,
+        {
+          bookingId: id,
+          bill: 1,
+          cents: booking.totalCents,
+          method: "stripe",
+          who: "Website",
+          stripePayment: payment.id,
+        },
+        hotelBookingIs(id, "held"),
+        now,
+      ),
+      db
+        .update(bookings)
+        .set({ status: "confirmed", stripePayment: payment.id, paidCents: bookings.totalCents })
+        .where(and(eq(bookings.id, id), eq(bookings.status, "held")))
+        .returning({ id: bookings.id }),
+    ]);
     if (!paid && (await readBooking(db, id))?.status !== "confirmed") {
       throw new Error(`Booking ${booking.reference} was paid after it ended. Refund it in Stripe.`);
     }
@@ -303,6 +321,11 @@ export async function settle(services: Services, id: string, now = new Date()): 
     await finish(db, id, "expired");
   }
 }
+
+/** Payments are only written down one by one for the hotel. The villa is paid once, in full. */
+const hotelBookingIs = (id: string, status: Booking["status"]) =>
+  sql`exists (select 1 from ${bookings} inner join ${roomTypes} on ${roomTypes.id} = ${bookings.roomTypeId}
+    where ${bookings.id} = ${id} and ${bookings.status} = ${status} and ${roomTypes.propertyId} = ${HOTEL})`;
 
 /** A last look at Airbnb. Only a guest's reservation counts, not nights it closed because of us. */
 async function soldOnAirbnb({ db, airbnbUrl }: Services, booking: Booking, now: Date) {
@@ -361,44 +384,82 @@ export async function letGo(services: Services, id: string, now = new Date()): P
  * Calls off a booking and refunds the given amount, which can be nothing. Stripe returns what was
  * paid through it, and `byHand` is what staff must give back themselves, because they took it in
  * cash or by bank. If part of the payment was already refunded in Stripe itself, that stands and
- * nothing more is sent. Returns null if the booking cannot be cancelled like this.
+ * nothing more is sent for it. Returns null if the booking cannot be cancelled like this, for
+ * example because the guest has checked in.
  */
 export async function cancelBooking(
   { db, stripe }: { db: Db; stripe: Stripe | null },
   id: string,
   refundCents: number,
+  desk: { who: string; method: "cash" | "bank transfer" } = { who: "", method: "cash" },
+  now = new Date(),
 ): Promise<{ byHand: number } | null> {
   const booking = await readBooking(db, id);
-  if (booking?.status !== "confirmed") return null;
+  if (booking?.status !== "confirmed" || booking.arrivedAt) return null;
   if (refundCents < 0 || refundCents > booking.paidCents) return null;
 
-  let refunded = 0;
-  let byHand = refundCents;
-  if (booking.stripePayment) {
+  let byCard = 0;
+  if (booking.stripePayment && refundCents > 0) {
     if (!stripe) return null;
-    const payment = await stripe.paymentIntents.retrieve(booking.stripePayment, {
-      expand: ["latest_charge"],
-    });
-    const byCard = Math.min(refundCents, payment.amount);
-    refunded = (payment.latest_charge as Stripe.Charge | null)?.amount_refunded ?? 0;
-    byHand = refundCents - byCard;
-    if (byCard > 0 && refunded === 0) {
-      // The key makes a double click return the same refund instead of a second one.
-      await stripe.refunds.create(
-        { payment_intent: booking.stripePayment, amount: byCard },
-        { idempotencyKey: `refund-${id}` },
-      );
-      refunded = byCard;
-    }
+    byCard = await refundCard({ db, stripe }, booking.stripePayment, refundCents, `refund-${id}`);
   }
+  const byHand = Math.max(refundCents - byCard, 0);
+  const back = (method: "stripe" | "cash" | "bank transfer", cents: number) =>
+    paymentRow(
+      db,
+      {
+        bookingId: id,
+        bill: 1,
+        cents: -cents,
+        method,
+        who: desk.who,
+        stripePayment: method === "stripe" ? booking.stripePayment : null,
+      },
+      sql`${cents} > 0 and ${hotelBookingIs(id, "confirmed")}`,
+      now,
+    );
   await db.batch([
+    back("stripe", byCard),
+    back(desk.method, byHand),
     db
       .update(bookings)
-      .set({ status: "cancelled", refundedCents: refunded + byHand })
+      .set({ status: "cancelled", refundedCents: byCard + byHand })
       .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"))),
     freeNights(db, id),
   ]);
   return { byHand };
+}
+
+/**
+ * Sends money back to the card, up to what is left of the payment, and returns how much of
+ * `cents` is now back on it. The key makes a double click return the same refund, not a second one.
+ */
+export async function refundCard(
+  { db, stripe }: { db: Db; stripe: Stripe },
+  stripePayment: string,
+  cents: number,
+  key: string,
+): Promise<number> {
+  const [payment, [ours]] = await Promise.all([
+    stripe.paymentIntents.retrieve(stripePayment, { expand: ["latest_charge"] }),
+    // What we know to have refunded before, which is only written down for the hotel.
+    db
+      .select({ cents: sql<number>`coalesce(-sum(${payments.cents}), 0)` })
+      .from(payments)
+      .where(and(eq(payments.stripePayment, stripePayment), lt(payments.cents, 0))),
+  ]);
+  const refunded = (payment.latest_charge as Stripe.Charge | null)?.amount_refunded ?? 0;
+  const byCard = Math.min(cents, payment.amount - ours.cents);
+  // Someone may have refunded in Stripe itself, and that counts.
+  const already = refunded - ours.cents;
+  const missing = byCard - already;
+  if (missing > 0) {
+    await stripe.refunds.create(
+      { payment_intent: stripePayment, amount: missing },
+      { idempotencyKey: key },
+    );
+  }
+  return Math.max(byCard, already);
 }
 
 // ---------------------------------------------------------------- reading

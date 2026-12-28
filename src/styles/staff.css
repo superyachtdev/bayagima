@@ -402,3 +402,156 @@
     width: 40px;
   }
 }
+
+/* Bills, reports and what can be printed. */
+.adm .bill {
+  width: 100%;
+  margin: 14px 0;
+  border-collapse: collapse;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.adm .bill td,
+.adm .bill th {
+  padding: 9px 0 9px 14px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
+}
+.adm .bill th {
+  border-top: 0;
+  font-weight: 500;
+}
+.adm .bill td:first-child,
+.adm .bill th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.adm .bill small,
+.adm .tiles small {
+  color: var(--muted);
+}
+.adm .bill .is-sum td {
+  font-weight: 600;
+}
+.adm .bill .is-gone {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.adm .bill button {
+  min-height: 36px;
+  padding: 4px 12px;
+}
+.adm .person {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.adm .person legend {
+  float: left;
+  font-weight: 600;
+}
+.adm .person .row {
+  clear: both;
+}
+.adm .paper {
+  margin-top: 20px;
+  padding: 34px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.adm .paper__two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 0 40px;
+  align-items: start;
+}
+.adm .sign {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 40px;
+  margin-top: 90px;
+}
+.adm .sign span {
+  padding-top: 8px;
+  border-top: 1px solid var(--ink);
+}
+.adm .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+.adm .tiles div {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.adm .tiles b {
+  display: block;
+  font-size: 28px;
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+}
+
+.adm article + h3 {
+  margin-top: 30px;
+}
+.adm article .facts {
+  margin: 0;
+}
+.adm form > fieldset > p + button,
+.adm form + form > fieldset > button:only-of-type {
+  margin-top: 14px;
+}
+
+/* Housekeeping and repairs, mostly on a phone. */
+.adm .rooms {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.adm .rooms article {
+  margin: 0;
+}
+.adm .states fieldset {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.adm .states button {
+  flex: 1;
+  min-height: 52px;
+  padding: 9px 6px;
+}
+.adm .states .is-dirty {
+  background: #8a2f22;
+}
+.adm .states .is-clean {
+  background: #7a5a16;
+}
+.adm .photo {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  margin: 12px 0;
+  border-radius: 8px;
+}
+
+@media print {
+  .bar,
+  .adm .no-print {
+    display: none;
+  }
+  .adm main {
+    max-width: none;
+    padding: 0;
+  }
+  .adm .paper {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}

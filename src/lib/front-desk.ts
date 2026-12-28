@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { bookingNights, bookings, guests, rooms, roomTypes } from "@/db/schema";
+import { bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
+import { isOwing, isUnlocked, owedOf } from "./bills";
 import { newReference, readBooking, saveBooking, type Booking } from "./bookings";
-import type { Block, Day } from "./dates";
+import { addDays, type Block, type Day } from "./dates";
 import { linkGuests } from "./guests";
 import { HOTEL, nightAlreadySold, sellNights, type Room } from "./hotel";
 
@@ -110,13 +111,20 @@ export async function reopenRoom(db: Db, id: string): Promise<boolean> {
 
 /**
  * Moves a booking to another room, other dates or both. The price stays unless a new one is given.
- * Returns false, and changes nothing, if the room is taken on any of the nights.
+ * Once the guest has checked in, nights before `today` stay as they were, and the room they leave
+ * needs cleaning. Returns false, and changes nothing, if the room is taken on any of the nights.
  */
 export async function moveStay(
   db: Db,
   id: string,
   to: { room: Pick<Room, "roomTypeId" | "unit">; stay: Block; totalCents?: number },
+  today: Day,
 ): Promise<boolean> {
+  const before = await readBooking(db, id);
+  if (!before || before.leftAt) return false;
+  if (before.arrivedAt && (to.stay.start !== before.startsOn || to.stay.end < today)) return false;
+  const from = before.arrivedAt && today > to.stay.start ? today : to.stay.start;
+  const isMine = eq(bookingNights.bookingId, id);
   try {
     const [moved] = await db.batch([
       db
@@ -131,14 +139,46 @@ export async function moveStay(
           and(
             eq(bookings.id, id),
             inArray(bookings.status, ["confirmed", "closed"]),
+            before.arrivedAt ? isNotNull(bookings.arrivedAt) : isNull(bookings.arrivedAt),
+            isNull(bookings.leftAt),
             isHotel(bookings.roomTypeId),
             inUse(to.room),
+            // The room is on bill 1, and an invoice locks that.
+            to.totalCents === undefined
+              ? undefined
+              : or(eq(bookings.totalCents, to.totalCents), isUnlocked(id, 1)),
           ),
         )
         .returning({ id: bookings.id }),
-      // Both only touch a booking that has just taken on the new dates.
-      db.delete(bookingNights).where(and(eq(bookingNights.bookingId, id), hasMoved(id, to))),
-      sellNights(db, id, to.room.roomTypeId, to.room.unit, to.stay, hasMoved(id, to)),
+      // The rest only happens to a booking that has just taken on the new dates.
+      db
+        .update(rooms)
+        .set({ cleaning: "dirty" })
+        .where(
+          and(
+            sql`${before.arrivedAt ? 1 : 0} = 1`,
+            hasMoved(id, to),
+            sql`not (${rooms.roomTypeId} = ${to.room.roomTypeId} and ${rooms.unit} = ${to.room.unit})`,
+            justUsed(id, today),
+          ),
+        ),
+      db
+        .delete(bookingNights)
+        .where(
+          and(
+            isMine,
+            before.arrivedAt ? gte(bookingNights.night, from) : undefined,
+            hasMoved(id, to),
+          ),
+        ),
+      sellNights(
+        db,
+        id,
+        to.room.roomTypeId,
+        to.room.unit,
+        { start: from, end: to.stay.end },
+        hasMoved(id, to),
+      ),
     ]);
     return moved.length > 0;
   } catch (error) {
@@ -146,6 +186,13 @@ export async function moveStay(
     throw error;
   }
 }
+
+/** Rooms that a guest slept in last, or could have used today. */
+const justUsed = (id: string, today: Day) =>
+  sql`exists (select 1 from ${bookingNights} inner join ${bookings} on ${bookings.id} = ${bookingNights.bookingId}
+    where ${bookings.id} = ${id} and ${bookingNights.night} <= ${today}
+    and ${bookingNights.night} >= min(${addDays(today, -1)}, date(${bookings.endsOn}, '-1 day'))
+    and ${bookingNights.roomTypeId} = ${rooms.roomTypeId} and ${bookingNights.unit} = ${rooms.unit})`;
 
 const isHotel = (roomTypeId: typeof bookings.roomTypeId | typeof rooms.roomTypeId) =>
   sql`${roomTypeId} in (select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL})`;
@@ -155,24 +202,135 @@ const inUse = (room: Pick<Room, "roomTypeId" | "unit">) =>
   sql`exists (select 1 from ${rooms} where ${rooms.roomTypeId} = ${room.roomTypeId}
     and ${rooms.unit} = ${room.unit} and ${rooms.active} = 1 and ${isHotel(rooms.roomTypeId)})`;
 
-/** Writes down money that staff took, or gave back if it is less than nothing. */
-export async function takePayment(db: Db, id: string, cents: number): Promise<Booking | undefined> {
-  const [booking] = await db
+// ---------------------------------------------------------------- arriving and leaving
+
+export type Person = Omit<typeof stayGuests.$inferInsert, "id" | "bookingId">;
+
+/** Checks a guest in, or saves who stays in the room once they are in. False if it is not their time. */
+export async function checkIn(
+  db: Db,
+  id: string,
+  people: Person[],
+  today: Day,
+  now = new Date(),
+): Promise<boolean> {
+  const isIn = sql`exists (select 1 from ${bookings} where ${bookings.id} = ${id}
+    and ${bookings.arrivedAt} is not null and ${bookings.status} = 'confirmed')`;
+  const [, [arrived]] = await db.batch([
+    db
+      .update(bookings)
+      .set({ arrivedAt: now })
+      .where(
+        and(
+          eq(bookings.id, id),
+          eq(bookings.status, "confirmed"),
+          isHotel(bookings.roomTypeId),
+          isNull(bookings.arrivedAt),
+          lte(bookings.startsOn, today),
+          gt(bookings.endsOn, today),
+        ),
+      ),
+    db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.id, id), isIn)),
+    db.delete(stayGuests).where(and(eq(stayGuests.bookingId, id), isIn)),
+    ...people.map((p) =>
+      db.insert(stayGuests).select(
+        sql`select null, ${id}, ${p.name}, ${p.nationality}, ${p.passport}, ${p.bornOn}, ${p.address}
+          where ${isIn}`,
+      ),
+    ),
+  ]);
+  return !!arrived;
+}
+
+export const readPeople = (db: Db, id: string) =>
+  db.select().from(stayGuests).where(eq(stayGuests.bookingId, id)).orderBy(asc(stayGuests.id));
+
+/**
+ * Checks a guest out. The room needs cleaning, and nights they no longer need go back on sale.
+ * With `letOwe` they can leave before everything is paid, for example when a company pays later.
+ */
+export async function checkOut(
+  db: Db,
+  id: string,
+  today: Day,
+  letOwe = false,
+  now = new Date(),
+): Promise<boolean> {
+  const canLeave = sql`exists (select 1 from ${bookings} where ${bookings.id} = ${id}
+    and ${bookings.status} = 'confirmed' and ${bookings.arrivedAt} is not null
+    and ${bookings.leftAt} is null and (${letOwe ? 1 : 0} = 1 or not ${isOwing}))`;
+  const [, , left] = await db.batch([
+    db
+      .update(rooms)
+      .set({ cleaning: "dirty" })
+      .where(
+        and(
+          canLeave,
+          justUsed(id, today),
+        ),
+      ),
+    db
+      .delete(bookingNights)
+      .where(
+        and(
+          eq(bookingNights.bookingId, id),
+          gte(bookingNights.night, today),
+          sql`exists (select 1 from ${bookings} where ${bookings.id} = ${id} and ${bookings.startsOn} < ${today})`,
+          canLeave,
+        ),
+      ),
+    db
+      .update(bookings)
+      .set({
+        leftAt: now,
+        endsOn: sql`case when ${bookings.startsOn} < ${today} then min(${bookings.endsOn}, ${today})
+          else ${bookings.endsOn} end`,
+      })
+      .where(and(eq(bookings.id, id), canLeave))
+      .returning({ id: bookings.id }),
+  ]);
+  return left.length > 0;
+}
+
+/** Undoes the last step, if someone pressed the wrong button. Freed nights stay free. */
+export async function undoDesk(db: Db, id: string, today: Day): Promise<"in" | "out" | null> {
+  const [booking] = await db.select().from(bookings).where(eq(bookings.id, id));
+  if (booking?.leftAt) {
+    const undone = await db
+      .update(bookings)
+      .set({ leftAt: null })
+      .where(and(eq(bookings.id, id), isNotNull(bookings.leftAt), gte(bookings.endsOn, today)))
+      .returning({ id: bookings.id });
+    return undone.length > 0 ? "out" : null;
+  }
+  const undone = await db
     .update(bookings)
-    .set({ paidCents: sql`${bookings.paidCents} + ${cents}` })
+    .set({ arrivedAt: null })
     .where(
       and(
         eq(bookings.id, id),
-        eq(bookings.status, "confirmed"),
-        isHotel(bookings.roomTypeId),
-        // Never more than is owed either way, so a double click does nothing.
-        cents > 0
-          ? sql`${bookings.paidCents} + ${cents} <= ${bookings.totalCents}`
-          : sql`${bookings.paidCents} + ${cents} >= ${bookings.totalCents}`,
+        isNotNull(bookings.arrivedAt),
+        isNull(bookings.leftAt),
+        eq(bookings.startsOn, today),
       ),
     )
-    .returning();
-  return booking;
+    .returning({ id: bookings.id });
+  return undone.length > 0 ? "in" : null;
+}
+
+/** Deletes passport details once they are no longer needed. 0 days keeps them. */
+export async function forgetPassports(db: Db, keepDays: number, today: Day): Promise<void> {
+  if (keepDays <= 0) return;
+  await db
+    .update(stayGuests)
+    .set({ passport: "", bornOn: "", address: "" })
+    .where(
+      and(
+        ne(sql`${stayGuests.passport} || ${stayGuests.bornOn} || ${stayGuests.address}`, ""),
+        sql`${stayGuests.bookingId} in (select ${bookings.id} from ${bookings}
+          where ${bookings.endsOn} < ${addDays(today, -keepDays)})`,
+      ),
+    );
 }
 
 // ---------------------------------------------------------------- reading
@@ -182,17 +340,22 @@ const withRoom = {
   room: rooms,
   type: roomTypes.name,
   allergies: guests.allergies,
+  /** The part of the stay in this room, for guests who changed rooms on the way. */
+  from: sql<Day>`min(${bookingNights.night})`,
+  until: sql<Day>`date(max(${bookingNights.night}), '+1 day')`,
 };
 export type StayInRoom = {
   booking: Booking;
   room: Room;
   type: string;
   allergies: string | null;
+  from: Day;
+  until: Day;
 };
 
 function readStays(db: Db) {
   return db
-    .selectDistinct(withRoom)
+    .select(withRoom)
     .from(bookings)
     .innerJoin(bookingNights, eq(bookingNights.bookingId, bookings.id))
     .innerJoin(
@@ -201,6 +364,7 @@ function readStays(db: Db) {
     )
     .innerJoin(roomTypes, and(eq(roomTypes.id, rooms.roomTypeId), eq(roomTypes.propertyId, HOTEL)))
     .leftJoin(guests, eq(guests.id, bookings.guestId))
+    .groupBy(bookings.id, rooms.id)
     .$dynamic();
 }
 
@@ -210,37 +374,51 @@ export const staysBetween = (db: Db, { start, end }: Block): Promise<StayInRoom[
     .where(and(lt(bookings.startsOn, end), gt(bookings.endsOn, start)))
     .orderBy(asc(bookings.startsOn));
 
-/** Guests who arrive, leave or stay today, and everyone who still owes money. */
-export async function readToday(db: Db, today: Day) {
+/** Guests who arrive, leave or stay on one day, and everyone whose bill is not settled. */
+export async function readDay(db: Db, day: Day) {
   const all = await readStays(db)
     .where(
       and(
         eq(bookings.status, "confirmed"),
         or(
-          and(lte(bookings.startsOn, today), gte(bookings.endsOn, today)),
-          lt(bookings.paidCents, bookings.totalCents),
+          and(lte(bookings.startsOn, day), gte(bookings.endsOn, day)),
+          isOwing,
+          // Still in the house after their last day.
+          and(isNotNull(bookings.arrivedAt), isNull(bookings.leftAt)),
         ),
       ),
     )
     .orderBy(asc(bookings.startsOn), asc(rooms.id));
+  // Someone who changed rooms is there once for each room.
+  const last = all.filter((s) => s.until === s.booking.endsOn);
   return {
-    arriving: all.filter((s) => s.booking.startsOn === today),
-    leaving: all.filter((s) => s.booking.endsOn === today),
-    staying: all.filter((s) => s.booking.startsOn < today && today < s.booking.endsOn),
-    owing: all.filter((s) => s.booking.paidCents < s.booking.totalCents),
+    arriving: all.filter((s) => s.booking.startsOn === day && s.from === day),
+    /** Did not come on their first day, and still could. */
+    missing: all.filter(
+      (s) =>
+        !s.booking.arrivedAt && s.booking.startsOn < day && s.from <= day && day < s.until,
+    ),
+    leaving: last.filter((s) => s.booking.endsOn === day),
+    overdue: last.filter((s) => s.booking.arrivedAt && !s.booking.leftAt && s.booking.endsOn < day),
+    staying: all.filter(
+      (s) => s.booking.arrivedAt && s.booking.startsOn < day && s.from <= day && day < s.until,
+    ),
+    owing: last.filter((s) => owedOf(s.booking) !== 0),
   };
 }
 
 /** One hotel booking with its room, or without one if it has ended. */
 export async function readStay(db: Db, id: string) {
-  const [[inRoom], booking] = await Promise.all([
-    readStays(db).where(eq(bookings.id, id)),
+  const [inRooms, booking] = await Promise.all([
+    readStays(db)
+      .where(eq(bookings.id, id))
+      .orderBy(asc(sql`min(${bookingNights.night})`)),
     readBooking(db, id),
   ]);
   if (!booking) return null;
   const [type] = await db.select().from(roomTypes).where(eq(roomTypes.id, booking.roomTypeId));
   if (type?.propertyId !== HOTEL) return null;
-  return { booking, type, room: inRoom?.room ?? null };
+  return { booking, type, room: inRooms.at(-1)?.room ?? null };
 }
 
 /** True once the booking has the dates and room type of the move. */
