@@ -227,8 +227,46 @@ main p {
 .opening--full {
   height: clamp(380px, calc(100svh - 240px), 860px);
 }
-.opening--full img {
-  object-position: 50% 58%;
+.opening--full {
+  position: relative;
+}
+.opening--full img,
+.opening video {
+  object-position: 50% 60%;
+}
+.opening video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.opening video[data-ready="true"] {
+  opacity: 1;
+}
+.opening__stop {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 26, 23, 0.42);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+.opening__stop:hover {
+  background: rgba(20, 26, 23, 0.7);
+}
+.opening__stop svg {
+  width: 16px;
+  fill: currentColor;
 }
 .opening--arch {
   height: clamp(340px, calc(100vh - 350px), 600px);
@@ -1143,9 +1181,6 @@ figcaption {
 @media (max-width: 600px) {
   .opening--full {
     height: min(108vw, 56svh);
-  }
-  .opening--full img {
-    object-position: 62% 50%;
   }
   .opening--arch {
     height: min(44vh, 400px);
