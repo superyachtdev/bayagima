@@ -4,15 +4,15 @@ import { HotelArches, Opening, Picture } from "@/components/pictures";
 import { Reveal } from "@/components/reveal";
 import { villa } from "@/content/site";
 import walkway from "@/photos/pavilion-walkway.webp";
-import pool from "@/photos/pool-framed-by-pavilion.webp";
+import house from "@/photos/pool-and-house-wide.webp";
 
 export default function Home() {
   return (
     <main>
       <section className="open">
         <Opening
-          photo={pool}
-          alt="The pool, sun loungers and garden pavilion, seen between two timber columns"
+          photo={house}
+          alt="The long green pool, with the house on one side and the garden pavilion on the other"
           shape="full"
         />
         <div className="open__row in">
