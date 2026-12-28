@@ -12,6 +12,8 @@ import {
   dayCloses,
   guests,
   invoices,
+  orderItems,
+  orders,
   payments,
   properties,
   repairs,
@@ -45,6 +47,7 @@ import {
   checkIn,
   checkOut,
   forgetPassports,
+  guestsInHouse,
   moveStay,
   readDay,
   readPeople,
@@ -64,6 +67,7 @@ import {
   setCleaning,
   setFixed,
 } from "@/lib/housekeeping";
+import { cancelLine, moveOrder, placeOrder, readMenu, readOrders } from "@/lib/orders";
 import { saveRoomType } from "@/lib/rate-store";
 import { taxesInside } from "@/lib/taxes";
 import { FakeStripe } from "./fake-stripe";
@@ -104,6 +108,8 @@ beforeEach(async () => {
     db.delete(dayCloses),
     db.delete(invoices),
     db.delete(billNames),
+    db.delete(orderItems),
+    db.delete(orders),
     db.delete(charges),
     db.delete(payments),
     db.delete(bookings),
@@ -371,6 +377,70 @@ describe("housekeeping", () => {
     expect([...(await readPhoto(db, open[0].repair.id))!]).toEqual([...photo]);
     await setFixed(db, open[0].repair.id, "M");
     expect(await readRepairs(db)).toMatchObject({ open: [{}], fixed: [{ repair: { fixedBy: "M" } }] });
+  });
+});
+
+describe("food and drinks", () => {
+  const LINES = [
+    { name: "Sandwich", kind: "food" as const, cents: 1200, count: 2 },
+    { name: "Beer", kind: "drinks" as const, cents: 500, count: 1 },
+  ];
+  const order = (bookingId: string, id = "o1", bill = 1) =>
+    placeOrder(db, { id, bookingId, room: "Room 1", place: "Pool", note: "", who: "W" }, bill, LINES, NOW);
+
+  it("has a sample menu", async () => {
+    expect((await readMenu(db)).map((m) => m.kind)).toContain("food");
+  });
+
+  it("puts an order on the bill once, however often it is sent", async () => {
+    const id = await arrived();
+    const sent = await Promise.all([order(id), order(id), order(id)]);
+    expect(sent).toEqual([true, true, true]);
+    const [bill] = await billsOf(id);
+    expect(bill.charges.map((c) => [c.what, c.kind, c.cents])).toEqual([
+      ["Sandwich × 2", "food", 2400],
+      ["Beer", "drinks", 500],
+    ]);
+    expect(await readBooking(db, id)).toMatchObject({ extrasCents: 2900 });
+    expect((await readOrders(db, NOW)).open).toMatchObject([
+      { name: "Phone Guest", lines: [{ status: "new" }, { status: "new" }] },
+    ]);
+  });
+
+  it("only takes orders for guests in the house, on an open bill", async () => {
+    const early = await booked();
+    expect(await order(early)).toBe(false);
+    await checkIn(db, early, [PERSON], FIRST, NOW);
+    expect((await guestsInHouse(db, FIRST)).map((s) => s.booking.id)).toEqual([early]);
+    const [bill] = await billsOf(early);
+    await makeInvoice(db, (await readBooking(db, early))!, bill, "Room", settings, "D", NOW);
+    expect(await order(early)).toBe(false);
+    expect(await order(early, "o2", 2)).toBe(true);
+    await checkOut(db, early, SECOND, true);
+    expect(await order(early, "o3", 2)).toBe(false);
+    expect(await guestsInHouse(db, SECOND)).toEqual([]);
+  });
+
+  it("goes from new to served, and a cancelled line comes off the bill once", async () => {
+    const id = await arrived();
+    await order(id);
+    expect(await moveOrder(db, "o1", [0], "ready")).toBe(true);
+    expect(await moveOrder(db, "o1", [0], "served")).toBe(true);
+    await Promise.all([cancelLine(db, "o1", 1, "W", NOW), cancelLine(db, "o1", 1, "W", NOW)]);
+    expect(await moveOrder(db, "o1", [1], "served")).toBe(false);
+    expect(await readBooking(db, id)).toMatchObject({ extrasCents: 2400 });
+    const { open, done } = await readOrders(db, NOW);
+    expect(open).toEqual([]);
+    expect(done[0].lines.map((l) => l.status)).toEqual(["served", "cancelled"]);
+  });
+
+  it("does not cancel a line that is on an invoice", async () => {
+    const id = await arrived();
+    await order(id);
+    const [bill] = await billsOf(id);
+    await makeInvoice(db, (await readBooking(db, id))!, bill, "Room", settings, "D", NOW);
+    expect(await cancelLine(db, "o1", 0, "W", NOW)).toBe(false);
+    expect((await readOrders(db, NOW)).open).toHaveLength(1);
   });
 });
 

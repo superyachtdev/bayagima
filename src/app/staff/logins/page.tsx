@@ -40,6 +40,7 @@ export default async function LoginsPage() {
             <select name="role" defaultValue="staff">
               <option value="staff">Staff: bookings, front desk, guest bills</option>
               <option value="housekeeping">Housekeeping: only cleaning and repairs</option>
+              <option value="service">Kitchen and pool: only food and drink orders</option>
               <option value="manager">Manager: also rates, refunds, income and logins</option>
             </select>
           </label>
@@ -53,7 +54,7 @@ export default async function LoginsPage() {
               <span>
                 <b>{p.name}</b>
                 <br />
-                {p.username}, {p.role}
+                {p.username}, {p.role === "service" ? "kitchen and pool" : p.role}
               </span>
               {p.id === OWNER_ID ? (
                 <span>Password set in Cloudflare</span>

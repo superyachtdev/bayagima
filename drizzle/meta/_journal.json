@@ -43,6 +43,13 @@
       "when": 1798501763465,
       "tag": "0005_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798501988566,
+      "tag": "0006_orders",
+      "breakpoints": true
     }
   ]
 }

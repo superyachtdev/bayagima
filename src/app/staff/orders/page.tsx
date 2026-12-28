@@ -1,0 +1,164 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { z } from "zod";
+import { cancelItem, moveLines } from "../order-actions";
+import { requireStaff } from "../session";
+import { Bar } from "@/components/staff/bar";
+import { KeepFresh } from "@/components/staff/keep-fresh";
+import { ResultForm } from "@/components/staff/result-form";
+import { getDb } from "@/db";
+import { readOrders, type OpenOrder, type OrderItem } from "@/lib/orders";
+
+export const metadata: Metadata = { title: "Orders" };
+
+const PLACES = [
+  { name: "All", kind: undefined },
+  { name: "Kitchen", kind: "food" },
+  { name: "Bar", kind: "drinks" },
+] as const;
+const STATUS = { new: "", ready: "Ready", served: "Served", cancelled: "Cancelled" };
+const time = (at: Date) =>
+  at.toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Colombo",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** What the kitchen and the bar have to make, and what has to be brought to guests. */
+export default async function OrdersPage({ searchParams }: PageProps<"/staff/orders">) {
+  const who = await requireStaff("service");
+  const kind = z
+    .enum(["food", "drinks"])
+    .optional()
+    .catch(undefined)
+    .parse((await searchParams).show);
+  const { open, done } = await readOrders(getDb());
+  const waits = (line: OrderItem) =>
+    (!kind || line.kind === kind) && (line.status === "new" || line.status === "ready");
+  const mine = open.filter((o) => o.lines.some(waits));
+
+  return (
+    <>
+      <Bar who={who} here="/staff/orders" />
+      <KeepFresh seconds={15} />
+      <main>
+        <h1>Orders{mine.length > 0 && ` (${mine.length})`}</h1>
+        <div className="turns">
+          <Link href="/staff/orders/new" className="as-button">
+            New order
+          </Link>
+          <Link href="/staff/orders/menu">Menu</Link>
+        </div>
+        <nav className="kinds" aria-label="Orders to show">
+          {PLACES.map((place) => (
+            <Link
+              key={place.name}
+              href={place.kind ? `/staff/orders?show=${place.kind}` : "/staff/orders"}
+              aria-current={place.kind === kind ? "page" : undefined}
+            >
+              {place.name}
+            </Link>
+          ))}
+        </nav>
+        {mine.length === 0 && <p>Nothing to do. New orders show up here by themselves.</p>}
+        <div className="rooms">
+          {mine.map((o) => (
+            <Order key={o.order.id} open={o} lines={o.lines.filter((l) => !kind || l.kind === kind)} />
+          ))}
+        </div>
+
+        {done.length > 0 && (
+          <details>
+            <summary>Done in the last 24 hours</summary>
+            <ul className="list">
+              {done.map(({ order: o, name, lines }) => (
+                <li key={o.id}>
+                  <span>
+                    {o.room}, {name}, {time(o.at)}
+                    <br />
+                    {lines
+                      .map((l) => `${l.count} ${l.name}${l.status === "cancelled" ? " (cancelled)" : ""}`)
+                      .join(", ")}
+                  </span>
+                  {lines.some((l) => l.status === "served") && (
+                    <Move
+                      order={o.id}
+                      lines={lines.filter((l) => l.status === "served")}
+                      status="ready"
+                      label="Not served yet"
+                      plain
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </main>
+    </>
+  );
+}
+
+function Order({ open: { order: o, name, allergies }, lines }: { open: OpenOrder; lines: OrderItem[] }) {
+  const fresh = lines.filter((l) => l.status === "new");
+  const ready = lines.filter((l) => l.status === "ready");
+  return (
+    <article>
+      <h3>{o.place || o.room}</h3>
+      <p>
+        {o.room}, {name}. Ordered at {time(o.at)} by {o.who}
+      </p>
+      {allergies && (
+        <p>
+          <b className="warn">Allergies: {allergies}</b>
+        </p>
+      )}
+      <ul className="list">
+        {lines.map((line) => (
+          <li key={line.line} className={line.status === "cancelled" ? "is-gone" : undefined}>
+            <span>
+              <b>{line.count}</b> {line.name}
+            </span>
+            {STATUS[line.status] && <span>{STATUS[line.status]}</span>}
+          </li>
+        ))}
+      </ul>
+      {o.note && <p>“{o.note}”</p>}
+      <div className="turns">
+        {fresh.length > 0 && <Move order={o.id} lines={fresh} status="ready" label="Ready" />}
+        {ready.length > 0 && <Move order={o.id} lines={ready} status="served" label="Served" />}
+      </div>
+      <details>
+        <summary>Cancel something</summary>
+        {[...fresh, ...ready].map((line) => (
+          <ResultForm key={line.line} action={cancelItem}>
+            <input type="hidden" name="order" value={o.id} />
+            <input type="hidden" name="line" value={line.line} />
+            <button className="plain">
+              Cancel {line.count} {line.name}
+            </button>
+          </ResultForm>
+        ))}
+      </details>
+    </article>
+  );
+}
+
+type MoveProps = {
+  order: string;
+  lines: OrderItem[];
+  status: "ready" | "served";
+  label: string;
+  plain?: boolean;
+};
+
+function Move({ order, lines, status, label, plain }: MoveProps) {
+  return (
+    <ResultForm action={moveLines}>
+      <input type="hidden" name="order" value={order} />
+      <input type="hidden" name="lines" value={lines.map((l) => l.line).join()} />
+      <input type="hidden" name="status" value={status} />
+      <button className={plain ? "plain" : undefined}>{label}</button>
+    </ResultForm>
+  );
+}

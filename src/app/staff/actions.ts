@@ -242,7 +242,7 @@ export async function newLogin(_: LoginResult, form: FormData): Promise<LoginRes
         .trim()
         .toLowerCase()
         .regex(/^[a-z0-9._-]{2,40}$/),
-      role: z.enum(["manager", "staff", "housekeeping"]),
+      role: z.enum(["manager", "staff", "housekeeping", "service"]),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Use only letters, numbers, dots and dashes in the username.");

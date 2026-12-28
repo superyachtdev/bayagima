@@ -26,7 +26,7 @@ export const businessDay = (today: Day) =>
   sql`max(${today}, coalesce((select date(max(${dayCloses.day}), '+1 day') from ${dayCloses}), ${today}))`;
 
 /** One hotel booking that is not over, as the condition for writing something on its bill. */
-const running = (id: string) => sql`exists (select 1 from ${bookings}
+export const running = (id: string) => sql`exists (select 1 from ${bookings}
   where ${bookings.id} = ${id} and ${bookings.status} = 'confirmed' and ${bookings.roomTypeId} in
     (select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL}))`;
 
@@ -44,7 +44,7 @@ const billPaid = (id: string, bill: number) => sql`(select coalesce(sum(${paymen
   from ${payments} where ${payments.bookingId} = ${id} and ${payments.bill} = ${bill})`;
 
 /** Brings the booking's own totals in line with its rows. Goes in the same batch as a new row. */
-const addUp = (db: Db, id: string) =>
+export const addUp = (db: Db, id: string) =>
   db
     .update(bookings)
     .set({
@@ -78,7 +78,7 @@ export async function addCharge(db: Db, c: NewCharge, now = new Date()): Promise
       .insert(charges)
       .select(
         sql`select null, ${c.bookingId}, ${c.bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-          ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null
+          ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null, null
           where ${running(c.bookingId)} and ${isUnlocked(c.bookingId, c.bill)}
           and ${billTotal(c.bookingId, c.bill)} + ${c.cents} >= 0`,
       )
@@ -100,7 +100,7 @@ export async function takeOff(
       .insert(charges)
       .select(
         sql`select null, booking_id, bill, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-          ${who}, kind, what, -cents, id from ${charges} as o
+          ${who}, kind, what, -cents, id, null from ${charges} as o
           where o.id = ${line.id} and o.booking_id = ${line.bookingId} and o.bill = ${line.bill}
           and o.takes_off_id is null and o.kind <> 'share'
           and ${running(line.bookingId)} and ${isUnlocked(line.bookingId, line.bill)}`,
@@ -121,7 +121,7 @@ export async function shareBill(
   if (s.from === s.to || s.cents <= 0) return false;
   const line = (bill: number, cents: number) => sql`
     select null, ${s.bookingId}, ${bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-      ${s.who}, 'share', ${s.what}, ${cents}, null
+      ${s.who}, 'share', ${s.what}, ${cents}, null, null
     where ${running(s.bookingId)} and ${isUnlocked(s.bookingId, s.from)}
       and ${isUnlocked(s.bookingId, s.to)} and ${billTotal(s.bookingId, s.from)} >= ${s.cents}`;
   const added = await db

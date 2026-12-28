@@ -233,14 +233,14 @@ export const bookingNights = sqliteTable(
 
 /**
  * People who can sign in to the backend. Managers can also change rates, refund guests, see income
- * and hand out logins. Housekeeping only sees which rooms to clean and what to repair. The first
- * one, `owner`, has no hash here: its password is the OWNER_PASSWORD secret.
+ * and hand out logins. Housekeeping only sees which rooms to clean and what to repair, and
+ * `service` only the food and drink orders. The first one, `owner`, has no hash here: its password is the OWNER_PASSWORD secret.
  */
 export const staff = sqliteTable("staff", {
   id: integer().primaryKey(),
   name: text().notNull(),
   username: text().notNull().unique(),
-  role: text({ enum: ["manager", "staff", "housekeeping"] }).notNull(),
+  role: text({ enum: ["manager", "staff", "housekeeping", "service"] }).notNull(),
   passwordHash: text(),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
@@ -328,6 +328,8 @@ export const charges = sqliteTable(
     what: text().notNull(),
     cents: integer().notNull(),
     takesOffId: integer().unique(),
+    /** For food and drinks that were ordered: "order:line", see `order_items`. */
+    orderLine: text().unique(),
   },
   (t) => [index("charges_booking").on(t.bookingId), index("charges_day").on(t.day)],
 );
@@ -446,4 +448,56 @@ export const roomIncome = sqliteTable(
     cents: integer().notNull(),
   },
   (t) => [primaryKey({ columns: [t.day, t.bookingId] }), index("room_income_booking").on(t.bookingId)],
+);
+
+// ---------------------------------------------------------------- food and drinks
+
+/** What guests can order. Prices include all taxes. */
+export const menuItems = sqliteTable("menu_items", {
+  id: integer().primaryKey(),
+  name: text().notNull(),
+  about: text().notNull().default(""),
+  /** Food goes to the kitchen, and drinks go to the bar. */
+  kind: text({ enum: ["food", "drinks"] }).notNull(),
+  cents: integer().notNull(),
+  soldOut: integer({ mode: "boolean" }).notNull().default(false),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/** An order for a guest in the house. Its lines go on the room bill at once. */
+export const orders = sqliteTable(
+  "orders",
+  {
+    /** Made up by the form, so sending it twice makes one order. */
+    id: text().primaryKey(),
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id),
+    room: text().notNull(),
+    /** Where to bring it, such as "Pool, bed 4". */
+    place: text().notNull(),
+    note: text().notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+  },
+  (t) => [index("orders_booking").on(t.bookingId), index("orders_at").on(t.at)],
+);
+
+/** Name and price as they were, because the menu changes. */
+export const orderItems = sqliteTable(
+  "order_items",
+  {
+    orderId: text()
+      .notNull()
+      .references(() => orders.id),
+    line: integer().notNull(),
+    name: text().notNull(),
+    kind: text({ enum: ["food", "drinks"] }).notNull(),
+    cents: integer().notNull(),
+    count: integer().notNull(),
+    status: text({ enum: ["new", "ready", "served", "cancelled"] })
+      .notNull()
+      .default("new"),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.line] }), index("order_items_status").on(t.status)],
 );

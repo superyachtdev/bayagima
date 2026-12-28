@@ -13,14 +13,21 @@ export const currentStaff = cache(async (): Promise<StaffMember | null> => {
   return whoIs(getDb(), token);
 });
 
+/** Logins that only open their own pages. */
+export const OWN_PAGE = { housekeeping: "/staff/housekeeping", service: "/staff/orders" };
+
 /**
  * Every backend page and every action starts with this, because each can be reached by itself.
- * Housekeeping only gets in where it is named, so a new page is closed to them until we say so.
+ * Housekeeping and service only get in where they are named, so a new page is closed to them
+ * until we say so.
  */
-export async function requireStaff(open?: "manager" | "housekeeping"): Promise<StaffMember> {
+export async function requireStaff(
+  open?: "manager" | keyof typeof OWN_PAGE,
+): Promise<StaffMember> {
   const person = await currentStaff();
   if (!person) redirect("/staff/sign-in");
-  if (person.role === "housekeeping" && open !== "housekeeping") redirect("/staff/housekeeping");
-  if (open === "manager" && person.role !== "manager") redirect("/staff");
+  const { role } = person;
+  if ((role === "housekeeping" || role === "service") && open !== role) redirect(OWN_PAGE[role]);
+  if (open === "manager" && role !== "manager") redirect("/staff");
   return person;
 }
