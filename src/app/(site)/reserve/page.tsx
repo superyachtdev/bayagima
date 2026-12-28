@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { DatePicker } from "@/components/date-picker";
 import { StaySwitch } from "@/components/stay-switch";
 import { getVillaAvailability } from "@/lib/availability";
+import { sendBookingEmails } from "@/lib/booking-emails";
 import { getVillaOffer } from "@/lib/offer";
 import { todayInSriLanka } from "@/lib/dates";
 import pool from "@/photos/pool-framed-by-pavilion.webp";
@@ -34,6 +35,8 @@ export default function ReservePage() {
 async function VillaCalendar() {
   await connection();
   const offer = await getVillaOffer();
+  // Emails that did not go out earlier get another chance here.
+  if (offer) await sendBookingEmails();
   const availability = await getVillaAvailability();
   return (
     <DatePicker today={todayInSriLanka()} availability={availability} offer={offer}>
