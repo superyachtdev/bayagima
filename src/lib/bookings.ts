@@ -363,11 +363,15 @@ export function describeStay(b: Pick<Booking, "startsOn" | "endsOn">): string {
   const short = (value: Day) =>
     formatDay(value, { day: "numeric", month: "short", year: "numeric" });
   const nights = countNights(nightsBetween(b.startsOn, b.endsOn));
-  return `${short(b.startsOn)} to ${short(b.endsOn)}, ${nights}`;
+  return `${short(b.startsOn)} to ${short(b.endsOn)} (${nights})`;
 }
 
 export const describePrice = (b: Pick<Booking, "totalCents" | "currency">) =>
   money(b.totalCents, b.currency);
 
-/** Errors from the database or Stripe can quote a guest's details, so only their kind is logged. */
-export const nameOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
+/** Errors can quote a guest's details, so only their kind is logged, with Stripe's own code. */
+export function nameOf(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown";
+  const { type, code } = error as { type?: string; code?: string };
+  return [error.name, type, code].filter(Boolean).join(" ");
+}

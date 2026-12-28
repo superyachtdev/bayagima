@@ -8,7 +8,8 @@ import { whoIs, type StaffMember } from "@/lib/staff";
 export const SESSION_COOKIE = "staff";
 
 export const currentStaff = cache(async (): Promise<StaffMember | null> => {
-  return whoIs(getDb(), (await cookies()).get(SESSION_COOKIE)?.value);
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return whoIs(getDb(), token);
 });
 
 /** Every backend page and every action starts with this, because each can be reached by itself. */
