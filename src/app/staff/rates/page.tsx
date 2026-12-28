@@ -42,7 +42,7 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
           {isVilla && " Prices on Airbnb are separate, so change those there."}
         </p>
         {!isVilla && (
-          <nav className="tabs" aria-label="Room types">
+          <nav className="kinds" aria-label="Room types">
             {hotel.map((type) => (
               <Link
                 key={type.room.id}

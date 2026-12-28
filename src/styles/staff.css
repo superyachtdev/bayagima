@@ -240,18 +240,18 @@
   font-size: 14px;
   color: var(--muted);
 }
-.tabs {
+.kinds {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 22px;
   margin-top: 18px;
 }
-.adm .tabs a {
+.adm .kinds a {
   padding: 9px 0;
   text-decoration: none;
   border-bottom: 2px solid var(--line);
 }
-.adm .tabs [aria-current="page"] {
+.adm .kinds [aria-current="page"] {
   border-color: var(--brand);
 }
 .adm .inline {
@@ -384,4 +384,20 @@
   margin-right: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+@media (max-width: 700px) {
+  .bar nav {
+    order: 1;
+    flex: 0 0 100%;
+  }
+  .bar form {
+    margin-left: auto;
+  }
+  .bar nav div + div {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .bar small {
+    width: 40px;
+  }
 }

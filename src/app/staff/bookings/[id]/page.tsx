@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment } from "react";
 import { moveBooking, openAgain, recordPayment, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
@@ -169,44 +170,47 @@ function Change({ booking: b, room, hotel, manager }: ChangeProps) {
   return (
     <ResultForm action={moveBooking} className="row">
       <input type="hidden" name="id" value={b.id} />
-      <label>
-        {b.status === "closed" ? "From" : "Arrives"}
-        <input name="arrive" type="date" required defaultValue={b.startsOn} />
-      </label>
-      <label>
-        {b.status === "closed" ? "Open again on" : "Leaves"}
-        <input name="leave" type="date" required defaultValue={b.endsOn} />
-      </label>
-      <label>
-        Room
-        <select name="room" defaultValue={`${room.roomTypeId}:${room.unit}`}>
-          {hotel.types.map((type) => (
-            <optgroup key={type.id} label={type.name}>
-              {type.rooms.map((r) => (
-                <option key={r.id} value={`${type.id}:${r.unit}`}>
-                  {r.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-      {b.status === "confirmed" && (
+      {/* The key starts the fields afresh once the booking has changed. */}
+      <Fragment key={[b.startsOn, b.endsOn, room.id, b.totalCents].join()}>
         <label>
-          Price
-          <select name="price" defaultValue="keep">
-            <option value="keep">Keep {money(b.totalCents, b.currency)}</option>
-            <option value="normal">Normal price for the new dates and room</option>
-            {manager && <option value="agreed">Agreed total, entered here</option>}
+          {b.status === "closed" ? "From" : "Arrives"}
+          <input name="arrive" type="date" required defaultValue={b.startsOn} />
+        </label>
+        <label>
+          {b.status === "closed" ? "Open again on" : "Leaves"}
+          <input name="leave" type="date" required defaultValue={b.endsOn} />
+        </label>
+        <label>
+          Room
+          <select name="room" defaultValue={`${room.roomTypeId}:${room.unit}`}>
+            {hotel.types.map((type) => (
+              <optgroup key={type.id} label={type.name}>
+                {type.rooms.map((r) => (
+                  <option key={r.id} value={`${type.id}:${r.unit}`}>
+                    {r.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </label>
-      )}
-      {b.status === "confirmed" && manager && (
-        <label>
-          Agreed total
-          <input name="agreed" inputMode="decimal" />
-        </label>
-      )}
+        {b.status === "confirmed" && (
+          <label>
+            Price
+            <select name="price" defaultValue="keep">
+              <option value="keep">Keep {money(b.totalCents, b.currency)}</option>
+              <option value="normal">Normal price for the new dates and room</option>
+              {manager && <option value="agreed">Agreed total, entered here</option>}
+            </select>
+          </label>
+        )}
+        {b.status === "confirmed" && manager && (
+          <label>
+            Agreed total
+            <input name="agreed" inputMode="decimal" />
+          </label>
+        )}
+      </Fragment>
       <button>Save the change</button>
     </ResultForm>
   );
