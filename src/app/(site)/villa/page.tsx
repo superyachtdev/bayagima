@@ -143,7 +143,7 @@ export default function VillaPage() {
         <div className="in">
           <div>
             <h2>Check availability</h2>
-            <p>See which nights are free, then book on Airbnb.</p>
+            <p>See which nights are free, then book your stay.</p>
           </div>
           <Link href="/reserve" className="go go--pale">
             Open the calendar

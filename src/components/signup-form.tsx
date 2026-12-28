@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { signUp, type SignupState } from "@/app/hotel/actions";
+import { signUp, type SignupState } from "@/app/(site)/hotel/actions";
 import { site } from "@/content/site";
 
 const start: SignupState = { status: "idle", email: "" };

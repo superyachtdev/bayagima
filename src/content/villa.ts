@@ -112,5 +112,4 @@ export const goodToKnow: [string, string][] = [
   ["Power", "Backup generator"],
   ["Transport", "The staff can arrange it"],
   ["Parking", "At the villa"],
-  ["Booking", "Through Airbnb"],
 ];

@@ -1346,3 +1346,93 @@ figcaption {
 .lost p {
   margin: 20px 0 28px;
 }
+.slip__rate {
+  margin-top: 18px;
+  font-size: 18px;
+}
+.slip .note a,
+.booked p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.buy dl {
+  margin: 14px 0 18px;
+  font-size: 16px;
+  font-variant-numeric: lining-nums;
+}
+.buy dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+}
+.buy .buy__total {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.buy label {
+  display: block;
+  margin-top: 14px;
+  font-size: 15px;
+}
+.buy input,
+.buy textarea {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 5px;
+  padding: 10px 12px;
+  border: 1px solid #8c9690;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.buy__terms {
+  margin-top: 18px;
+  font-size: 15px;
+  white-space: pre-line;
+}
+.buy .buy__agree {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.buy .buy__agree input {
+  width: 22px;
+  min-height: 22px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.buy [role="alert"] {
+  margin-top: 14px;
+  color: #8a2f22;
+}
+.booked {
+  min-height: 70vh;
+}
+.booked p {
+  margin: 22px 0;
+  max-width: 62ch;
+}
+.booked dl {
+  max-width: 62ch;
+}
+.booked dl div {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.booked form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 26px;
+}
+@media (max-width: 600px) {
+  .booked dl div {
+    grid-template-columns: 1fr;
+  }
+}

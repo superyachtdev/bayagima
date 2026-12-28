@@ -5,12 +5,13 @@ import { Suspense } from "react";
 import { DatePicker } from "@/components/date-picker";
 import { StaySwitch } from "@/components/stay-switch";
 import { getVillaAvailability } from "@/lib/availability";
+import { getVillaOffer } from "@/lib/offer";
 import { todayInSriLanka } from "@/lib/dates";
 import pool from "@/photos/pool-framed-by-pavilion.webp";
 
 export const metadata: Metadata = {
   title: "Check availability",
-  description: "See which nights are free at the villa in Ahangama, then book on Airbnb.",
+  description: "See which nights are free at the villa in Ahangama, then book your stay.",
 };
 
 export default function ReservePage() {
@@ -32,9 +33,10 @@ export default function ReservePage() {
 
 async function VillaCalendar() {
   await connection();
+  const offer = await getVillaOffer();
   const availability = await getVillaAvailability();
   return (
-    <DatePicker today={todayInSriLanka()} availability={availability}>
+    <DatePicker today={todayInSriLanka()} availability={availability} offer={offer}>
       <Image src={pool} alt="" className="slip__pic" sizes="(max-width: 1100px) 100vw, 380px" />
     </DatePicker>
   );

@@ -1,0 +1,344 @@
+import { gt } from "drizzle-orm";
+import { migrate } from "drizzle-orm/d1/migrator";
+import Stripe from "stripe";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getPlatformProxy } from "wrangler";
+import { openDb, type Db } from "@/db";
+import {
+  bookingNights,
+  bookings,
+  calendarBlocks,
+  calendarFeeds,
+  ratePeriods,
+  staff,
+  staffSessions,
+} from "@/db/schema";
+import { readAvailability, readOwnBlocks, VILLA } from "@/lib/availability";
+import {
+  cancelBooking,
+  letGo,
+  readBooking,
+  readClashes,
+  releaseOldHolds,
+  settle,
+  startBooking,
+  type Services,
+  type Stay,
+} from "@/lib/bookings";
+import { markNights, readRoomType, saveRoomType } from "@/lib/rate-store";
+import { quote } from "@/lib/rates";
+import { addStaff, removeStaff, resetPassword, signIn, whoIs } from "@/lib/staff";
+import { FakeStripe } from "./fake-stripe";
+
+const NOW = new Date("2027-01-01T06:00:00Z");
+const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+const SITE = "https://villa.example";
+
+let cloudflare: Awaited<ReturnType<typeof getPlatformProxy<Required<CloudflareEnv>>>>;
+let db: Db;
+let fake: FakeStripe;
+let services: Services;
+/** What Airbnb's calendar says, as [first night, morning of leaving, summary]. */
+let airbnb: [string, string, string][] | "down";
+
+beforeAll(async () => {
+  cloudflare = await getPlatformProxy({ persist: false });
+  db = openDb(cloudflare.env.DB);
+  await migrate(db, { migrationsFolder: "drizzle" });
+}, 30_000);
+afterAll(() => cloudflare.dispose());
+
+beforeEach(async () => {
+  await db.batch([
+    db.delete(bookings),
+    db.delete(calendarBlocks),
+    db.delete(ratePeriods),
+    db.update(calendarFeeds).set({ lastAttemptAt: null, lastSuccessAt: null }),
+  ]);
+  await saveRoomType(db, VILLA, {
+    offPeakCents: 103900,
+    peakCents: 150000,
+    cleaningCents: 0,
+    minNights: 2,
+    noticeDays: 1,
+    terms: "Full refund up to 30 days before.",
+    bookable: true,
+  });
+  airbnb = [];
+  fake = new FakeStripe();
+  services = { db, stripe: fake as unknown as Stripe, airbnbUrl: "https://airbnb.example/1.ics" };
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", async () => {
+    if (airbnb === "down") return new Response("Sorry", { status: 503 });
+    const events = airbnb.flatMap(([start, end, summary]) => [
+      "BEGIN:VEVENT",
+      `DTSTART;VALUE=DATE:${start.replaceAll("-", "")}`,
+      `DTEND;VALUE=DATE:${end.replaceAll("-", "")}`,
+      `SUMMARY:${summary}`,
+      "END:VEVENT",
+    ]);
+    return new Response(["BEGIN:VCALENDAR", ...events, "END:VCALENDAR"].join("\r\n"));
+  });
+});
+
+const stay = (arrive = "2027-02-03", leave = "2027-02-06", more: Partial<Stay> = {}): Stay => ({
+  arrive,
+  leave,
+  adults: 2,
+  children: 1,
+  name: "Test Guest",
+  email: "guest@example.com",
+  phone: "+61 400 000 000",
+  note: "",
+  total: 3 * 103900,
+  ...more,
+});
+
+async function start(wanted = stay(), now = NOW) {
+  const result = await startBooking(services, wanted, SITE, now);
+  if (!result.ok) throw new Error(result.reason);
+  return result.id;
+}
+const refusal = async (wanted: Stay, now = NOW) => {
+  const result = await startBooking(services, wanted, SITE, now);
+  return result.ok ? null : result.reason;
+};
+const statusOf = async (id: string) => (await readBooking(db, id))?.status;
+const nightsSold = async () => (await db.select().from(bookingNights)).map((n) => n.night).sort();
+
+describe("booking the villa", () => {
+  it("holds the nights, charges the card and tells Airbnb", async () => {
+    const id = await start();
+    expect(fake.lastCheckout).toMatchObject({
+      success_url: `${SITE}/reserve/booking/${id}`,
+      payment_intent_data: { capture_method: "manual", receipt_email: "guest@example.com" },
+      line_items: [{ quantity: 3, price_data: { currency: "usd", unit_amount: 103900 } }],
+    });
+    expect((await readAvailability(db, NOW)).blocks).toHaveLength(1);
+    // Airbnb hears about it only once it is paid.
+    expect(await readOwnBlocks(db, NOW)).toEqual([]);
+
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    expect(await statusOf(id)).toBe("confirmed");
+    expect(fake.charged(id)).toBe(3 * 103900);
+    expect(await readOwnBlocks(db, NOW)).toEqual([{ start: "2027-02-03", end: "2027-02-06" }]);
+  });
+
+  it("charges once when Stripe reports a payment several times at once", async () => {
+    const id = await start();
+    fake.guestPays(id);
+    await Promise.all([1, 2, 3, 4].map(() => settle(services, id, later(5))));
+    expect(await statusOf(id)).toBe("confirmed");
+    expect(fake.captures).toBe(1);
+  });
+
+  it("sells each night once, however many people try together", async () => {
+    const wanted = Array.from({ length: 12 }, (_, i) =>
+      stay(`2027-02-0${1 + (i % 3)}`, `2027-02-0${4 + (i % 3)}`),
+    );
+    const results = await Promise.all(wanted.map((s) => startBooking(services, s, SITE, NOW)));
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.every((r) => r.ok || r.reason === "taken")).toBe(true);
+    expect(await nightsSold()).toHaveLength(3);
+  });
+
+  it("lets a guest arrive on the day another leaves", async () => {
+    await start(stay("2027-02-03", "2027-02-06"));
+    await start(stay("2027-02-06", "2027-02-09"));
+    expect(await nightsSold()).toHaveLength(6);
+  });
+
+  it("refuses nights that Airbnb has sold since the page was opened", async () => {
+    airbnb = [["2027-02-05", "2027-02-08", "Reserved"]];
+    expect(await refusal(stay())).toBe("taken");
+    expect(fake.lastCheckout).toBeUndefined();
+  });
+
+  it("refuses to guess when Airbnb cannot be read", async () => {
+    airbnb = "down";
+    expect(await refusal(stay())).toBe("unsure");
+  });
+
+  it("refuses wrong prices, short stays, short notice and too many guests", async () => {
+    expect(await refusal(stay(undefined, undefined, { total: 100 }))).toBe("price");
+    expect(await refusal(stay("2027-02-03", "2027-02-04", { total: 103900 }))).toBe("dates");
+    expect(await refusal(stay("2027-01-01", "2027-01-04"))).toBe("dates");
+    expect(await refusal(stay(undefined, undefined, { adults: 12 }))).toBe("dates");
+    await saveRoomType(db, VILLA, { bookable: false });
+    expect(await refusal(stay())).toBe("closed");
+  });
+
+  it("does not charge a guest whose nights went on Airbnb while they were paying", async () => {
+    const id = await start();
+    airbnb = [["2027-02-04", "2027-02-05", "Reserved"]];
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    expect(await statusOf(id)).toBe("clashed");
+    expect(fake.charged(id)).toBe(0);
+    expect(await nightsSold()).toEqual([]);
+  });
+
+  it("is not confused by Airbnb closing the nights because of our own booking", async () => {
+    const id = await start();
+    airbnb = [["2027-02-03", "2027-02-06", "Airbnb (Not available)"]];
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    expect(await statusOf(id)).toBe("confirmed");
+    expect(await readClashes(db, later(5))).toEqual([]);
+  });
+
+  it("points out a confirmed booking that Airbnb has sold too", async () => {
+    const id = await start();
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    airbnb = [["2027-02-05", "2027-02-07", "Reserved"]];
+    await refusal(stay("2027-03-01", "2027-03-04"), later(10));
+    expect(await readClashes(db, later(10))).toEqual([{ id }]);
+  });
+});
+
+describe("nights that nobody pays for", () => {
+  it("frees them after half an hour and forgets the guest", async () => {
+    const id = await start();
+    await releaseOldHolds(services, later(20));
+    expect(await statusOf(id)).toBe("held");
+    await releaseOldHolds(services, later(40));
+    expect(await readBooking(db, id)).toMatchObject({ status: "expired", name: "", email: "" });
+    expect(await nightsSold()).toEqual([]);
+  });
+
+  it("keeps the booking when the payment arrived but the message did not", async () => {
+    const id = await start();
+    fake.guestPays(id);
+    await releaseOldHolds(services, later(40));
+    expect(await statusOf(id)).toBe("confirmed");
+  });
+
+  it("frees nothing while Stripe cannot be asked", async () => {
+    const id = await start();
+    fake.down = true;
+    await releaseOldHolds(services, later(40));
+    expect(await statusOf(id)).toBe("held");
+  });
+
+  it("frees them when Stripe has no payment page to show", async () => {
+    fake.down = true;
+    await expect(startBooking(services, stay(), SITE, NOW)).rejects.toThrow();
+    expect(await nightsSold()).toEqual([]);
+  });
+
+  it("frees them when the guest wants other dates, unless they just paid", async () => {
+    const first = await start();
+    await letGo(services, first, later(1));
+    expect(await statusOf(first)).toBe("expired");
+
+    const second = await start(stay(), later(2));
+    fake.guestPays(second);
+    await letGo(services, second, later(3));
+    expect(await statusOf(second)).toBe("confirmed");
+  });
+});
+
+describe("cancelling", () => {
+  it("refunds once and opens the nights again", async () => {
+    const id = await start();
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    expect(await cancelBooking(services, id, 3 * 103900 + 1)).toBe(false);
+    expect(await cancelBooking(services, id, 100000)).toBe(true);
+    expect(await cancelBooking(services, id, 100000)).toBe(false);
+    expect(fake.refunded).toBe(100000);
+    expect(await readBooking(db, id)).toMatchObject({ status: "cancelled", refundedCents: 100000 });
+    expect(await nightsSold()).toEqual([]);
+  });
+});
+
+describe("rates", () => {
+  const priceOf = async (arrive: string, leave: string) =>
+    quote((await readRoomType(db, VILLA)).rates, arrive, leave);
+
+  it("prices each night by its own label", async () => {
+    await saveRoomType(db, VILLA, { cleaningCents: 5000 });
+    await markNights(db, VILLA, { start: "2027-02-05", end: "2027-02-10", rate: "peak", minNights: 5 });
+    expect(await priceOf("2027-02-03", "2027-02-06")).toEqual({
+      nights: 3,
+      lines: [
+        { nights: 2, nightlyCents: 103900 },
+        { nights: 1, nightlyCents: 150000 },
+      ],
+      cleaningCents: 5000,
+      totalCents: 2 * 103900 + 150000 + 5000,
+      minNights: 2,
+    });
+    expect((await priceOf("2027-02-05", "2027-02-07")).minNights).toBe(5);
+  });
+
+  it("marks over earlier marks, and off-peak clears them", async () => {
+    const mark = { minNights: 1 };
+    await markNights(db, VILLA, { ...mark, start: "2027-02-01", end: "2027-02-11", rate: "peak" });
+    await markNights(db, VILLA, {
+      ...mark,
+      start: "2027-02-04",
+      end: "2027-02-06",
+      rate: "own",
+      nightlyCents: 200000,
+    });
+    await markNights(db, VILLA, { ...mark, start: "2027-02-08", end: "2027-02-20", rate: "off-peak" });
+    expect((await readRoomType(db, VILLA)).rates.periods).toMatchObject([
+      { start: "2027-02-01", end: "2027-02-04", nightlyCents: 150000 },
+      { start: "2027-02-04", end: "2027-02-06", nightlyCents: 200000 },
+      { start: "2027-02-06", end: "2027-02-08", nightlyCents: 150000 },
+    ]);
+  });
+
+  it("leaves the price of a booking alone when rates change", async () => {
+    const id = await start();
+    await saveRoomType(db, VILLA, { offPeakCents: 200000 });
+    expect((await readBooking(db, id))?.totalCents).toBe(3 * 103900);
+  });
+});
+
+describe("staff logins", () => {
+  beforeEach(async () => {
+    vi.stubEnv("OWNER_PASSWORD", "a-long-password-for-tests");
+    await db.batch([db.delete(staffSessions), db.delete(staff).where(gt(staff.id, 1))]);
+  });
+
+  it("lets in the right people only", async () => {
+    expect(await signIn(db, "owner", "wrong")).toBeNull();
+    expect(await signIn(db, "nobody", "")).toBeNull();
+    const token = await signIn(db, " Owner ", "a-long-password-for-tests");
+    expect(await whoIs(db, token!)).toMatchObject({ username: "owner", role: "manager" });
+    expect(await whoIs(db, "made-up")).toBeNull();
+    expect(await whoIs(db, token!, new Date(Date.now() + 15 * 86_400_000))).toBeNull();
+  });
+
+  it("signs everyone out when the owner's password changes, and refuses a short one", async () => {
+    const token = await signIn(db, "owner", "a-long-password-for-tests");
+    vi.stubEnv("OWNER_PASSWORD", "another-long-password");
+    expect(await whoIs(db, token!)).toBeNull();
+    vi.stubEnv("OWNER_PASSWORD", "short");
+    expect(await signIn(db, "owner", "short")).toBeNull();
+  });
+
+  it("hands out logins, changes them and takes them back", async () => {
+    const person = { name: "Test Person", username: "test", role: "staff" as const };
+    const password = await addStaff(db, person);
+    expect(password).toMatch(/^([a-z2-9]{5}-){3}[a-z2-9]{5}$/);
+    expect(await addStaff(db, person)).toBeNull();
+
+    const token = await signIn(db, "test", password!);
+    const { id } = (await whoIs(db, token!))!;
+    const changed = await resetPassword(db, id);
+    expect(await whoIs(db, token!)).toBeNull();
+    expect(await signIn(db, "test", password!)).toBeNull();
+
+    const again = await signIn(db, "test", changed!);
+    await removeStaff(db, id);
+    expect(await whoIs(db, again!)).toBeNull();
+    expect(await signIn(db, "test", changed!)).toBeNull();
+    expect(await signIn(db, "test", "")).toBeNull();
+    expect(await resetPassword(db, 1)).toBeNull();
+  });
+});
