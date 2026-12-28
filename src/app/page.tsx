@@ -2,9 +2,13 @@ import Link from "next/link";
 import { Arcade } from "@/components/arcade";
 import { HotelArches, Opening, Picture } from "@/components/pictures";
 import { Reveal } from "@/components/reveal";
-import { villa } from "@/content/site";
+import { site, villa } from "@/content/site";
+import { included, rooms } from "@/content/villa";
+import coast from "@/photos/coast.webp";
+import veranda from "@/photos/garden-veranda.webp";
 import walkway from "@/photos/pavilion-walkway.webp";
 import house from "@/photos/pool-and-house-wide.webp";
+import suite from "@/photos/suite-blue-wide.webp";
 
 export default function Home() {
   return (
@@ -16,15 +20,15 @@ export default function Home() {
           shape="full"
         />
         <div className="open__row in">
-          <h1>A house by the sea, all of it yours</h1>
+          <h1>A private villa in Ahangama</h1>
           <div className="open__side">
             <p>
-              Six bedrooms, a long green pool and a chef in the kitchen. In Ahangama, on the south
-              coast of Sri Lanka, a short walk from the beach.
+              Bayagima is a restored colonial house on the south coast of Sri Lanka, with six
+              bedrooms, a 22-metre pool and a chef. The beach is two minutes’ walk away.
             </p>
             <div className="acts">
               <Link href="/reserve" className="go">
-                Choose your dates
+                Check availability
               </Link>
               <Link href="/villa" className="ln">
                 See the villa
@@ -41,25 +45,95 @@ export default function Home() {
           sizes="(max-width: 900px) 100vw, 80vw"
         />
         <Reveal className="story__page">
-          <h2>In the village they call it a walawwa</h2>
+          <h2>The house</h2>
           <p>
-            Houses like this were once home to the head of the village. This one has been restored
-            with its carved fanlights, clay tile roofs and green shutters intact.
+            Bayagima is a walawwa, the local name for a large house that usually belonged to the
+            head of the village. The restoration kept its character and added modern comforts.
           </p>
           <p>
-            It is only ever taken whole. For as long as you stay, the gate closes behind your group
-            and nobody else’s.
+            You book the whole villa, so the house, pool and garden are yours for the stay. It
+            sleeps up to 12, which suits families and groups of friends.
           </p>
         </Reveal>
       </section>
 
       <section className="walk">
         <div className="in">
-          <div className="walk__top">
-            <h2>Walk through the house</h2>
-            <p>Five places you will keep coming back to.</p>
-          </div>
+          <h2>Around the villa</h2>
           <Arcade />
+        </div>
+      </section>
+
+      <section className="sleep in">
+        <div>
+          <h2>Six bedrooms</h2>
+          <dl>
+            {rooms.map((room) => (
+              <div key={room.name}>
+                <dt>{room.name}</dt>
+                <dd>
+                  {room.bed}
+                  <span>{room.short}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <Link href="/villa#rooms" className="ln">
+            See the bedrooms
+          </Link>
+        </div>
+        <Picture
+          photo={suite}
+          alt="The Suite, with a four-poster bed, green doors and a sitting area"
+          sizes="(max-width: 900px) 140vw, 65vw"
+          focus="60% 50%"
+        />
+      </section>
+
+      <section className="eat in">
+        <Picture
+          photo={veranda}
+          alt="The veranda, with a long dining table beside the garden"
+          sizes="(max-width: 900px) 160vw, 100vw"
+          focus="35% 50%"
+        />
+        <div className="eat__row">
+          <div>
+            <h2>Food and staff</h2>
+            <p>
+              Four staff look after the villa, and one of them is the chef. Breakfast is included
+              every day. For lunch there is an à la carte menu, and in the evening the chef can cook
+              a three-course dinner, a barbecue or a buffet.
+            </p>
+            <p>There is also a small kitchenette with a fridge, a toaster, tea and coffee.</p>
+          </div>
+          <div>
+            <h3>Included in your stay</h3>
+            <ul>
+              {included.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section className="shore">
+        <Picture photo={coast} alt="The coast at Ahangama from above" sizes="(max-width: 900px) 170vw, 100vw" />
+        <div className="shore__row in">
+          <h2>The beach and Ahangama</h2>
+          <div>
+            <p>
+              The beach is at the bottom of our road. It has white sand, and a breakwater shelters
+              the water, so it’s a good place to swim.
+            </p>
+            <p>
+              Ahangama town is close by. If you want to go further, the staff can arrange transport.
+            </p>
+            <a className="ln" href={site.map} target="_blank" rel="noopener">
+              Open in Google Maps
+            </a>
+          </div>
         </div>
       </section>
 
@@ -73,20 +147,20 @@ export default function Home() {
             “The villa is so big and luxe. The staff were so friendly and helpful.”
           </blockquote>
           <p>Sophia, who stayed at the villa</p>
+          <a className="ln" href={villa.airbnb} target="_blank" rel="noopener">
+            Read the reviews on Airbnb
+          </a>
         </Reveal>
       </section>
 
       <section className="now">
         <div className="now__in in">
-          <h2>
-            <small>Open now</small>The Villa
-          </h2>
+          <h2>Book the villa</h2>
           <p>
-            Six bedrooms for up to twelve, with breakfast and four staff included. Pick your nights
-            here and finish the booking on Airbnb.
+            Choose your dates here, then book and pay on Airbnb, where you’ll also see the price.
           </p>
           <Link href="/reserve" className="go">
-            Choose your dates
+            Check availability
           </Link>
         </div>
       </section>
@@ -94,16 +168,14 @@ export default function Home() {
       <section className="next">
         <div className="in">
           <div className="next__row">
-            <h2>
-              <small>Being built</small>Then a hotel, with fourteen bedrooms
-            </h2>
+            <h2>We’re also building a hotel</h2>
             <div>
               <p>
-                When its doors open, every room will be reserved here, directly with us. Leave your
-                email and we will write to you first.
+                It will have 14 bedrooms, and you’ll be able to book it here, directly with us. Leave
+                your email and we’ll let you know when it opens.
               </p>
               <Link href="/hotel" className="go go--pale">
-                Tell me when it opens
+                Let me know
               </Link>
             </div>
           </div>

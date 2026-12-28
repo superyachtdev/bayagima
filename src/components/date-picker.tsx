@@ -29,11 +29,11 @@ export function DatePicker({ today, availability, children }: Props) {
   const full = adults + childCount >= villa.maxGuests;
 
   const long = (day: Day) => formatDay(day, { weekday: "long", day: "numeric", month: "long" });
-  let summary = "Pick the day you arrive, then the day you leave.";
-  if (arrive) summary = `Arriving ${long(arrive)}. Now pick the day you leave.`;
+  let summary = "Choose your check-in and check-out dates.";
+  if (arrive) summary = `Check-in ${long(arrive)}. Now choose your check-out date.`;
   if (arrive && leave) {
     const nights = nightsBetween(arrive, leave);
-    summary = `Arriving ${long(arrive)} and leaving ${long(leave)}. ${nights} ${nights === 1 ? "night" : "nights"}.`;
+    summary = `${long(arrive)} to ${long(leave)}, ${nights} ${nights === 1 ? "night" : "nights"}.`;
   }
 
   const renderDay = (day: Day) => {
@@ -57,7 +57,7 @@ export function DatePicker({ today, availability, children }: Props) {
         className={look}
         disabled={past || (taken && !canLeave)}
         aria-pressed={isEnd}
-        aria-label={formatDay(day, { day: "numeric", month: "long" }) + (taken ? ", taken" : "")}
+        aria-label={formatDay(day, { day: "numeric", month: "long" }) + (taken ? ", booked" : "")}
         onClick={() => {
           if (canLeave) {
             setLeave(day);
@@ -93,21 +93,21 @@ export function DatePicker({ today, availability, children }: Props) {
         </div>
         <div className="turn">
           <button type="button" disabled={offset === 0} onClick={() => setOffset(offset - 1)}>
-            Earlier
+            Previous
           </button>
           <button
             type="button"
             disabled={offset === LAST_OFFSET}
             onClick={() => setOffset(offset + 1)}
           >
-            Later
+            Next
           </button>
         </div>
         <p className="note">
-          {blocks.length > 0 && "Struck-through nights are taken. "}
+          {blocks.length > 0 && "Crossed-out nights are booked. "}
           {confirmed
-            ? "This calendar follows the villa's calendar on Airbnb."
-            : "We cannot check every night just now, so Airbnb will tell you whether your dates are free."}
+            ? "The calendar is linked to our Airbnb listing."
+            : "We can’t confirm every date right now. Airbnb will show you if yours are free."}
         </p>
       </section>
 
@@ -127,14 +127,14 @@ export function DatePicker({ today, availability, children }: Props) {
               target="_blank"
               rel="noopener"
             >
-              Finish on Airbnb
+              Continue to Airbnb
             </a>
           ) : (
             <button type="button" className="go" disabled>
-              Finish on Airbnb
+              Continue to Airbnb
             </button>
           )}
-          <p className="note">Airbnb shows the price and takes the payment.</p>
+          <p className="note">You’ll see the price and pay on Airbnb.</p>
         </div>
       </aside>
     </div>
