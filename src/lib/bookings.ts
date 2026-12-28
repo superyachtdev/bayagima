@@ -147,13 +147,26 @@ export async function startBooking(
 /** Airbnb sells the villa too, so its calendar has the last word. */
 async function villaProblem({ db, airbnbUrl }: Services, stay: Stay, now: Date) {
   await syncVillaCalendar(db, airbnbUrl, now, MINUTE);
-  const [{ blocks }, [feed]] = await Promise.all([
-    readAvailability(db, now),
-    db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
-  ]);
+  const readFeed = async () => {
+    const [feed] = await db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED));
+    const readAt = feed?.lastSuccessAt?.getTime() ?? 0;
+    const triedAt = feed?.lastAttemptAt?.getTime() ?? 0;
+    const isFresh = now.getTime() - readAt <= AIRBNB_FRESH_FOR;
+    return {
+      isFresh,
+      // Another visitor may be reading it at this moment, which takes a few seconds at most.
+      isBusy: !isFresh && !feed?.lastError && now.getTime() - triedAt < MINUTE,
+    };
+  };
+  let feed = await readFeed();
+  for (let tries = 0; feed.isBusy && tries < 14; tries++) {
+    await new Promise((done) => setTimeout(done, 500));
+    feed = await readFeed();
+  }
+  // Read after the wait, so that it includes what Airbnb just said.
+  const { blocks } = await readAvailability(db, now);
   if (!stayIsFree(blocks, stay.arrive, stay.leave)) return "taken";
-  const readAt = feed?.lastSuccessAt?.getTime() ?? 0;
-  return now.getTime() - readAt > AIRBNB_FRESH_FOR ? "unsure" : null;
+  return feed.isFresh ? null : "unsure";
 }
 
 /**

@@ -40,6 +40,7 @@ let fake: FakeStripe;
 let services: Services;
 /** What Airbnb's calendar says, as [first night, morning of leaving, summary]. */
 let airbnb: [string, string, string][] | "down";
+let airbnbTakes = 0;
 
 beforeAll(async () => {
   cloudflare = await getPlatformProxy({ persist: false });
@@ -53,7 +54,7 @@ beforeEach(async () => {
     db.delete(bookings),
     db.delete(calendarBlocks),
     db.delete(ratePeriods),
-    db.update(calendarFeeds).set({ lastAttemptAt: null, lastSuccessAt: null }),
+    db.update(calendarFeeds).set({ lastAttemptAt: null, lastSuccessAt: null, lastError: null }),
   ]);
   await saveRoomType(db, VILLA, {
     offPeakCents: 103900,
@@ -65,10 +66,12 @@ beforeEach(async () => {
     bookable: true,
   });
   airbnb = [];
+  airbnbTakes = 0;
   fake = new FakeStripe();
   services = { db, stripe: fake as unknown as Stripe, airbnbUrl: "https://airbnb.example/1.ics" };
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", async () => {
+    await new Promise((done) => setTimeout(done, airbnbTakes));
     if (airbnb === "down") return new Response("Sorry", { status: 503 });
     const events = airbnb.flatMap(([start, end, summary]) => [
       "BEGIN:VEVENT",
@@ -142,6 +145,15 @@ describe("booking the villa", () => {
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.every((r) => r.ok || r.reason === "taken")).toBe(true);
     expect(await nightsSold()).toHaveLength(3);
+  });
+
+  it("lets a guest wait while Airbnb is being read for someone else", async () => {
+    airbnbTakes = 700;
+    const results = await Promise.all([
+      startBooking(services, stay("2027-02-03", "2027-02-06"), SITE, NOW),
+      startBooking(services, stay("2027-03-03", "2027-03-06"), SITE, NOW),
+    ]);
+    expect(results.map((r) => r.ok)).toEqual([true, true]);
   });
 
   it("lets a guest arrive on the day another leaves", async () => {
