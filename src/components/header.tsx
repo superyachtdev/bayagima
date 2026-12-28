@@ -26,6 +26,22 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
+  // On the home page the header is see-through while the film is behind it, then turns white.
+  const home = pathname === "/";
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    const film = home && document.querySelector(".opening--full");
+    if (!film) return;
+    const observer = new IntersectionObserver(([entry]) => setPast(!entry.isIntersecting), {
+      rootMargin: "-88px 0px 0px 0px",
+    });
+    observer.observe(film);
+    return () => {
+      observer.disconnect();
+      setPast(false);
+    };
+  }, [home]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
@@ -59,7 +75,7 @@ export function Header() {
 
   return (
     <>
-      <header className="top" onClick={releaseFocus}>
+      <header className={home && !past ? "top top--over" : "top"} onClick={releaseFocus}>
         <nav className="top__places" aria-label="Main">
           {links}
           {contact}

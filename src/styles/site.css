@@ -103,6 +103,50 @@ main p {
   height: 88px;
   padding: 0 var(--gut);
   background: #fff;
+  transition: background 0.35s;
+}
+/* Over the film: white on a soft shade that keeps the menu readable on bright shots. */
+.top::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -64px;
+  z-index: -1;
+  background: linear-gradient(
+    rgba(14, 22, 18, 0.66),
+    rgba(14, 22, 18, 0.54) 40%,
+    rgba(14, 22, 18, 0.2) 75%,
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+.top--over {
+  background: transparent;
+}
+.top--over::before {
+  opacity: 1;
+}
+.top--over .menu,
+.top--over .top__places a {
+  color: #fff;
+}
+.top--over .top__places a:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.top--over .top__logo {
+  filter: invert(1);
+}
+.top--over .go {
+  background: #fff;
+  color: var(--deep);
+}
+.top--over .go:hover {
+  background: var(--mist);
+}
+.top--over :focus-visible {
+  outline-color: #fff;
 }
 .top__places {
   display: flex;
@@ -203,7 +247,7 @@ main p {
   padding-top: 104px;
 }
 .open:has(.opening--full) {
-  padding-top: 88px;
+  padding-top: 0;
 }
 .opening {
   overflow: hidden;
@@ -225,10 +269,10 @@ main p {
 }
 /* Tall enough to fill the screen and still show the first line of the headline. */
 .opening--full {
-  height: clamp(380px, calc(100svh - 240px), 860px);
-}
-.opening--full {
   position: relative;
+  height: clamp(440px, calc(100svh - 152px), 950px);
+  background: var(--deep);
+  animation: none;
 }
 .opening--full img,
 .opening video {
@@ -1091,9 +1135,6 @@ figcaption {
   .open {
     padding-top: 88px;
   }
-  .open:has(.opening--full) {
-    padding-top: 74px;
-  }
   .open__row,
   .sleep,
   .eat__row,
@@ -1180,7 +1221,7 @@ figcaption {
 }
 @media (max-width: 600px) {
   .opening--full {
-    height: min(108vw, 56svh);
+    height: calc(min(108vw, 56svh) + 74px);
   }
   .opening--arch {
     height: min(44vh, 400px);

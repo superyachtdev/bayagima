@@ -17,7 +17,7 @@ export default function Home() {
     <main>
       <section className="open">
         <Film
-          film="/film/villa-1"
+          film="/film/villa-2"
           wide={filmWide}
           tall={filmTall}
           alt="The villa from above: the long green pool, the clay tile roof and the garden"
