@@ -1,45 +1,41 @@
 import { sql } from "drizzle-orm";
-import {
-  check,
-  date,
-  index,
-  integer,
-  pgTable,
-  text,
-  timestamp,
-} from "drizzle-orm/pg-core";
+import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+const time = () => integer({ mode: "timestamp_ms" });
 
 /** An outside calendar we copy from, and how the last copy went. */
-export const calendarFeeds = pgTable("calendar_feeds", {
+export const calendarFeeds = sqliteTable("calendar_feeds", {
   id: text().primaryKey(),
-  lastAttemptAt: timestamp({ withTimezone: true }),
-  lastSuccessAt: timestamp({ withTimezone: true }),
+  lastAttemptAt: time(),
+  lastSuccessAt: time(),
   lastError: text(),
 });
 
 /**
- * Nights that cannot be booked. `endsOn` is the morning the guests leave, so
- * that night is free again. Only dates are kept, never guest details.
+ * Nights that cannot be booked, as dates like 2027-01-31. `endsOn` is the morning
+ * the guests leave, so that night is free again. Only dates are kept, never guest details.
  */
-export const calendarBlocks = pgTable(
+export const calendarBlocks = sqliteTable(
   "calendar_blocks",
   {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    id: integer().primaryKey(),
     feedId: text()
       .notNull()
       .references(() => calendarFeeds.id, { onDelete: "cascade" }),
-    startsOn: date().notNull(),
-    endsOn: date().notNull(),
+    startsOn: text().notNull(),
+    endsOn: text().notNull(),
   },
   (t) => [
-    index().on(t.feedId, t.endsOn),
+    index("calendar_blocks_feed_end").on(t.feedId, t.endsOn),
     check("calendar_blocks_dates", sql`${t.endsOn} > ${t.startsOn}`),
   ],
 );
 
 /** People who asked to hear when the hotel opens. Emails are stored in lower case. */
-export const hotelSignups = pgTable("hotel_signups", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+export const hotelSignups = sqliteTable("hotel_signups", {
+  id: integer().primaryKey(),
   email: text().notNull().unique(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  createdAt: time()
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
 });

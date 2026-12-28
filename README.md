@@ -5,15 +5,15 @@ The website for Bayagima in Ahangama, Sri Lanka: the villa, and the fourteen-bed
 - **Villa**: guests pick their dates here and finish the booking on Airbnb. The calendar is copied from Airbnb.
 - **Hotel**: collects emails until it opens. It will be booked and paid for directly on this site.
 
-Built with Next.js, TypeScript and Postgres.
+Built with Next.js and TypeScript. It runs on Cloudflare, with Cloudflare D1 as the database.
 
 ## Run it
 
-You need Node 22 or newer and a Postgres database.
+You need Node 22 or newer. The database runs on your own computer too, with nothing to install.
 
 ```sh
 npm install
-cp .env.example .env.local   # then fill it in
+cp .env.example .env.local   # then fill in the Airbnb link
 npm run db:migrate
 npm run dev
 ```
@@ -22,10 +22,10 @@ The pages also open without a database. The calendar then says that nights are n
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Tests, with a throwaway database in memory |
+| `npm test` | Tests, with a throwaway copy of the database |
 | `npm run lint`, `npm run typecheck` | Code checks |
 | `npm run db:generate` | Writes a migration after `src/db/schema.ts` changes |
-| `npm run db:migrate` | Applies migrations to `DATABASE_URL` |
+| `npm run db:migrate` | Applies migrations to the database on your computer |
 | `npm run preview` | Runs the site the way Cloudflare does |
 
 ## Where to change things
@@ -49,26 +49,27 @@ When someone opens the Reserve page and the last copy is more than ten minutes o
 The site runs on [Cloudflare Workers](https://dash.cloudflare.com/?to=/:account/workers-and-pages), built with [OpenNext](https://opennext.js.org/cloudflare).
 
 1. In Cloudflare, open Workers & Pages, choose Create application, then GitHub, and pick this repository.
-2. Keep the name `bayagima`, which must match `wrangler.jsonc`. The build command is `npm run build` and the deploy command is `npx wrangler deploy`.
+2. Keep the name `bayagima`, which must match `wrangler.jsonc`. The build command is `npm run build` and the deploy command is `npm run deploy`.
 3. Deploy. Cloudflare gives the site a `workers.dev` address.
 4. Under Settings, Build, Branch control, make sure the production branch is `main`. Every change to `main` then goes out by itself, and pull requests get their own preview address.
 
-This is enough to look at the site. To make the calendar and the email form work:
+The first deploy also creates the database, `bayagima-db`, and later ones apply new migrations. The build needs two settings for that:
 
-1. Create a Postgres database, for example with [Neon](https://neon.com).
-2. In the Worker's Settings, under Variables and Secrets, add `DATABASE_URL` and `AIRBNB_ICAL_URL` as secrets.
-3. Under Settings, Build, add `DATABASE_URL` as a secret there too, and change the deploy command to `npm run db:migrate && npx wrangler deploy`. New migrations are then applied before each release.
+1. In [My Profile, API Tokens](https://dash.cloudflare.com/profile/api-tokens), edit the token that the build uses and add the permission Account, D1, Edit. The token Cloudflare makes by itself does not have it.
+2. In the Worker's Settings, under Build, set the deploy command to `npm run deploy`.
 
-Set `SITE_URL` in both places, and only when the site moves to its real address, because that lets search engines in.
+For the calendar, add `AIRBNB_ICAL_URL` in the Worker's Settings, under Variables and Secrets, as a secret.
 
-`npm run preview` runs the site on your own computer the way Cloudflare does. It reads its settings from `.dev.vars`, which looks like `.env.local`.
+Set `SITE_URL` there and in the build variables, but only when the site moves to its real address, because that lets search engines in.
+
+Preview addresses of pull requests have no database, so their calendar and email form do not work.
 
 ## Hotel sign-ups
 
-Emails are saved in the `hotel_signups` table:
+Emails are saved in the `hotel_signups` table. To read them, open `bayagima-db` under D1 in Cloudflare and run this in its Console:
 
 ```sql
-select email, created_at from hotel_signups order by created_at;
+select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_signups order by created_at;
 ```
 
 ## What comes next
