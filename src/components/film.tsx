@@ -3,7 +3,7 @@
 import { getImageProps, type StaticImageData } from "next/image";
 import { useEffect, useRef, useState } from "react";
 
-/** Phones and upright tablets get a square cut of the film, everything else the wide one. */
+/** Phones and upright tablets get an upright cut of the film, everything else the wide one. */
 const UPRIGHT = "(max-width: 600px), (max-aspect-ratio: 4/5)";
 const HEVC = 'video/mp4; codecs="hvc1.2.4.L150.B0"';
 
