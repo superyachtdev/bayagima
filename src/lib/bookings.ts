@@ -8,9 +8,12 @@ import {
   bookings,
   calendarBlocks,
   calendarFeeds,
+  properties,
 } from "@/db/schema";
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, nightsBetween, stayIsFree, todayInSriLanka, type Day } from "./dates";
+import { linkGuests } from "./guests";
+import { freeUnits, nightAlreadySold, sellNights } from "./hotel";
 import { countNights, money, quote, type Quote } from "./rates";
 import { readRoomType, type RoomType } from "./rate-store";
 
@@ -21,8 +24,10 @@ export type Services = { db: Db; stripe: Stripe; airbnbUrl: string | undefined }
 const MINUTE = 60_000;
 /** Stripe closes its payment page after this. Half an hour is the shortest it allows. */
 const PAY_WITHIN = 31 * MINUTE;
+/** For a payment link that staff send. Stripe allows up to a day. */
+const PAY_LINK_WITHIN = 23 * 60 * MINUTE;
 /** We keep the nights a little longer, so they are never free while someone can still pay. */
-const HOLD_FOR = 35 * MINUTE;
+const HOLD_LONGER = 4 * MINUTE;
 /** Direct booking stops when Airbnb's calendar has not been read for this long. */
 const AIRBNB_FRESH_FOR = 60 * MINUTE;
 const LONGEST_STAY = 90;
@@ -37,6 +42,8 @@ export const Stay = z
   .object({
     arrive: day,
     leave: day,
+    /** The room type. */
+    room: text(60),
     adults: z.coerce.number().int().min(1),
     children: z.coerce.number().int().min(0),
     name: text(120).min(2),
@@ -55,23 +62,33 @@ export type StartResult =
 
 /**
  * Holds the nights and opens Stripe's payment page for them. `siteUrl` is where Stripe sends the
- * guest back to.
+ * guest back to. Staff can sell a hotel room before the website does, for short or sudden stays
+ * too, and their guests get most of a day to pay.
  */
 export async function startBooking(
   { db, stripe, airbnbUrl }: Services,
   stay: Stay,
   siteUrl: string,
   now = new Date(),
+  source: Booking["source"] = "website",
 ): Promise<StartResult> {
-  const { room, rates } = await readRoomType(db, VILLA);
-  if (!room.bookable || !room.terms) return { ok: false, reason: "closed" };
+  const found = await readRoomType(db, stay.room).catch(() => null);
+  if (!found) return { ok: false, reason: "closed" };
+  const { room, rates } = found;
+  const isVilla = room.id === VILLA;
+  const byStaff = source === "staff" && !isVilla;
+  if (!room.terms || (!byStaff && !room.bookable)) return { ok: false, reason: "closed" };
 
   const price = quote(rates, stay.arrive, stay.leave);
   const today = todayInSriLanka(now);
+  const [place] = isVilla
+    ? []
+    : await db.select().from(properties).where(eq(properties.id, room.propertyId));
   if (
-    stay.arrive < addDays(today, rates.noticeDays) ||
+    stay.arrive < addDays(today, byStaff ? 0 : rates.noticeDays) ||
+    (!byStaff && place?.opensOn && stay.arrive < place.opensOn) ||
     stay.leave > addDays(today, FURTHEST_AHEAD) ||
-    price.nights < price.minNights ||
+    (!byStaff && price.nights < price.minNights) ||
     price.nights > LONGEST_STAY ||
     stay.adults + stay.children > room.maxGuests
   ) {
@@ -80,20 +97,18 @@ export async function startBooking(
   if (price.totalCents !== stay.total) return { ok: false, reason: "price" };
 
   await releaseOldHolds({ db, stripe, airbnbUrl }, now);
-  await syncVillaCalendar(db, airbnbUrl, now, MINUTE);
-  const [{ blocks }, [feed]] = await Promise.all([
-    readAvailability(db, now),
-    db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
-  ]);
-  if (!stayIsFree(blocks, stay.arrive, stay.leave)) return { ok: false, reason: "taken" };
-  const readAt = feed?.lastSuccessAt?.getTime() ?? 0;
-  if (now.getTime() - readAt > AIRBNB_FRESH_FOR) return { ok: false, reason: "unsure" };
+  if (isVilla) {
+    const problem = await villaProblem({ db, stripe, airbnbUrl }, stay, now);
+    if (problem) return { ok: false, reason: problem };
+  }
 
+  const payWithin = byStaff ? PAY_LINK_WITHIN : PAY_WITHIN;
   const id = crypto.randomUUID();
   const booking = {
     id,
     reference: newReference(),
     roomTypeId: room.id,
+    source,
     status: "held" as const,
     startsOn: stay.arrive,
     endsOn: stay.leave,
@@ -106,25 +121,16 @@ export async function startBooking(
     currency: rates.currency,
     totalCents: price.totalCents,
     terms: room.terms,
-    heldUntil: new Date(now.getTime() + HOLD_FOR),
+    heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
     createdAt: now,
   };
-  const nights = Array.from({ length: price.nights }, (_, i) => addDays(stay.arrive, i));
-  try {
-    // One transaction: if any night is already sold, nothing is saved.
-    await db.batch([
-      db.insert(bookings).values(booking),
-      db.insert(bookingNights).select(sql`
-        select ${room.id}, 1, value, ${id} from json_each(${JSON.stringify(nights)})`),
-    ]);
-  } catch (error) {
-    if (nightAlreadySold(error)) return { ok: false, reason: "taken" };
-    throw error;
+  if (!(await saveBooking(db, booking, isVilla ? [1] : undefined))) {
+    return { ok: false, reason: "taken" };
   }
 
   try {
     const session = await stripe.checkout.sessions.create(
-      checkout(booking, room, price, siteUrl, now),
+      checkout(booking, room, price, siteUrl, new Date(now.getTime() + payWithin)),
       { idempotencyKey: `checkout-${id}` },
     );
     await db.update(bookings).set({ stripeSession: session.id }).where(eq(bookings.id, id));
@@ -137,12 +143,52 @@ export async function startBooking(
   }
 }
 
+/** Airbnb sells the villa too, so its calendar has the last word. */
+async function villaProblem({ db, airbnbUrl }: Services, stay: Stay, now: Date) {
+  await syncVillaCalendar(db, airbnbUrl, now, MINUTE);
+  const [{ blocks }, [feed]] = await Promise.all([
+    readAvailability(db, now),
+    db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
+  ]);
+  if (!stayIsFree(blocks, stay.arrive, stay.leave)) return "taken";
+  const readAt = feed?.lastSuccessAt?.getTime() ?? 0;
+  return now.getTime() - readAt > AIRBNB_FRESH_FOR ? "unsure" : null;
+}
+
+/**
+ * Saves a booking with a room for all its nights, or returns false if none is free. `units` are
+ * the rooms to try. Without them, any free room of the type will do.
+ */
+export async function saveBooking(
+  db: Db,
+  booking: typeof bookings.$inferInsert,
+  units?: number[],
+): Promise<boolean> {
+  const { id, roomTypeId, startsOn: start, endsOn: end } = booking;
+  let left = units ?? (await freeUnits(db, roomTypeId, start, end));
+  while (left.length > 0) {
+    try {
+      // One transaction: if any night is already sold, nothing is saved.
+      await db.batch([
+        db.insert(bookings).values(booking),
+        sellNights(db, id, roomTypeId, left[0], { start, end }),
+      ]);
+      return true;
+    } catch (error) {
+      if (!nightAlreadySold(error)) throw error;
+      // Someone was faster. Each time around, one more room is gone, so this ends.
+      left = units ? left.slice(1) : await freeUnits(db, roomTypeId, start, end);
+    }
+  }
+  return false;
+}
+
 function checkout(
   booking: Pick<Booking, "id" | "reference" | "startsOn" | "endsOn" | "email" | "currency">,
   room: RoomType,
   price: Quote,
   siteUrl: string,
-  now: Date,
+  payUntil: Date,
 ): Stripe.Checkout.SessionCreateParams {
   const long = (value: Day) =>
     formatDay(value, { day: "numeric", month: "long", year: "numeric" });
@@ -171,23 +217,16 @@ function checkout(
       receipt_email: booking.email,
       metadata: { booking: booking.id },
     },
-    expires_at: Math.floor((now.getTime() + PAY_WITHIN) / 1000),
+    expires_at: Math.floor(payUntil.getTime() / 1000),
     success_url: page,
     cancel_url: page,
   };
 }
 
 /** Six letters and digits that are hard to mix up when read out. */
-function newReference(): string {
+export function newReference(): string {
   const letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => letters[n % 31]).join("");
-}
-
-function nightAlreadySold(error: unknown): boolean {
-  for (let e = error; e instanceof Error; e = e.cause) {
-    if (e.message.includes("UNIQUE") && e.message.includes("booking_nights")) return true;
-  }
-  return false;
 }
 
 // ---------------------------------------------------------------- finishing a booking
@@ -231,11 +270,17 @@ export async function settle(services: Services, id: string, now = new Date()): 
   if (payment?.status === "succeeded") {
     const [paid] = await db
       .update(bookings)
-      .set({ status: "confirmed", stripePayment: payment.id })
+      .set({ status: "confirmed", stripePayment: payment.id, paidCents: bookings.totalCents })
       .where(and(eq(bookings.id, id), eq(bookings.status, "held")))
       .returning({ id: bookings.id });
     if (!paid && (await readBooking(db, id))?.status !== "confirmed") {
       throw new Error(`Booking ${booking.reference} was paid after it ended. Refund it in Stripe.`);
+    }
+    if (paid) {
+      // The stay is paid and safe, so a failure here must not look like a failed payment.
+      await linkGuests(db).catch((error) => {
+        console.error("Could not add a guest profile:", nameOf(error));
+      });
     }
   } else if (payment?.status === "canceled") {
     await finish(db, id, payment.cancellation_reason === "abandoned" ? "clashed" : "expired");
@@ -246,6 +291,7 @@ export async function settle(services: Services, id: string, now = new Date()): 
 
 /** A last look at Airbnb. Only a guest's reservation counts, not nights it closed because of us. */
 async function soldOnAirbnb({ db, airbnbUrl }: Services, booking: Booking, now: Date) {
+  if (booking.roomTypeId !== VILLA) return false;
   await syncVillaCalendar(db, airbnbUrl, now, MINUTE);
   return (await readClashes(db, now)).some((c) => c.id === booking.id);
 }
@@ -267,7 +313,7 @@ const freeNights = (db: Db, id: string) =>
     and(
       eq(bookingNights.bookingId, id),
       sql`exists (select 1 from ${bookings} where ${bookings.id} = ${id}
-        and ${bookings.status} not in ('held', 'confirmed'))`,
+        and ${bookings.status} not in ('held', 'confirmed', 'closed'))`,
     ),
   );
 
@@ -297,36 +343,47 @@ export async function letGo(services: Services, id: string, now = new Date()): P
 }
 
 /**
- * Calls off a paid booking and refunds the given amount, which can be nothing. If part of the
- * payment was already refunded in Stripe itself, that stands and nothing more is sent.
+ * Calls off a booking and refunds the given amount, which can be nothing. Stripe returns what was
+ * paid through it, and `byHand` is what staff must give back themselves, because they took it in
+ * cash or by bank. If part of the payment was already refunded in Stripe itself, that stands and
+ * nothing more is sent. Returns null if the booking cannot be cancelled like this.
  */
 export async function cancelBooking(
-  { db, stripe }: Pick<Services, "db" | "stripe">,
+  { db, stripe }: { db: Db; stripe: Stripe | null },
   id: string,
   refundCents: number,
-): Promise<boolean> {
+): Promise<{ byHand: number } | null> {
   const booking = await readBooking(db, id);
-  if (booking?.status !== "confirmed" || !booking.stripePayment) return false;
-  if (refundCents < 0 || refundCents > booking.totalCents) return false;
-  const payment = await stripe.paymentIntents.retrieve(booking.stripePayment, {
-    expand: ["latest_charge"],
-  });
-  const refunded = (payment.latest_charge as Stripe.Charge | null)?.amount_refunded ?? 0;
-  if (refundCents > 0 && refunded === 0) {
-    // The key makes a double click return the same refund instead of a second one.
-    await stripe.refunds.create(
-      { payment_intent: booking.stripePayment, amount: refundCents },
-      { idempotencyKey: `refund-${id}` },
-    );
+  if (booking?.status !== "confirmed") return null;
+  if (refundCents < 0 || refundCents > booking.paidCents) return null;
+
+  let refunded = 0;
+  let byHand = refundCents;
+  if (booking.stripePayment) {
+    if (!stripe) return null;
+    const payment = await stripe.paymentIntents.retrieve(booking.stripePayment, {
+      expand: ["latest_charge"],
+    });
+    const byCard = Math.min(refundCents, payment.amount);
+    refunded = (payment.latest_charge as Stripe.Charge | null)?.amount_refunded ?? 0;
+    byHand = refundCents - byCard;
+    if (byCard > 0 && refunded === 0) {
+      // The key makes a double click return the same refund instead of a second one.
+      await stripe.refunds.create(
+        { payment_intent: booking.stripePayment, amount: byCard },
+        { idempotencyKey: `refund-${id}` },
+      );
+      refunded = byCard;
+    }
   }
   await db.batch([
     db
       .update(bookings)
-      .set({ status: "cancelled", refundedCents: refunded || refundCents })
+      .set({ status: "cancelled", refundedCents: refunded + byHand })
       .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"))),
     freeNights(db, id),
   ]);
-  return true;
+  return { byHand };
 }
 
 // ---------------------------------------------------------------- reading

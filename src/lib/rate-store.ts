@@ -25,6 +25,10 @@ export async function readRoomType(db: Db, id: string): Promise<{ room: RoomType
       cleaningCents: room.cleaningCents,
       minNights: room.minNights,
       noticeDays: room.noticeDays,
+      longStay:
+        room.longStayNights > 0 && room.longStayPercent > 0
+          ? { nights: room.longStayNights, percent: room.longStayPercent }
+          : null,
       periods: periods.map((p) => ({
         start: p.startsOn,
         end: p.endsOn,

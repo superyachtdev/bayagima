@@ -84,6 +84,7 @@ beforeEach(async () => {
 const stay = (arrive = "2027-02-03", leave = "2027-02-06", more: Partial<Stay> = {}): Stay => ({
   arrive,
   leave,
+  room: VILLA,
   adults: 2,
   children: 1,
   name: "Test Guest",
@@ -245,9 +246,9 @@ describe("cancelling", () => {
     const id = await start();
     fake.guestPays(id);
     await settle(services, id, later(5));
-    expect(await cancelBooking(services, id, 3 * 103900 + 1)).toBe(false);
-    expect(await cancelBooking(services, id, 100000)).toBe(true);
-    expect(await cancelBooking(services, id, 100000)).toBe(false);
+    expect(await cancelBooking(services, id, 3 * 103900 + 1)).toBeNull();
+    expect(await cancelBooking(services, id, 100000)).toEqual({ byHand: 0 });
+    expect(await cancelBooking(services, id, 100000)).toBeNull();
     expect(fake.refunded).toBe(100000);
     expect(await readBooking(db, id)).toMatchObject({ status: "cancelled", refundedCents: 100000 });
     expect(await nightsSold()).toEqual([]);
@@ -270,6 +271,7 @@ describe("rates", () => {
       cleaningCents: 5000,
       totalCents: 2 * 103900 + 150000 + 5000,
       minNights: 2,
+      percentOff: 0,
     });
     expect((await priceOf("2027-02-05", "2027-02-07")).minNights).toBe(5);
   });
