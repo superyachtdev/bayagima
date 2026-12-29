@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, type Db } from "@/db";
 import { bookings, calendarBlocks, calendarFeeds } from "@/db/schema";
 import { todayInSriLanka, type Block } from "./dates";
-import { parseCalendar } from "./ical";
+import { parseCalendar, type CalendarEntry } from "./ical";
 
 /** The room type that this calendar belongs to. */
 export const VILLA = "villa";
@@ -11,7 +11,19 @@ export const AIRBNB_FEED = "villa-airbnb";
 /** Nights we block ourselves. */
 export const OWN_FEED = "villa-own";
 const REFRESH_AFTER_MS = 10 * 60_000;
+/** The timer runs every five minutes, and never at exactly the same second. */
+const TIMER_AFTER_MS = 4 * 60_000;
+/** The timer asks less often while Airbnb answers with errors, which can mean that we ask too much. */
+const TIMER_AFTER_ERROR_MS = 14 * 60_000;
+/** Airbnb has to say for this long that nothing is booked, if we know of booked nights. */
+const DOUBT_EMPTY_FOR_MS = 60 * 60_000;
 const TRUSTED_FOR_MS = 24 * 60 * 60_000;
+
+/** Direct booking stops when Airbnb's calendar has not been read for this long. */
+const FRESH_FOR_MS = 60 * 60_000;
+
+export const isFreshFeed = ({ lastSuccessAt }: { lastSuccessAt: Date | null }, now = new Date()) =>
+  !!lastSuccessAt && now.getTime() - lastSuccessAt.getTime() <= FRESH_FOR_MS;
 
 /** `confirmed` is false when the calendar was never read, or not for a day. */
 export type Availability = { confirmed: boolean; blocks: Block[] };
@@ -25,6 +37,16 @@ export async function getVillaAvailability(): Promise<Availability> {
     console.error("Villa calendar unavailable:", describe(error));
     return { confirmed: false, blocks: [] };
   }
+}
+
+/** Reads Airbnb by itself, whether or not anyone visits. */
+export async function readAirbnbOnTimer(
+  db: Db,
+  url: string | undefined,
+  now = new Date(),
+): Promise<void> {
+  const [feed] = await db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED));
+  await syncVillaCalendar(db, url, now, feed?.lastError ? TIMER_AFTER_ERROR_MS : TIMER_AFTER_MS);
 }
 
 /**
@@ -64,6 +86,26 @@ export async function syncVillaCalendar(
     if (!response.ok) throw new Error(`Airbnb answered ${response.status}`);
     const blocks = parseCalendar(await response.text());
 
+    const [known, [feed]] = await Promise.all([
+      db.select().from(calendarBlocks).where(eq(calendarBlocks.feedId, AIRBNB_FEED)),
+      db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
+    ]);
+    const readAt = feed?.lastSuccessAt?.getTime() ?? 0;
+    const hasStays = known.some((b) => b.endsOn > todayInSriLanka(now));
+    if (blocks.length === 0 && hasStays && now.getTime() - readAt < DOUBT_EMPTY_FOR_MS) {
+      throw new Error("Airbnb sent an empty calendar, so we kept the dates we had");
+    }
+
+    const read = db
+      .update(calendarFeeds)
+      .set({ lastSuccessAt: now, lastError: null })
+      .where(eq(calendarFeeds.id, AIRBNB_FEED));
+    // Nearly always nothing has changed, and D1 limits how many rows we may write in a day.
+    const before = known.map((b) => ({ start: b.startsOn, end: b.endsOn, reserved: b.reserved }));
+    if (listOf(before) === listOf(blocks)) {
+      await read;
+      return;
+    }
     // A batch is one transaction: guests see the old calendar or the new one, never half of each.
     await db.batch([
       db.delete(calendarBlocks).where(eq(calendarBlocks.feedId, AIRBNB_FEED)),
@@ -71,10 +113,7 @@ export async function syncVillaCalendar(
       db.insert(calendarBlocks).select(sql`
         select null, ${AIRBNB_FEED}, value ->> 'start', value ->> 'end', value ->> 'reserved'
         from json_each(${JSON.stringify(blocks)})`),
-      db
-        .update(calendarFeeds)
-        .set({ lastSuccessAt: now, lastError: null })
-        .where(eq(calendarFeeds.id, AIRBNB_FEED)),
+      read,
     ]);
   } catch (error) {
     const lastError = describe(error);
@@ -82,6 +121,12 @@ export async function syncVillaCalendar(
     await db.update(calendarFeeds).set({ lastError }).where(eq(calendarFeeds.id, AIRBNB_FEED));
   }
 }
+
+const listOf = (entries: CalendarEntry[]) =>
+  entries
+    .map((e) => `${e.start} ${e.end} ${e.reserved}`)
+    .sort()
+    .join();
 
 /** Every night a guest cannot book: taken on Airbnb, taken here, or blocked by us. */
 export async function readAvailability(db: Db, now = new Date()): Promise<Availability> {

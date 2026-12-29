@@ -12,7 +12,7 @@ import {
   properties,
   roomTypes,
 } from "@/db/schema";
-import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
+import { AIRBNB_FEED, isFreshFeed, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, nightsBetween, stayIsFree, todayInSriLanka, type Day } from "./dates";
 import { paymentRow } from "./bills";
 import { cancelledRows, emailRows } from "./booking-emails";
@@ -33,8 +33,6 @@ const PAY_WITHIN = 31 * MINUTE;
 const PAY_LINK_WITHIN = 23 * 60 * MINUTE;
 /** We keep the nights a little longer, so they are never free while someone can still pay. */
 const HOLD_LONGER = 4 * MINUTE;
-/** Direct booking stops when Airbnb's calendar has not been read for this long. */
-const AIRBNB_FRESH_FOR = 60 * MINUTE;
 export const LONGEST_STAY = 90;
 const FURTHEST_AHEAD = 730;
 
@@ -166,9 +164,8 @@ async function villaProblem({ db, airbnbUrl }: Services, stay: Stay, now: Date) 
   await syncVillaCalendar(db, airbnbUrl, now, MINUTE);
   const readFeed = async () => {
     const [feed] = await db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED));
-    const readAt = feed?.lastSuccessAt?.getTime() ?? 0;
     const triedAt = feed?.lastAttemptAt?.getTime() ?? 0;
-    const isFresh = now.getTime() - readAt <= AIRBNB_FRESH_FOR;
+    const isFresh = !!feed && isFreshFeed(feed, now);
     return {
       isFresh,
       // Another visitor may be reading it at this moment, which takes a few seconds at most.

@@ -94,6 +94,7 @@ describe("booking emails", () => {
     const us = sent.find((s) => s.email.to[0] === "us@villa.example")!.email;
     expect(us.reply_to).toBe("guest@example.com");
     expect(us.text).toContain("+61 400 000 000");
+    expect(us.text).toContain("Open the Airbnb calendar: https://www.airbnb.com/hosting/calendar");
   });
 
   it("says nothing about a booking that nobody paid for", async () => {

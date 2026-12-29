@@ -6,6 +6,7 @@ import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
+import { villa } from "@/content/site";
 import { getDb } from "@/db";
 import { bookings, calendarBlocks, calendarFeeds } from "@/db/schema";
 import { AIRBNB_FEED, OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
@@ -148,7 +149,10 @@ export default async function DatesPage() {
                     dateStyle: "medium",
                     timeStyle: "short",
                   })}
-                  , Sri Lanka time. Airbnb reads our dates about every three hours.
+                  , Sri Lanka time. We read Airbnb every five minutes. Airbnb reads our dates about
+                  every three hours, and only Airbnb can change that. To make it look now, open{" "}
+                  <a href={villa.airbnbCalendar}>your Airbnb calendar</a>, then Availability, Connect to
+                  another website, this site’s calendar, Refresh.
                 </p>
               ) : (
                 <p className="bad">

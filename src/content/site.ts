@@ -17,6 +17,8 @@ export const site = {
 
 export const villa = {
   airbnb: "https://www.airbnb.com/rooms/47848874",
+  /** Where the host sees and changes the calendar. */
+  airbnbCalendar: "https://www.airbnb.com/hosting/calendar",
   /** Copied from the Airbnb listing by hand. */
   rating: { score: "4.98", reviews: 56 },
 };

@@ -9,8 +9,9 @@
   "images": { "binding": "IMAGES" },
   // Cloudflare creates this database, named bayagima-db, at the first deploy.
   "d1_databases": [{ "binding": "DB", "migrations_dir": "drizzle" }],
-  // Every quarter of an hour, for emails that wait. See src/lib/clock.ts.
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // Every five minutes to read Airbnb's calendar, and every quarter of an hour for emails that wait.
+  // worker.mjs tells them apart by these exact words.
+  "triggers": { "crons": ["*/5 * * * *", "*/15 * * * *"] },
   // How often one visitor may try to sign in to the backend, start a booking or try a discount code,
   // per minute.
   "ratelimits": [
