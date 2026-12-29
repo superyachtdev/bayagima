@@ -1676,6 +1676,22 @@ figcaption {
   color: inherit;
   font: inherit;
 }
+.booked__cancel {
+  max-width: 62ch;
+  margin-top: 40px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 96px;
+}
+.booked__cancel h2 {
+  font-size: 32px;
+}
+.booked .booked__cancel dl {
+  margin-top: 20px;
+}
+.booked__cancel [role="alert"] {
+  color: #8a2f22;
+}
 .booked .booked__tell {
   display: grid;
   gap: 16px;

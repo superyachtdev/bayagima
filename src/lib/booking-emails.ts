@@ -6,6 +6,7 @@ import { bookingEmails, bookings, roomTypes } from "@/db/schema";
 import { site } from "@/content/site";
 import { VILLA } from "./availability";
 import { owedOf } from "./bills";
+import { cancelUntil, longDay } from "./cancel-days";
 import { addDays, formatDay, nightsBetween, todayInSriLanka, type Day } from "./dates";
 import { emailSettings, sendEmail, type Email, type EmailSettings } from "./email";
 import { HOTEL } from "./hotel";
@@ -33,6 +34,21 @@ export const emailRows = (db: Db, id: string, now: Date) =>
       from ${bookings}, json_each('["guest","us"]') as kinds
       where ${bookings.id} = ${id} and ${bookings.status} = 'held'`,
   );
+
+/** The same for a guest who cancels online. This also goes before the change of status. */
+export const cancelledRows = (db: Db, id: string, now: Date) =>
+  db
+    .insert(bookingEmails)
+    .select(
+      sql`select ${bookings.id}, kinds.value, ${now.getTime()}, null, null, null
+        from ${bookings}, json_each('["cancelled","cancelled-us"]') as kinds
+        where ${bookings.id} = ${id} and ${bookings.status} = 'confirmed'`,
+    )
+    .onConflictDoNothing();
+
+/** News of a cancellation is for cancelled bookings, and everything else for the ones that stand. */
+const stillTrue = sql`${bookings.status} =
+  case when ${bookingEmails.kind} in ('cancelled', 'cancelled-us') then 'cancelled' else 'confirmed' end`;
 
 /** Sends what is waiting once the page is out, so nobody waits for it. */
 export async function sendBookingEmails(db: Db = getDb()): Promise<void> {
@@ -66,7 +82,7 @@ export async function sendWaiting(
     .where(
       and(
         canTry,
-        eq(bookings.status, "confirmed"),
+        stillTrue,
         // Nobody wants to read "see you soon" once they are here.
         or(ne(bookingEmails.kind, "before"), isNull(bookings.arrivedAt)),
       ),
@@ -88,6 +104,8 @@ export async function sendWaiting(
     let email: Email;
     if (kind === "us") email = forUs(booking, room, url, settings.us);
     else if (kind === "guest") email = forGuest(booking, room, url);
+    else if (kind === "cancelled") email = cancelledForGuest(booking, url);
+    else if (kind === "cancelled-us") email = cancelledForUs(booking, room, url, settings.us);
     else if (kind === "before") email = beforeStay(booking, room, url, hotel!.beforeText);
     else {
       // An offer is advertising, so it only goes to people who agreed to that.
@@ -153,7 +171,7 @@ export const readUnsent = (db: Db, now = new Date()) =>
       and(
         isNull(bookingEmails.sentAt),
         sql`${bookingEmails.error} is not null`,
-        eq(bookings.status, "confirmed"),
+        stillTrue,
         or(
           gt(bookings.endsOn, todayInSriLanka(now)),
           and(
@@ -168,14 +186,12 @@ export const readUnsent = (db: Db, now = new Date()) =>
 
 // ---------------------------------------------------------------- what they say
 
-const long = (day: Day) =>
-  formatDay(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const short = (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
 
 function stayFacts(b: Booking, isVilla: boolean): [string, string][] {
   return [
-    ["Arrive", long(b.startsOn)],
-    ["Leave", long(b.endsOn)],
+    ["Arrive", longDay(b.startsOn)],
+    ["Leave", longDay(b.endsOn)],
     ["Stay", countNights(nightsBetween(b.startsOn, b.endsOn))],
     ...(isVilla ? [] : ([["Guests", String(b.adults + b.children)]] as [string, string][])),
   ];
@@ -183,6 +199,7 @@ function stayFacts(b: Booking, isVilla: boolean): [string, string][] {
 
 export function forGuest(b: Booking, room: string, url: string): Email {
   const isVilla = b.roomTypeId === VILLA;
+  const until = cancelUntil(b, todayInSriLanka(b.createdAt));
   const letter: Letter = {
     title: "Your stay is booked",
     intro: `Thank you, ${oneLine(b.name)}. ${isVilla ? "The whole villa is yours for these dates." : `Your ${room} is booked.`}`,
@@ -193,8 +210,9 @@ export function forGuest(b: Booking, room: string, url: string): Email {
       ["Paid", money(b.paidCents, b.currency)],
       ...(isVilla ? ([["Address", site.address]] as [string, string][]) : []),
       ...(b.terms ? ([["Cancellation", b.terms]] as [string, string][]) : []),
+      ...(until ? ([["Cancel online", until]] as [string, string][]) : []),
     ],
-    link: ["See your booking", `${url}/reserve/booking/${b.id}`],
+    link: ["See my booking", `${url}/reserve/booking/${b.id}`],
     end: `Questions, or something to change? Reply to this email or call ${site.phone.label}.`,
   };
   return {
@@ -230,6 +248,55 @@ export function forUs(b: Booking, room: string, url: string, to: string[]): Emai
     ...write(letter),
   };
 }
+
+export function cancelledForGuest(b: Booking, url: string): Email {
+  return {
+    to: [b.email],
+    replyTo: site.email,
+    subject: `${testMark()}Cancelled: your stay at ${site.name}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
+    ...write({
+      title: "Your booking is cancelled",
+      intro: `${oneLine(b.name)}, you cancelled this stay. Your refund goes to the card you paid with. It can take a week or two to show there, and your booking page says when it has been sent.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(b, b.roomTypeId === VILLA),
+        ...moneyBack(b),
+      ],
+      link: ["See my booking", `${url}/reserve/booking/${b.id}`],
+      end: `Didn’t cancel this, or have a question? Reply to this email or call ${site.phone.label}.`,
+    }),
+  };
+}
+
+export function cancelledForUs(b: Booking, room: string, url: string, to: string[]): Email {
+  const isVilla = b.roomTypeId === VILLA;
+  return {
+    to,
+    replyTo: b.email,
+    subject: `${testMark()}Cancelled: ${room}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
+    ...write({
+      title: "A guest cancelled",
+      intro: `${oneLine(b.name)} cancelled ${room} on the website. The dates are open again. Stripe takes the refund from your balance there. If that is too low, the refund waits, and the backend tells you.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(b, isVilla),
+        ...moneyBack(b),
+        ["Email", b.email],
+        ["Phone", b.phone],
+      ],
+      link: ["Open in the backend", isVilla ? `${url}/staff` : `${url}/staff/bookings/${b.id}`],
+      end: isVilla
+        ? "Airbnb opens these nights when it next reads our calendar, in about three hours. Reply to this email to write to the guest."
+        : "Reply to this email to write to the guest.",
+    }),
+  };
+}
+
+const moneyBack = (b: Booking): [string, string][] => [
+  ["Paid", money(b.paidCents, b.currency)],
+  ["Card payment fee", money(b.paidCents - b.refundedCents, b.currency)],
+  ["Refund", money(b.refundedCents, b.currency)],
+];
 
 /** A few days before a hotel guest arrives. `words` is what the manager wrote. */
 export function beforeStay(b: Booking, room: string, url: string, words: string): Email {
@@ -272,7 +339,7 @@ export function afterStay(
       title: "Thank you for staying with us",
       intro: `Dear ${oneLine(b.name)},`,
       more: gift
-        ? `${words}\n\nWhen you come back, the code ${gift.offer.code} takes ${gift.offer.percent}% off your room${gift.offer.until ? `, if you book by ${long(gift.offer.until)}` : ""}.`
+        ? `${words}\n\nWhen you come back, the code ${gift.offer.code} takes ${gift.offer.percent}% off your room${gift.offer.until ? `, if you book by ${longDay(gift.offer.until)}` : ""}.`
         : words,
       facts: [],
       link: gift ? ["Book another stay", `${url}/reserve/hotel?offer=${gift.offer.code}`] : undefined,
@@ -312,6 +379,7 @@ export async function sampleEmails(
     paidCents: 60_000,
     refundedCents: 0,
     terms: "",
+    cancelDays: null,
     stripeSession: null,
     stripePayment: null,
     heldUntil: now,

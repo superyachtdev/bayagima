@@ -15,7 +15,7 @@ import {
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, nightsBetween, stayIsFree, todayInSriLanka, type Day } from "./dates";
 import { paymentRow } from "./bills";
-import { emailRows } from "./booking-emails";
+import { cancelledRows, emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
 import { countNights, money, priceLines, quote, type Quote } from "./rates";
@@ -136,6 +136,7 @@ export async function startBooking(
     totalCents: price.totalCents,
     priceLines: priceLines(price, rates.currency),
     terms: room.terms,
+    cancelDays: room.cancelDays,
     offerCode: price.discount === "offer" ? offer!.code : "",
     wantsNews: !isVilla && !!stay.news,
     heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
@@ -409,7 +410,10 @@ export async function cancelBooking(
   { db, stripe }: { db: Db; stripe: Stripe | null },
   id: string,
   refundCents: number,
-  desk: { who: string; method: "cash" | "bank transfer" } = { who: "", method: "cash" },
+  desk: { who: string; method: "cash" | "bank transfer"; byGuest?: boolean } = {
+    who: "",
+    method: "cash",
+  },
   now = new Date(),
 ): Promise<{ byHand: number } | null> {
   const booking = await readBooking(db, id);
@@ -439,6 +443,7 @@ export async function cancelBooking(
   await db.batch([
     back("stripe", byCard),
     back(desk.method, byHand),
+    ...(desk.byGuest ? [cancelledRows(db, id, now)] : []),
     db
       .update(bookings)
       .set({ status: "cancelled", refundedCents: byCard + byHand })
@@ -472,10 +477,11 @@ export async function refundCard(
   const already = refunded - ours.cents;
   const missing = byCard - already;
   if (missing > 0) {
-    await stripe.refunds.create(
+    const { status } = await stripe.refunds.create(
       { payment_intent: stripePayment, amount: missing },
       { idempotencyKey: key },
     );
+    if (status === "failed" || status === "canceled") throw new Error("The refund failed");
   }
   return Math.max(byCard, already);
 }

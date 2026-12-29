@@ -51,7 +51,7 @@ export default async function EmailsPage() {
             <ul>
               {unsent.map((mail) => (
                 <li key={`${mail.reference}${mail.kind}`}>
-                  {mail.reference}, to {mail.kind === "us" ? "us" : mail.email}: {mail.error}
+                  {mail.reference}, to {mail.kind.endsWith("us") ? "us" : mail.email}: {mail.error}
                 </li>
               ))}
             </ul>

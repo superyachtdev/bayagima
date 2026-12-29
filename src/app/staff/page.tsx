@@ -5,6 +5,7 @@ import { Bar } from "@/components/staff/bar";
 import { Fact } from "@/components/staff/fact";
 import { Head } from "@/components/staff/head";
 import { State } from "@/components/staff/state";
+import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Tile } from "@/components/staff/tile";
 import { Cancel } from "@/components/staff/cancel";
 import { getDb } from "@/db";
@@ -26,6 +27,15 @@ import { countNights, money } from "@/lib/rates";
 import { inTestMode } from "@/lib/stripe";
 
 export const metadata: Metadata = { title: "Villa bookings" };
+
+const EMAILS = {
+  guest: "Confirmation to",
+  us: "New booking notice to",
+  before: "Email before the stay to",
+  after: "Email after the stay to",
+  cancelled: "Cancellation to",
+  "cancelled-us": "Cancellation notice to",
+};
 
 export default async function BookingsPage() {
   const who = await requireStaff();
@@ -106,6 +116,7 @@ export default async function BookingsPage() {
           </p>
         )}
 
+        <StuckRefunds />
         {!emailSettings() && (
           <p className="bad">
             Booking emails are off. Add Resend’s key in Cloudflare, as RESEND_API_KEY.
@@ -117,7 +128,7 @@ export default async function BookingsPage() {
             <ul>
               {unsent.map((e) => (
                 <li key={e.reference + e.kind}>
-                  {e.kind === "guest" ? `Confirmation to ${e.email}` : "New booking notice to us"},
+                  {EMAILS[e.kind]} {e.kind.endsWith("us") ? "us" : e.email},
                   for {e.reference}. {e.error}
                 </li>
               ))}

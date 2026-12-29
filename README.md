@@ -75,6 +75,20 @@ With the test key, pay with card number 4242 4242 4242 4242. For real payments, 
 
 Guests get Stripe's receipt, and their booking page stays online.
 
+### When a guest cancels
+
+Under Rates, next to the terms, managers set until how many days before check-in guests can cancel online. It is 30 for the villa and empty for the hotel, which means no cancel button. A booking keeps the terms and the days it was made with, and a booking from before this existed has no button.
+
+- The booking page shows the exact refund first: what the guest paid, less the fee that Stripe charged for that payment and does not give back. The site reads the fee from Stripe and converts it at the rate of the same payment, because Stripe takes it in the currency of our bank account (`src/lib/guest-cancel.ts`).
+- Opening a link never cancels anything. The guest presses a second button, and pressing it twice refunds once.
+- After the last day, the button is greyed out and the page asks the guest to email or call.
+- The dates open here at once, and on Airbnb when it next reads our calendar. The guest and we get an email.
+- Managers can refund less, or tick a box to refund everything when it is our fault. Without the tick, the refund cannot be more than what the guest paid less the fee. Bookings under older terms can always be refunded in full.
+
+Stripe takes refunds from our balance there. If that is too low, for example just after a payout, Stripe holds the refund until the balance covers it, and the refund fails after 45 days. The guest's page, Today and the villa's bookings page say so for refunds that wait or failed (`src/lib/refunds.ts`). A failed refund has to be paid in another way.
+
+The refund itself is converted at that day's rate, so the amount in our own currency can differ a little from what came in.
+
 ### Prices
 
 Off-peak is 1 May to 16 November every year, and the rest is peak. Managers can change both dates under Rates, for the villa and the hotel apart. Nights that they mark by hand come before the season.
@@ -93,7 +107,7 @@ When a guest has paid, for the villa or a hotel room, the site sends them a conf
 
 Until the domain is verified, Resend only delivers from `onboarding@resend.dev` to the address of your own Resend account. That is enough to try the notices to us.
 
-An email that fails is noted in `booking_emails` and tried again for three days, every quarter of an hour and whenever someone opens the villa's Reserve page, a booking or the villa's bookings page. That page also lists what has not gone out. Bookings that staff add themselves, and cancellations, send no confirmation (`src/lib/booking-emails.ts`).
+An email that fails is noted in `booking_emails` and tried again for three days, every quarter of an hour and whenever someone opens the villa's Reserve page, a booking or the villa's bookings page. That page also lists what has not gone out. A guest who cancels online gets an email too, and so do we. Bookings that staff add themselves, and those that staff cancel, send none (`src/lib/booking-emails.ts`).
 
 ### Hotel emails around a stay, offers and news
 

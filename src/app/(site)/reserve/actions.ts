@@ -8,6 +8,8 @@ import { getDb } from "@/db";
 import { saveArrivalTime } from "@/lib/front-desk";
 import { todayInSriLanka } from "@/lib/dates";
 import { agree } from "@/lib/news";
+import { guestCancels } from "@/lib/guest-cancel";
+import { sendBookingEmails } from "@/lib/booking-emails";
 import { getServices } from "@/lib/offer";
 import { readOffer } from "@/lib/offers";
 import { withinLimit } from "@/lib/limits";
@@ -97,6 +99,25 @@ export async function tellUs(form: FormData): Promise<void> {
     const booking = saved && form.get("news") ? await readBooking(db, id) : null;
     if (booking?.email) await agree(db, booking.email, "Ticked the box on the booking page");
   }
+  redirect(pageOf(id));
+}
+
+/** The second step of cancelling, after the page has shown the refund. */
+export async function cancelStay(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const back = (why: string) => redirect(`${pageOf(id)}?cancel=${why}#cancel`);
+  if (!(await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) back("busy");
+  const services = getServices();
+  if (!services) back("failed");
+  let result: Awaited<ReturnType<typeof guestCancels>> | "failed";
+  try {
+    result = await guestCancels(services!, id, Number(form.get("refund") || NaN));
+    if (result === "done") await sendBookingEmails(services!.db);
+  } catch (error) {
+    console.error("A guest could not cancel:", nameOf(error));
+    result = "failed";
+  }
+  if (result === "changed" || result === "failed") back(result);
   redirect(pageOf(id));
 }
 
