@@ -141,3 +141,7 @@ export function money(cents: number, currency: string): string {
 }
 
 export const countNights = (n: number) => `${n} ${n === 1 ? "night" : "nights"}`;
+
+/** "3 nights", or "same day". */
+export const stayLength = (b: { startsOn: Day; endsOn: Day; sameDay?: boolean }) =>
+  b.sameDay ? "same day" : countNights(nightsBetween(b.startsOn, b.endsOn));

@@ -7,9 +7,9 @@ import { Head, Tabs } from "@/components/staff/head";
 import { State } from "@/components/staff/state";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
-import { formatDay, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
+import { formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { findBookings, PER_PAGE, SHOWS, type Show } from "@/lib/front-desk";
-import { countNights, money } from "@/lib/rates";
+import { money, stayLength } from "@/lib/rates";
 
 export const metadata: Metadata = { title: "Bookings" };
 
@@ -103,8 +103,8 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
                         {date(b.startsOn)}
                       </td>
                       <td data-name="Leaves">
-                        <span className="nowrap">{date(b.endsOn)}</span>
-                        <small> {countNights(nightsBetween(b.startsOn, b.endsOn))}</small>
+                        <span className="nowrap">{date(leavesOn(b))}</span>
+                        <small> {stayLength(b)}</small>
                       </td>
                       <td data-name="Room">
                         {room || "No room"}

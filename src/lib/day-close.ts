@@ -208,7 +208,8 @@ export async function readLooseEnds(db: Db, end: Day) {
         eq(bookings.status, "confirmed"),
         sql`${bookings.roomTypeId} in ${hotelTypes}`,
         sql`((${bookings.arrivedAt} is null and ${bookings.startsOn} <= ${end})
-          or (${bookings.arrivedAt} is not null and ${bookings.leftAt} is null and ${bookings.endsOn} <= ${end}))`,
+          or (${bookings.arrivedAt} is not null and ${bookings.leftAt} is null
+            and iif(${bookings.sameDay}, ${bookings.startsOn}, ${bookings.endsOn}) <= ${end}))`,
       ),
     )
     .orderBy(asc(bookings.startsOn));

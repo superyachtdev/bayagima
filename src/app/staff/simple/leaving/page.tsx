@@ -4,7 +4,7 @@ import { EasyPage } from "@/components/simple/easy";
 import { longDay, Stays } from "@/components/simple/stays";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
-import { todayInSriLanka } from "@/lib/dates";
+import { todayInSriLanka, leavesOn } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
 
 export const metadata: Metadata = { title: "Guest leaving" };
@@ -13,8 +13,8 @@ export default async function LeavingPage() {
   const who = await requireStaff("check-in");
   const today = todayInSriLanka();
   const here = await guestsInHouse(getDb(), today);
-  const due = here.filter((s) => s.booking.endsOn <= today);
-  const others = here.filter((s) => s.booking.endsOn > today);
+  const due = here.filter((s) => leavesOn(s.booking) <= today);
+  const others = here.filter((s) => leavesOn(s.booking) > today);
   return (
     <EasyPage
       who={who}
@@ -25,7 +25,7 @@ export default async function LeavingPage() {
       <Stays
         stays={due}
         at="/staff/simple/leaving"
-        late={(s) => s.booking.endsOn < today && W.shouldHaveLeft(longDay(s.booking.endsOn))}
+        late={(s) => leavesOn(s.booking) < today && W.shouldHaveLeft(longDay(leavesOn(s.booking)))}
       />
       {others.length > 0 && (
         <details className="easy__more">

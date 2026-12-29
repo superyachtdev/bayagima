@@ -154,6 +154,20 @@ const booked = async (more: Partial<NewStay> = {}) =>
     terms: "",
     ...more,
   }))!;
+const NEXT: NewStay = {
+  roomTypeId: SUITE,
+  unit: 1,
+  stay: STAY,
+  adults: 1,
+  children: 0,
+  name: "Next Guest",
+  email: "",
+  phone: "",
+  note: "",
+  currency: "usd",
+  totalCents: 100,
+  terms: "",
+};
 const arrived = async (more?: Partial<NewStay>) => {
   const id = await booked(more);
   await checkIn(db, id, [PERSON], FIRST, NOW);
@@ -348,6 +362,37 @@ describe("a stay from arrival to departure", () => {
     expect(await readPeople(db, id)).toMatchObject([PERSON]);
     await forgetPassports(db, 30, "2027-03-09");
     expect(await readPeople(db, id)).toMatchObject([{ name: "Phone Guest", passport: "", address: "" }]);
+  });
+});
+
+describe("a guest who leaves on the day they arrive", () => {
+  const day = { stay: { start: FIRST, end: SECOND }, sameDay: true };
+
+  it("is on both lists that day, keeps the room for the night, and can check out", async () => {
+    const id = await booked(day);
+    const { arriving, leaving, overdue } = await readDay(db, FIRST);
+    expect([arriving.length, leaving.length, overdue.length]).toEqual([1, 1, 0]);
+    expect(await addStay(db, { ...NEXT, stay: day.stay })).toBeNull();
+    await checkIn(db, id, [PERSON], FIRST, NOW);
+    await pay(id, 90000);
+    expect(await checkOut(db, id, FIRST)).toBe(true);
+    expect(await undoDesk(db, id, FIRST)).toBe("out");
+  });
+
+  it("is late from the next day on, and not leaving again", async () => {
+    await arrived(day);
+    const { leaving, overdue } = await readDay(db, SECOND);
+    expect([leaving.length, overdue.length]).toEqual([0, 1]);
+    expect(await readLooseEnds(db, FIRST)).toHaveLength(1);
+  });
+
+  it("can be made from a longer stay, and back", async () => {
+    const id = await booked();
+    const move = { room: ROOM, stay: day.stay, sameDay: true };
+    expect(await moveStay(db, id, move, FIRST)).toBe(true);
+    expect((await readBooking(db, id))!).toMatchObject({ endsOn: SECOND, sameDay: true });
+    expect(await moveStay(db, id, { room: ROOM, stay: STAY }, FIRST)).toBe(true);
+    expect((await readBooking(db, id))!).toMatchObject({ endsOn: STAY.end, sameDay: false });
   });
 });
 

@@ -13,12 +13,12 @@ import {
   roomTypes,
 } from "@/db/schema";
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
-import { addDays, formatDay, nightsBetween, stayIsFree, todayInSriLanka, type Day } from "./dates";
+import { addDays, formatDay, stayIsFree, todayInSriLanka, type Day } from "./dates";
 import { paymentRow } from "./bills";
 import { cancelledRows, emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
-import { countNights, money, priceLines, quote, type Quote } from "./rates";
+import { money, priceLines, quote, type Quote, stayLength } from "./rates";
 import { readOffer } from "./offers";
 import { readRoomType, type RoomType } from "./rate-store";
 
@@ -523,11 +523,13 @@ export function readClashes(db: Db, now = new Date()) {
     );
 }
 
-export function describeStay(b: Pick<Booking, "startsOn" | "endsOn">): string {
+export function describeStay(
+  b: Pick<Booking, "startsOn" | "endsOn"> & { sameDay?: boolean },
+): string {
   const short = (value: Day) =>
     formatDay(value, { day: "numeric", month: "short", year: "numeric" });
-  const nights = countNights(nightsBetween(b.startsOn, b.endsOn));
-  return `${short(b.startsOn)} to ${short(b.endsOn)} (${nights})`;
+  if (b.sameDay) return `${short(b.startsOn)} (${stayLength(b)})`;
+  return `${short(b.startsOn)} to ${short(b.endsOn)} (${stayLength(b)})`;
 }
 
 export const describePrice = (b: Pick<Booking, "totalCents" | "currency">) =>

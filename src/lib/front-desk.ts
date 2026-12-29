@@ -4,7 +4,7 @@ import type { Db } from "@/db";
 import { bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
 import { isOwing, isUnlocked, owedOf } from "./bills";
 import { newReference, readBooking, saveBooking, type Booking } from "./bookings";
-import { addDays, formatDay, type Block, type Day } from "./dates";
+import { addDays, formatDay, type Block, type Day, leavesOn } from "./dates";
 import { linkGuests } from "./guests";
 import { HOTEL, nightAlreadySold, sellNights, type Room } from "./hotel";
 
@@ -15,6 +15,8 @@ export type NewStay = {
   /** Any free room of the type when left out. */
   unit?: number;
   stay: Block;
+  /** They leave on the day they arrive, and `stay` is that one night. */
+  sameDay?: boolean;
   adults: number;
   children: number;
   name: string;
@@ -47,6 +49,7 @@ export async function addStay(db: Db, s: NewStay, now = new Date()): Promise<str
       roomTypeId: s.roomTypeId,
       startsOn: s.stay.start,
       endsOn: s.stay.end,
+      sameDay: s.sameDay,
       adults: s.adults,
       children: s.children,
       name: s.name,
@@ -120,7 +123,7 @@ export async function reopenRoom(db: Db, id: string): Promise<boolean> {
 export async function moveStay(
   db: Db,
   id: string,
-  to: { room: Pick<Room, "roomTypeId" | "unit">; stay: Block; totalCents?: number },
+  to: { room: Pick<Room, "roomTypeId" | "unit">; stay: Block; sameDay?: boolean; totalCents?: number },
   today: Day,
 ): Promise<boolean> {
   const before = await readBooking(db, id);
@@ -136,6 +139,7 @@ export async function moveStay(
           roomTypeId: to.room.roomTypeId,
           startsOn: to.stay.start,
           endsOn: to.stay.end,
+          sameDay: to.sameDay ?? false,
           ...(to.totalCents === undefined ? {} : { totalCents: to.totalCents }),
         })
         .where(
@@ -467,8 +471,8 @@ export async function readDay(db: Db, day: Day) {
       (s) =>
         !s.booking.arrivedAt && s.booking.startsOn < day && s.from <= day && day < s.until,
     ),
-    leaving: last.filter((s) => s.booking.endsOn === day),
-    overdue: last.filter((s) => s.booking.arrivedAt && !s.booking.leftAt && s.booking.endsOn < day),
+    leaving: last.filter((s) => leavesOn(s.booking) === day),
+    overdue: last.filter((s) => s.booking.arrivedAt && !s.booking.leftAt && leavesOn(s.booking) < day),
     staying: all.filter(
       (s) => s.booking.arrivedAt && s.booking.startsOn < day && s.from <= day && day < s.until,
     ),

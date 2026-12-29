@@ -424,7 +424,7 @@ function StayCard({ can, stay: s, room, today }: StayProps) {
         <Line name="Dates">
           {short(s.arrive)} to {short(s.leave)}
           <br />
-          {countNights(nightsBetween(s.arrive, s.leave))}
+          {s.arrive === s.leave ? "same day" : countNights(nightsBetween(s.arrive, s.leave))}
         </Line>
         <Line name="Room">{room}</Line>
         {isClosed && s.name !== "Closed" && <Line name="Why">{s.name}</Line>}

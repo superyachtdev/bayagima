@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { readRegister } from "@/lib/front-desk";
 import { asCsv } from "@/lib/report-csv";
 import { log } from "@/lib/staff";
+import { leavesOn } from "@/lib/dates";
 
 /** The guest register for a spreadsheet, one row for each person. */
 export async function GET(request: NextRequest) {
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
       p.bornOn,
       p.address,
       b.startsOn,
-      b.leftAt ? b.endsOn : "",
+      b.leftAt ? leavesOn(b) : "",
       b.reference,
     ]),
   ]);

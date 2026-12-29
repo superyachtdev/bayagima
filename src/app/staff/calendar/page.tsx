@@ -7,7 +7,7 @@ import { lookOf } from "@/components/staff/state";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
 import { releaseOldHolds } from "@/lib/bookings";
-import { addDays, todayInSriLanka } from "@/lib/dates";
+import { addDays, todayInSriLanka, leavesOn } from "@/lib/dates";
 import { staysBetween } from "@/lib/front-desk";
 import { HOTEL, readHotel } from "@/lib/hotel";
 import { readRoomsToday } from "@/lib/housekeeping";
@@ -44,7 +44,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
       start,
       end,
       arrive: b.startsOn,
-      leave: b.endsOn,
+      leave: leavesOn(b),
       look: lookOf(b),
       name: b.status === "closed" ? b.note || "Closed" : b.name || "Unfinished booking",
       reference: b.reference,

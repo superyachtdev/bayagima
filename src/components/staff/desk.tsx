@@ -3,7 +3,7 @@ import { checkGuestIn, checkGuestOut, undoLast } from "@/app/staff/desk-actions"
 import { PersonFields } from "./person-fields";
 import { ResultForm } from "./result-form";
 import type { Booking } from "@/lib/bookings";
-import { formatDay, type Day } from "@/lib/dates";
+import { formatDay, type Day, leavesOn } from "@/lib/dates";
 import type { Person } from "@/lib/front-desk";
 import type { RoomToday } from "@/lib/housekeeping";
 
@@ -77,9 +77,9 @@ export function Desk({ booking: b, people, room, settled, mayOwe, today }: Props
       {!b.leftAt && (
         <ResultForm action={checkGuestOut}>
           <input type="hidden" name="id" value={b.id} />
-          {today < b.endsOn && (
+          {today < leavesOn(b) && (
             <p>
-              The guest leaves on {day(b.endsOn)}. If they check out today, their other nights go
+              The guest leaves on {day(leavesOn(b))}. If they check out today, their other nights go
               back on sale. The price stays, so change it first if you agreed on less.
             </p>
           )}

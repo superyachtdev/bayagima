@@ -22,6 +22,7 @@ export const W = {
   askManager: "Please ask a manager.",
   guests: (n: number) => s(n, "guest", "guests"),
   nights: (n: number) => s(n, "night", "nights"),
+  sameDay: "leaving the same day",
   untilDay: (day: string) => `until ${day}`,
   allergies: (what: string) => `Allergies: ${what}`,
 
