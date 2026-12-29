@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { changeOffer, haltMailing, saveStayEmails, sendMailing } from "../email-actions";
+import { haltMailing, saveStayEmails, sendMailing } from "../email-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -20,7 +20,7 @@ const AUDIENCES: Record<Audience, string> = {
   opening: "People who asked to hear when the hotel opens",
 };
 
-/** Emails around a stay, offer codes, and news to people who want it. */
+/** Emails around a stay, and news to people who want it. */
 export default async function EmailsPage() {
   const who = await requireStaff("manager");
   const db = getDb();
@@ -38,10 +38,7 @@ export default async function EmailsPage() {
     <>
       <Bar who={who} here="/staff/emails" />
       <main>
-        <Head
-          title="Emails and offers"
-          about="Emails around a stay, offer codes, and news to people who want it."
-        />
+        <Head title="Emails" about="Emails around a stay, and news to people who want it." />
         {!emailSettings() && (
           <p className="bad">
             No emails go out yet, because Resend’s key is missing in Cloudflare. The README says how
@@ -98,7 +95,7 @@ export default async function EmailsPage() {
               <textarea name="afterText" rows={6} maxLength={3000} defaultValue={s.afterText} />
             </label>
             <label>
-              Offer for their next stay. Only guests who agreed to offers see it
+              Discount code for their next stay. Only guests who agreed to offers see it
               <select name="afterOffer" defaultValue={s.afterOffer}>
                 <option value="">No offer</option>
                 {live.map((o) => (
@@ -130,48 +127,6 @@ export default async function EmailsPage() {
             <button className="plain" name="do" value="test">
               Send me a test
             </button>
-          </ResultForm>
-        </section>
-
-        <section className="card">
-          <h2>Offers</h2>
-          <p>
-            A code takes a percentage off the room on the website. Whoever has the code can use it.
-            With a discount for a longer stay, the guest gets the larger one, not both.
-          </p>
-          {live.map((o) => (
-            <ResultForm
-              key={`${o.code}${o.percent}${o.until}`}
-              action={changeOffer}
-              className="row"
-            >
-              <label>
-                Code, used {o.used} {o.used === 1 ? "time" : "times"}
-                <input name="code" readOnly defaultValue={o.code} />
-              </label>
-              <OfferFields percent={o.percent} until={o.until} />
-              <div className="turns">
-                <button className="plain">Save</button>
-                <button className="plain" name="do" value="stop">
-                  Stop
-                </button>
-              </div>
-            </ResultForm>
-          ))}
-          <h3>New offer</h3>
-          <ResultForm key={live.length} action={changeOffer} className="row">
-            <label>
-              Code, such as WELCOMEBACK
-              <input
-                name="code"
-                required
-                minLength={3}
-                maxLength={20}
-                autoCapitalize="characters"
-              />
-            </label>
-            <OfferFields />
-            <button>Add</button>
           </ResultForm>
         </section>
 
@@ -258,21 +213,6 @@ export default async function EmailsPage() {
           </section>
         )}
       </main>
-    </>
-  );
-}
-
-function OfferFields({ percent, until }: { percent?: number; until?: string | null }) {
-  return (
-    <>
-      <label>
-        Percent off
-        <input name="percent" type="number" min={1} max={60} required defaultValue={percent} />
-      </label>
-      <label>
-        Last day to book, if there is one
-        <input name="until" type="date" defaultValue={until ?? ""} />
-      </label>
     </>
   );
 }

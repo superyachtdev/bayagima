@@ -58,8 +58,9 @@ export const Stay = z
     note: text(1000),
     /** The total the guest saw, in cents. */
     total: z.coerce.number().int(),
-    /** Only for the hotel: an offer code, and the box for news. */
+    /** A discount code. */
     offer: text(40).optional(),
+    /** Only for the hotel: the box for news. */
     news: text(5).optional(),
   })
   .refine((s) => s.leave > s.arrive);
@@ -90,7 +91,9 @@ export async function startBooking(
 
   const today = todayInSriLanka(now);
   // A code that has ended changes the total, and the guest is then shown the new one.
-  const offer = !isVilla && stay.offer ? await readOffer(db, stay.offer, today) : null;
+  const offer = stay.offer
+    ? await readOffer(db, isVilla ? VILLA : HOTEL, stay.offer, today)
+    : null;
   const price = quote(rates, stay.arrive, stay.leave, { offerPercent: offer?.percent, today });
   const [place] = isVilla
     ? []

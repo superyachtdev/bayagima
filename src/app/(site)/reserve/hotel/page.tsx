@@ -9,7 +9,7 @@ import { StaySwitch } from "@/components/stay-switch";
 import { getDb } from "@/db";
 import { describeStay, LONGEST_STAY } from "@/lib/bookings";
 import { addDays, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
-import { freeUnitsByType } from "@/lib/hotel";
+import { freeUnitsByType, HOTEL } from "@/lib/hotel";
 import { getHotelOffer, type HotelOffer } from "@/lib/offer";
 import { readOffer, type Offer as Discount } from "@/lib/offers";
 import { countNights, money, quote } from "@/lib/rates";
@@ -56,7 +56,7 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
   const roomId = z.string().nullable().catch(null).parse(query.room ?? null);
 
   const code = z.string().max(40).catch("").parse(query.offer ?? "");
-  const discount = await readOffer(getDb(), code, today);
+  const discount = await readOffer(getDb(), HOTEL, code, today);
 
   const soonest = addDays(today, Math.min(...offer.types.map((t) => t.room.noticeDays)));
   const firstArrival = soonest < offer.opensOn ? offer.opensOn : soonest;
@@ -84,7 +84,7 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
         <p className="note" role="status">
           {discount
             ? `With the code ${discount.code} you get ${discount.percent}% off the room.`
-            : "That offer code is not right, or the offer has ended."}
+            : "That discount code is not right, or it has ended."}
         </p>
       )}
       {stay && (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useEffectEvent, type ReactNode } from "react";
 import { book, type BookState } from "@/app/(site)/reserve/actions";
 import { site } from "@/content/site";
 import type { Day } from "@/lib/dates";
@@ -30,19 +30,27 @@ type Props = {
   guests?: { adults: number; children: number };
   offer: Offer;
   price: Quote;
-  /** An offer code that is still good. */
+  /** A discount code that is still good. */
   code?: string;
+  /** Where a villa guest types a code. Hotel guests do that before they choose a room. */
+  codeField?: ReactNode;
+  /** Called when the price turned out to be different from what the guest saw. */
+  onNewPrice?: () => void;
 };
 
 /** The price of the chosen stay, the guest's details, and the way to the payment page. */
-export function BookingForm({ room, arrive, leave, guests, offer, price, code }: Props) {
+export function BookingForm(props: Props) {
+  const { room, arrive, leave, guests, offer, price, code, codeField, onNewPrice } = props;
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
   const router = useRouter();
   const { problem, typed } = state;
 
+  const newPrice = useEffectEvent(() => onNewPrice?.());
+
   // Bring in the new price or the newly taken nights.
   useEffect(() => {
+    if (problem === "price") newPrice();
     if (problem === "price" || problem === "taken" || problem === "closed") router.refresh();
   }, [state, problem, router]);
 
@@ -55,10 +63,11 @@ export function BookingForm({ room, arrive, leave, guests, offer, price, code }:
             <dd>{money(line.cents, currency)}</dd>
           </div>
         ))}
-        {price.percentOff > 0 && (
+        {/* The code field below says it for a code that was typed there. */}
+        {price.percentOff > 0 && !(codeField && price.discount === "offer") && (
           <div>
             <dt>
-              {price.discount === "offer" && `Offer ${code}`}
+              {price.discount === "offer" && `Discount code ${code}`}
               {price.discount === "last-minute" && "Last-minute booking"}
               {price.discount === "long-stay" && "Longer stay"}
             </dt>
@@ -70,6 +79,7 @@ export function BookingForm({ room, arrive, leave, guests, offer, price, code }:
           <dd>{money(price.totalCents, currency)}</dd>
         </div>
       </dl>
+      {codeField}
 
       <input type="hidden" name="room" value={room} />
       <input type="hidden" name="arrive" value={arrive} />
@@ -78,9 +88,9 @@ export function BookingForm({ room, arrive, leave, guests, offer, price, code }:
         <>
           <input type="hidden" name="adults" value={guests.adults} />
           <input type="hidden" name="children" value={guests.children} />
-          <input type="hidden" name="offer" value={code ?? ""} />
         </>
       )}
+      <input type="hidden" name="offer" value={code ?? ""} />
       <input type="hidden" name="total" value={price.totalCents} />
       <div className="trap" aria-hidden="true">
         <input name="website" tabIndex={-1} autoComplete="off" aria-label="Leave this empty" />

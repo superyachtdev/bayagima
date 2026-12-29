@@ -100,10 +100,14 @@ An email that fails is noted in `booking_emails` and tried again for three days,
 Managers find these under Emails in the backend.
 
 - **Before arrival and after check-out**: off until a manager has read the words and turned them on. "Send me a test" sends both to one address.
-- **Offers**: a code that takes a percentage off hotel rooms on the website.
+- **Offers**: the hotel's discount codes, which these emails can carry. See below.
 - **News**: only goes to people who ticked the box while booking, or told staff so, and to the opening list below. Every email has a link to stop them. At most 60 leave in a day, because Resend's free plan sends 100 in all. Raise the limit on the same page after upgrading.
 
 The work that nobody clicks for is in `src/lib/clock.ts`: emails that wait, and passport details to delete. Cloudflare starts it every 15 minutes through `worker.mjs` (`triggers` in `wrangler.jsonc`), and so does opening the Today page. Its links use the address where someone last opened Today, until `SITE_URL` is set.
+
+### Discount codes
+
+Managers make codes under Discount codes in the backend, one list for the villa and one for the hotel. A code takes a percentage off the nights, until its last day or until someone stops it. A guest gets the largest discount that fits, never two together, and the service fee is worked out after it (`src/lib/offers.ts`, `quote` in `src/lib/rates.ts`).
 
 ### Staff logins
 
@@ -152,7 +156,8 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Calendar | Every room and night. Draw over empty nights to add a booking or close the room, click a booking to see it, or drag it to another room or other dates |
 | Bookings | Every hotel booking, by where it stands. The search at the top of each page ends here |
 | Guests | One profile for each person, with their stays, likes and special days. Merges double profiles, and exports or deletes what we know about a guest |
-| Emails | Emails around a stay, offer codes, and news to people who agreed (managers) |
+| Discount codes | Codes for the villa and for the hotel (managers) |
+| Emails | Emails around a stay, and news to people who agreed (managers) |
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
 | Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
 | Orders | Food and drinks for guests in the house. Staff order on a phone, the kitchen and the bar see it, and it goes on the room bill |

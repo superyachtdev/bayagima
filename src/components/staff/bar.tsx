@@ -39,8 +39,9 @@ const GROUPS: { name: string; pages: Page[] }[] = [
     name: "Rooms and sales",
     pages: [
       { href: "/staff/rates?room=hotel", name: "Rates", icon: "rates", managers: true },
+      { href: "/staff/discounts", name: "Discount codes", icon: "discounts", managers: true },
       { href: "/staff/rooms", name: "Rooms", icon: "rooms", managers: true },
-      { href: "/staff/emails", name: "Emails and offers", icon: "emails", managers: true },
+      { href: "/staff/emails", name: "Emails", icon: "emails", managers: true },
     ],
   },
   {

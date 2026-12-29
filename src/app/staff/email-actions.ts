@@ -4,17 +4,19 @@ import { z } from "zod";
 import { Id, no, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
+import { VILLA } from "@/lib/availability";
 import { runClock } from "@/lib/clock";
 import { todayInSriLanka } from "@/lib/dates";
 import { sampleEmails } from "@/lib/booking-emails";
 import { emailSettings, sendEmail } from "@/lib/email";
+import { HOTEL } from "@/lib/hotel";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
 import { newsEmail, startMailing, stopMailing } from "@/lib/news";
 import { cleanCode, readOffer, saveOffer, stopOffer } from "@/lib/offers";
 import { siteUrl } from "@/lib/site-url";
 import { log } from "@/lib/staff";
 
-/** The hotel's emails around a stay, its offers and its news. Only for managers. */
+/** The hotel's emails around a stay and its news, and the discount codes. Only for managers. */
 
 const text = (max: number) => z.string().trim().max(max).default("");
 const ticked = z
@@ -43,7 +45,7 @@ export async function saveStayEmails(_: Result, form: FormData): Promise<Result>
   const settings = HotelSettings.partial().safeParse(changes);
   if (!settings.success) return no("Please check the numbers.");
   const db = getDb();
-  if (changes.afterOffer && !(await readOffer(db, changes.afterOffer, todayInSriLanka()))) {
+  if (changes.afterOffer && !(await readOffer(db, HOTEL, changes.afterOffer, todayInSriLanka()))) {
     return no(NO_OFFER);
   }
   const url = await siteUrl();
@@ -71,23 +73,25 @@ export async function changeOffer(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("manager");
   const input = z
     .object({
+      place: z.enum([VILLA, HOTEL]).default(HOTEL),
       code: text(40).transform(cleanCode).pipe(z.string().min(3).max(20)),
-      percent: z.coerce.number().int().min(1).max(60),
+      percent: z.coerce.number().int().min(1).max(90),
       until: z.literal("").or(z.iso.date()).default(""),
     })
     .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("A code has 3 to 20 letters or digits, and takes off 1% to 60%.");
-  const { code, percent, until } = input.data;
+  if (!input.success) return no("A code has 3 to 20 letters or digits, and takes off 1% to 90%.");
+  const { place, code, percent, until } = input.data;
+  const where = place === VILLA ? "villa" : "hotel";
   const db = getDb();
   if (form.get("do") === "stop") {
-    await stopOffer(db, code);
-    await log(db, who, `Stopped the offer ${code}`);
+    await stopOffer(db, place, code);
+    await log(db, who, `Stopped the ${where} discount code ${code}`);
     return yes("Stopped. Stays booked with it keep their price.");
   }
   if (until && until < todayInSriLanka()) return no("That day has passed.");
-  await saveOffer(db, { code, percent, until: until || null });
-  await log(db, who, `Saved the offer ${code}: ${percent}% off${until ? `, until ${until}` : ""}`);
-  return yes(`Guests can use ${code} on the website now.`);
+  await saveOffer(db, place, { code, percent, until: until || null });
+  await log(db, who, `Saved the ${where} discount code ${code}: ${percent}% off${until ? `, until ${until}` : ""}`);
+  return yes(`Guests can use ${code} for the ${where} now.`);
 }
 
 export async function sendMailing(_: Result, form: FormData): Promise<Result> {
@@ -108,7 +112,7 @@ export async function sendMailing(_: Result, form: FormData): Promise<Result> {
   if (!resend) return no(NO_RESEND);
   const db = getDb();
   const offer = mailing.offerCode
-    ? await readOffer(db, mailing.offerCode, todayInSriLanka())
+    ? await readOffer(db, HOTEL, mailing.offerCode, todayInSriLanka())
     : null;
   if (mailing.offerCode && !offer) return no(NO_OFFER);
   const url = await siteUrl();

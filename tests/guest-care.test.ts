@@ -43,6 +43,7 @@ import {
   saveGuest,
   type Guest,
 } from "@/lib/guests";
+import { VILLA } from "@/lib/availability";
 import { HOTEL } from "@/lib/hotel";
 import { HotelSettings, saveSettings } from "@/lib/hotel-settings";
 import { invoiceEmail } from "@/lib/invoice-email";
@@ -279,7 +280,7 @@ describe("a guest’s data", () => {
 
 describe("offers", () => {
   it("lowers the price on the website, and Stripe asks for the same", async () => {
-    await saveOffer(db, { code: "BACK10", percent: 10, until: "2027-01-31" });
+    await saveOffer(db, HOTEL, { code: "BACK10", percent: 10, until: "2027-01-31" });
     expect(await online({ offer: "nonsense", total: 3 * 37620 })).toMatchObject({ reason: "price" });
     const started = await online({ offer: " back10 ", total: 3 * 37620 });
     if (!started.ok) throw new Error(started.reason);
@@ -291,16 +292,25 @@ describe("offers", () => {
   });
 
   it("gives the larger discount, not both, and ends in time", async () => {
-    await saveOffer(db, { code: "BACK10", percent: 10, until: "2027-01-31" });
+    await saveOffer(db, HOTEL, { code: "BACK10", percent: 10, until: "2027-01-31" });
     await saveRoomType(db, SUITE, { longStayNights: 3, longStayPercent: 20 });
     const started = await online({ offer: "BACK10", total: 3 * 33440 });
     expect(started.ok).toBe(true);
     if (started.ok) expect(await readBooking(db, started.id)).toMatchObject({ offerCode: "" });
     await saveRoomType(db, SUITE, { longStayNights: 0, longStayPercent: 0 });
-    expect(await readOffer(db, "BACK10", "2027-01-31")).not.toBeNull();
-    expect(await readOffer(db, "BACK10", "2027-02-01")).toBeNull();
-    await stopOffer(db, "BACK10");
-    expect(await readOffer(db, "BACK10", "2027-01-31")).toBeNull();
+    expect(await readOffer(db, HOTEL, "BACK10", "2027-01-31")).not.toBeNull();
+    expect(await readOffer(db, HOTEL, "BACK10", "2027-02-01")).toBeNull();
+    await stopOffer(db, HOTEL, "BACK10");
+    expect(await readOffer(db, HOTEL, "BACK10", "2027-01-31")).toBeNull();
+  });
+
+  it("keeps the villa's codes and the hotel's apart", async () => {
+    await saveOffer(db, HOTEL, { code: "SUN", percent: 10, until: null });
+    await saveOffer(db, VILLA, { code: "SUN", percent: 25, until: null });
+    await stopOffer(db, HOTEL, "SUN");
+    expect(await readOffer(db, HOTEL, "SUN", "2027-01-20")).toBeNull();
+    expect(await readOffer(db, VILLA, "sun", "2027-01-20")).toMatchObject({ percent: 25 });
+    expect(await readOffers(db, VILLA)).toMatchObject([{ code: "SUN", active: true, used: 0 }]);
   });
 });
 
@@ -353,7 +363,7 @@ describe("emails around a stay", () => {
   });
 
   it("only shows the offer to guests who agreed to offers", async () => {
-    await saveOffer(db, { code: "BACK10", percent: 10, until: null });
+    await saveOffer(db, HOTEL, { code: "BACK10", percent: 10, until: null });
     await saveSettings(db, { mailAfter: true, afterOffer: "BACK10" });
     await stayed();
     await stayed({ email: "yes@example.com", name: "Yes Please", roomTypeId: "hotel-2" });
