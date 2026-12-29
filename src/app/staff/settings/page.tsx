@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { saveExtra, saveInvoiceSettings } from "../desk-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
 import { KINDS } from "@/components/staff/bills";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
@@ -20,84 +21,89 @@ export default async function SettingsPage() {
     <>
       <Bar who={who} here="/staff/settings" />
       <main>
-        <h1>Hotel settings</h1>
+        <Head title="Settings" about="Extras, taxes, invoices and guest details of the hotel." />
 
-        <h2>Extras</h2>
-        <p>What staff can add to a bill with one click. Prices include all taxes.</p>
-        {extras.map((extra) => (
-          <ExtraForm key={`${extra.id}-${extra.cents}`} extra={extra} />
-        ))}
-        <h3>New extra</h3>
-        <ExtraForm key={extras.length} />
+        <section className="card">
+          <h2>Extras</h2>
+          <p>What staff can add to a bill with one click. Prices include all taxes.</p>
+          {extras.map((extra) => (
+            <ExtraForm key={`${extra.id}-${extra.cents}`} extra={extra} />
+          ))}
+          <h3>New extra</h3>
+          <ExtraForm key={extras.length} />
+        </section>
 
-        <h2>Taxes and invoices</h2>
-        {!s.confirmed && (
-          <p className="bad">
-            These are placeholders. Ask the accountant to confirm every line. Until then, invoices
-            are marked as samples.
-          </p>
-        )}
-        <ResultForm action={saveInvoiceSettings}>
-          <div className="row">
-            <label>
-              Company name
-              <input name="company" required maxLength={120} defaultValue={s.company} />
+        <section className="card">
+          <h2>Taxes and invoices</h2>
+          {!s.confirmed && (
+            <p className="bad">
+              These are placeholders. Ask the accountant to confirm every line. Until then, invoices
+              are marked as samples.
+            </p>
+          )}
+          <ResultForm action={saveInvoiceSettings}>
+            <div className="row">
+              <label>
+                Company name
+                <input name="company" required maxLength={120} defaultValue={s.company} />
+              </label>
+              <label>
+                Address
+                <input name="address" maxLength={300} defaultValue={s.address} />
+              </label>
+              <label>
+                Phone
+                <input name="phone" maxLength={40} defaultValue={s.phone} />
+              </label>
+              <label>
+                Our tax number (TIN)
+                <input name="taxNumber" maxLength={20} defaultValue={s.taxNumber} />
+              </label>
+              <label>
+                Code in the invoice numbers
+                <input name="invoiceCode" required maxLength={15} defaultValue={s.invoiceCode} />
+              </label>
+            </div>
+            <p>
+              The service charge is added to room prices when a guest books. VAT and other taxes are
+              inside our prices, and extras include all three. Changing these never changes the
+              price of a booking that is already made.
+            </p>
+            <div className="row">
+              <Percent name="service" label="Service charge, %" value={s.service} />
+              <Percent name="otherTax" label="Other taxes, %" value={s.otherTax} />
+              <Percent name="vat" label="VAT, %" value={s.vat} />
+            </div>
+            <label className="tick">
+              <input type="checkbox" name="confirmed" defaultChecked={s.confirmed} />
+              Our accountant has confirmed all of this, so make real tax invoices
             </label>
+            <h3>Passport details</h3>
             <label>
-              Address
-              <input name="address" maxLength={300} defaultValue={s.address} />
+              Delete them this many days after check-out. 0 keeps them. Ask a lawyer what the rules
+              are
+              <input
+                name="keepPassportDays"
+                type="number"
+                min={0}
+                max={3650}
+                required
+                defaultValue={s.keepPassportDays}
+              />
             </label>
+            <h3>When the internet is down</h3>
             <label>
-              Phone
-              <input name="phone" maxLength={40} defaultValue={s.phone} />
+              Who the front desk calls. This is printed on the desk list
+              <input
+                name="outagePerson"
+                maxLength={120}
+                placeholder="Name and phone number"
+                defaultValue={s.outagePerson}
+              />
             </label>
-            <label>
-              Our tax number (TIN)
-              <input name="taxNumber" maxLength={20} defaultValue={s.taxNumber} />
-            </label>
-            <label>
-              Code in the invoice numbers
-              <input name="invoiceCode" required maxLength={15} defaultValue={s.invoiceCode} />
-            </label>
-          </div>
-          <p>
-            The service charge is added to room prices when a guest books. VAT and other taxes are
-            inside our prices, and extras include all three. Changing these never changes the price
-            of a booking that is already made.
-          </p>
-          <div className="row">
-            <Percent name="service" label="Service charge, %" value={s.service} />
-            <Percent name="otherTax" label="Other taxes, %" value={s.otherTax} />
-            <Percent name="vat" label="VAT, %" value={s.vat} />
-          </div>
-          <label className="tick">
-            <input type="checkbox" name="confirmed" defaultChecked={s.confirmed} />
-            Our accountant has confirmed all of this, so make real tax invoices
-          </label>
-          <h3>Passport details</h3>
-          <label>
-            Delete them this many days after check-out. 0 keeps them. Ask a lawyer what the rules are
-            <input
-              name="keepPassportDays"
-              type="number"
-              min={0}
-              max={3650}
-              required
-              defaultValue={s.keepPassportDays}
-            />
-          </label>
-          <h3>When the internet is down</h3>
-          <label>
-            Who the front desk calls. This is printed on the desk list
-            <input
-              name="outagePerson"
-              maxLength={120}
-              placeholder="Name and phone number"
-              defaultValue={s.outagePerson}
-            />
-          </label>
-          <button>Save</button>
-        </ResultForm>
+            <button>Save</button>
+          </ResultForm>
+        </section>
       </main>
     </>
   );
@@ -107,7 +113,15 @@ function Percent({ name, label, value }: { name: string; label: string; value: n
   return (
     <label>
       {label}
-      <input name={name} type="number" min={0} max={100} step="0.01" required defaultValue={value} />
+      <input
+        name={name}
+        type="number"
+        min={0}
+        max={100}
+        step="0.01"
+        required
+        defaultValue={value}
+      />
     </label>
   );
 }

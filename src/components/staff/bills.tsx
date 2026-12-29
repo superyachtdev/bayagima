@@ -59,7 +59,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
   );
 
   return (
-    <>
+    <section className="card">
       <h2 id="bills">{bills.length > 1 ? "Bills" : "Bill"}</h2>
       {bills.map((bill) => (
         <article key={bill.number}>
@@ -167,7 +167,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
                 </Link>
                 . This bill is locked.
               </p>
-              <details>
+              <details className="fold">
                 <summary>Cancel the invoice to change the bill</summary>
                 <ResultForm action={cancelInvoice} className="row">
                   <input type="hidden" name="number" value={bill.invoice.number} />
@@ -181,7 +181,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
             </>
           ) : (
             <>
-              <details>
+              <details className="fold">
                 <summary>Who the bill is for</summary>
                 <ResultForm action={saveBillName} className="row">
                   {id}
@@ -202,7 +202,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
                 </ResultForm>
               </details>
               {bill.totalCents > 0 && (
-                <details>
+                <details className="fold">
                   <summary>Make the invoice</summary>
                   <p>
                     Do this at the end, because it locks the bill.
@@ -266,7 +266,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
             {choose("bill", "On bill", true, open[0].number)}
             <button>Add</button>
           </ResultForm>
-          <details>
+          <details className="fold">
             <summary>Something that is not on the list</summary>
             <ResultForm action={addExtra} className="row">
               {id}
@@ -296,7 +296,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
               <button>Add</button>
             </ResultForm>
           </details>
-          <details>
+          <details className="fold">
             <summary>Split the bill</summary>
             <p>Moves an amount from one bill to another. You can also add extras to a new bill.</p>
             <ResultForm action={splitBill} className="row">
@@ -315,7 +315,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
             </ResultForm>
           </details>
           {manager && (
-            <details>
+            <details className="fold">
               <summary>Give a discount</summary>
               <ResultForm action={giveDiscount} className="row">
                 {id}
@@ -336,7 +336,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
       )}
 
       {papers.length > 0 && (
-        <details>
+        <details className="fold">
           <summary>All invoices and credit notes</summary>
           <ul className="list">
             {papers.map((p) => (
@@ -350,6 +350,6 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
           </ul>
         </details>
       )}
-    </>
+    </section>
   );
 }

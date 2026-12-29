@@ -12,25 +12,29 @@ export default async function SignInPage() {
   return (
     <main className="door">
       <DropDeskList />
-      <h1>Bayagima</h1>
-      {ownerPassword() ? (
-        <ResultForm action={enter}>
-          <label>
-            Username
-            <input name="username" autoComplete="username" autoCapitalize="none" required />
-          </label>
-          <label>
-            Password
-            <input name="password" type="password" autoComplete="current-password" required />
-          </label>
-          <button>Sign in</button>
-        </ResultForm>
-      ) : (
-        <p>
-          The backend isn’t set up yet. In Cloudflare, open the bayagima Worker, then Settings,
-          Variables and Secrets, and add a secret named OWNER_PASSWORD with at least 16 characters.
-        </p>
-      )}
+      <div>
+        <h1>Bayagima</h1>
+        <p>Sign in to the backend.</p>
+        {ownerPassword() ? (
+          <ResultForm action={enter}>
+            <label>
+              Username
+              <input name="username" autoComplete="username" autoCapitalize="none" required />
+            </label>
+            <label>
+              Password
+              <input name="password" type="password" autoComplete="current-password" required />
+            </label>
+            <button>Sign in</button>
+          </ResultForm>
+        ) : (
+          <p>
+            The backend isn’t set up yet. In Cloudflare, open the bayagima Worker, then Settings,
+            Variables and Secrets, and add a secret named OWNER_PASSWORD with at least 16
+            characters.
+          </p>
+        )}
+      </div>
     </main>
   );
 }

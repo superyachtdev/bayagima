@@ -59,10 +59,12 @@ export default async function InvoicePage({
 
   return (
     <>
-      <Bar who={who} here="/staff/today" />
+      <Bar who={who} here="/staff/bookings" />
       <main>
         <div className="turns no-print">
-          <Link href={`/staff/bookings/${id}#bills`}>Back to the booking</Link>
+          <Link href={`/staff/bookings/${id}#bills`} className="as-button plain">
+            Back to the booking
+          </Link>
           <PrintButton />
         </div>
         <ResultForm action={sendInvoice} className="row no-print">
@@ -176,8 +178,11 @@ export default async function InvoicePage({
           {!isCredit && (
             <p>
               Paid: {currency} {amount(c.paidCents)}
-              {c.methods.length > 0 && `, by ${c.methods.map((m) => HOW[m].toLowerCase()).join(" and ")}`}
-              .{c.totalCents > c.paidCents && ` Still to pay: ${currency} ${amount(c.totalCents - c.paidCents)}.`}
+              {c.methods.length > 0 &&
+                `, by ${c.methods.map((m) => HOW[m].toLowerCase()).join(" and ")}`}
+              .
+              {c.totalCents > c.paidCents &&
+                ` Still to pay: ${currency} ${amount(c.totalCents - c.paidCents)}.`}
             </p>
           )}
         </section>

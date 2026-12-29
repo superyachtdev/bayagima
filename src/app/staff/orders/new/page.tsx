@@ -3,6 +3,7 @@ import Link from "next/link";
 import { sendOrder } from "../../order-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
 import { OrderLines } from "@/components/staff/order-lines";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
@@ -26,14 +27,17 @@ export default async function NewOrderPage() {
     <>
       <Bar who={who} here="/staff/orders" />
       <main>
-        <h1>New order</h1>
-        <p>
-          <Link href="/staff/orders">Back to the orders</Link>
-        </p>
+        <Head title="New order" about="It goes on the guest’s room bill.">
+          <Link href="/staff/orders" className="as-button plain">
+            Back to the orders
+          </Link>
+        </Head>
         {stays.length === 0 ? (
-          <p className="bad">Nobody is checked in. Orders go on a room bill, so check them in first.</p>
+          <p className="bad">
+            Nobody is checked in. Orders go on a room bill, so check them in first.
+          </p>
         ) : (
-          <ResultForm action={sendOrder}>
+          <ResultForm action={sendOrder} className="card">
             {/* The order has its number before it is sent, so sending it twice makes one order. */}
             <input type="hidden" name="order" value={crypto.randomUUID()} />
             <label>

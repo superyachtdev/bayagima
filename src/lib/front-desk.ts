@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
 import { isOwing, isUnlocked, owedOf } from "./bills";
@@ -513,3 +513,76 @@ function hasMoved(id: string, to: { room: Pick<Room, "roomTypeId" | "unit">; sta
     and ${bookings.roomTypeId} = ${to.room.roomTypeId}
     and ${bookings.startsOn} = ${to.stay.start} and ${bookings.endsOn} = ${to.stay.end})`;
 }
+
+// ---------------------------------------------------------------- lists
+
+/** Ways to look at the list of bookings. */
+export const SHOWS = ["all", "coming", "in", "out", "held", "cancelled"] as const;
+export type Show = (typeof SHOWS)[number];
+export const PER_PAGE = 50;
+
+/** Hotel bookings, the latest first, or the next to arrive first. One more than fits on a page. */
+export function findBookings(
+  db: Db,
+  {
+    search = "",
+    show = "all",
+    page = 1,
+    limit = PER_PAGE + 1,
+  }: { search?: string; show?: Show; page?: number; limit?: number },
+) {
+  const wanted = search.trim().toLowerCase();
+  const has = (
+    column: typeof bookings.name | typeof bookings.email | typeof bookings.phone | typeof bookings.reference,
+  ) => sql`instr(lower(${column}), ${wanted}) > 0`;
+  const confirmed = eq(bookings.status, "confirmed");
+  const shown = {
+    all: ne(bookings.status, "closed"),
+    coming: and(confirmed, isNull(bookings.arrivedAt)),
+    in: and(confirmed, isNotNull(bookings.arrivedAt), isNull(bookings.leftAt)),
+    out: and(confirmed, isNotNull(bookings.leftAt)),
+    held: eq(bookings.status, "held"),
+    cancelled: eq(bookings.status, "cancelled"),
+  }[show];
+  return db
+    .select({
+      booking: bookings,
+      type: roomTypes.name,
+      /** Empty once a booking has ended without a stay. */
+      room: sql<string>`coalesce((select group_concat(distinct r.name) from rooms as r
+        inner join booking_nights as n on n.room_type_id = r.room_type_id and n.unit = r.unit
+        where n.booking_id = ${bookings.id}), '')`,
+    })
+    .from(bookings)
+    .innerJoin(roomTypes, and(eq(roomTypes.id, bookings.roomTypeId), eq(roomTypes.propertyId, HOTEL)))
+    .where(
+      and(
+        shown,
+        wanted
+          ? or(has(bookings.name), has(bookings.email), has(bookings.phone), has(bookings.reference))
+          : undefined,
+      ),
+    )
+    .orderBy(show === "coming" ? asc(bookings.startsOn) : desc(bookings.createdAt), asc(bookings.id))
+    .limit(limit)
+    .offset((page - 1) * PER_PAGE);
+}
+
+/** How many hotel rooms are sold, and how many closed, on each night from `start` up to `end`. */
+export const countNightsSold = (db: Db, { start, end }: Block) =>
+  db
+    .select({
+      night: bookingNights.night,
+      sold: sql<number>`sum(${bookings.status} = 'confirmed')`,
+      closed: sql<number>`sum(${bookings.status} = 'closed')`,
+    })
+    .from(bookingNights)
+    .innerJoin(bookings, eq(bookings.id, bookingNights.bookingId))
+    .where(
+      and(
+        isHotel(bookings.roomTypeId),
+        gte(bookingNights.night, start),
+        lt(bookingNights.night, end),
+      ),
+    )
+    .groupBy(bookingNights.night);

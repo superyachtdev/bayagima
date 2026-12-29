@@ -8,11 +8,12 @@ import { money } from "@/lib/rates";
 export function Cancel({ booking: b, today }: { booking: Booking; today: Day }) {
   const days = nightsBetween(today, b.startsOn);
   return (
-    <details>
+    <details className="fold">
       <summary>Cancel this booking</summary>
       <ResultForm action={cancel}>
         <p>
-          Check-in is {days > 0 ? `in ${days} ${days === 1 ? "day" : "days"}` : "today or has passed"}.
+          Check-in is{" "}
+          {days > 0 ? `in ${days} ${days === 1 ? "day" : "days"}` : "today or has passed"}.
           {b.terms && ` The guest agreed to: “${b.terms}”`}
         </p>
         <input type="hidden" name="id" value={b.id} />

@@ -28,16 +28,16 @@ export function Desk({ booking: b, people, room, settled, manager, today }: Prop
   if (!b.arrivedAt) {
     if (today < b.startsOn) {
       return (
-        <>
+        <section className="card" id="desk">
           <h2>Check-in</h2>
           <p>The guest arrives on {day(b.startsOn)}. You can check them in from that day.</p>
-        </>
+        </section>
       );
     }
     if (today > b.endsOn) return <p className="bad">This guest never checked in.</p>;
     const isDirty = room?.cleaning === "dirty";
     return (
-      <>
+      <section className="card" id="desk">
         <h2>Check-in</h2>
         {isDirty && <p className="bad">{room.room.name} is not clean yet.</p>}
         <ResultForm action={checkGuestIn}>
@@ -51,12 +51,12 @@ export function Desk({ booking: b, people, room, settled, manager, today }: Prop
           )}
           <button>Check in</button>
         </ResultForm>
-      </>
+      </section>
     );
   }
 
   return (
-    <>
+    <section className="card" id="desk">
       <h2>{b.leftAt ? "Checked out" : "In the house"}</h2>
       <p>
         Checked in {time(b.arrivedAt)}
@@ -98,7 +98,7 @@ export function Desk({ booking: b, people, room, settled, manager, today }: Prop
           <button className="plain">Undo the check-{b.leftAt ? "out" : "in"}</button>
         </ResultForm>
       )}
-    </>
+    </section>
   );
 }
 

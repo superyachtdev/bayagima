@@ -4,6 +4,7 @@ import { z } from "zod";
 import { cancelItem, moveLines } from "../order-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Head, Tabs } from "@/components/staff/head";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
@@ -42,33 +43,37 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
       <Bar who={who} here="/staff/orders" />
       <KeepFresh seconds={15} />
       <main>
-        <h1>Orders{mine.length > 0 && ` (${mine.length})`}</h1>
-        <div className="turns">
+        <Head title="Orders" about={mine.length > 0 ? `${mine.length} open` : undefined}>
+          <Link href="/staff/orders/menu" className="as-button plain">
+            Menu
+          </Link>
           <Link href="/staff/orders/new" className="as-button">
             New order
           </Link>
-          <Link href="/staff/orders/menu">Menu</Link>
-        </div>
-        <nav className="kinds" aria-label="Orders to show">
-          {PLACES.map((place) => (
-            <Link
-              key={place.name}
-              href={place.kind ? `/staff/orders?show=${place.kind}` : "/staff/orders"}
-              aria-current={place.kind === kind ? "page" : undefined}
-            >
-              {place.name}
-            </Link>
-          ))}
-        </nav>
-        {mine.length === 0 && <p>Nothing to do. New orders show up here by themselves.</p>}
+        </Head>
+        <Tabs
+          label="Orders to show"
+          tabs={PLACES.map((place) => ({
+            href: place.kind ? `/staff/orders?show=${place.kind}` : "/staff/orders",
+            name: place.name,
+            here: place.kind === kind,
+          }))}
+        />
+        {mine.length === 0 && (
+          <p className="card none">Nothing to do. New orders show up here by themselves.</p>
+        )}
         <div className="rooms">
           {mine.map((o) => (
-            <Order key={o.order.id} open={o} lines={o.lines.filter((l) => !kind || l.kind === kind)} />
+            <Order
+              key={o.order.id}
+              open={o}
+              lines={o.lines.filter((l) => !kind || l.kind === kind)}
+            />
           ))}
         </div>
 
         {done.length > 0 && (
-          <details>
+          <details className="card">
             <summary>Done in the last 24 hours</summary>
             <ul className="list">
               {done.map(({ order: o, name, lines }) => (
@@ -77,7 +82,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
                     {o.room}, {name}, {time(o.at)}
                     <br />
                     {lines
-                      .map((l) => `${l.count} ${l.name}${l.status === "cancelled" ? " (cancelled)" : ""}`)
+                      .map(
+                        (l) =>
+                          `${l.count} ${l.name}${l.status === "cancelled" ? " (cancelled)" : ""}`,
+                      )
                       .join(", ")}
                   </span>
                   {lines.some((l) => l.status === "served") && (
@@ -99,7 +107,13 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
   );
 }
 
-function Order({ open: { order: o, name, allergies }, lines }: { open: OpenOrder; lines: OrderItem[] }) {
+function Order({
+  open: { order: o, name, allergies },
+  lines,
+}: {
+  open: OpenOrder;
+  lines: OrderItem[];
+}) {
   const fresh = lines.filter((l) => l.status === "new");
   const ready = lines.filter((l) => l.status === "ready");
   return (

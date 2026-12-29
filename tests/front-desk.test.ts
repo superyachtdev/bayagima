@@ -46,6 +46,9 @@ import {
   addStay,
   checkIn,
   checkOut,
+  closeRoom,
+  countNightsSold,
+  findBookings,
   forgetPassports,
   guestsInHouse,
   moveStay,
@@ -56,6 +59,7 @@ import {
   undoDesk,
   type NewStay,
 } from "@/lib/front-desk";
+import { addDays } from "@/lib/dates";
 import { HOTEL } from "@/lib/hotel";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
 import {
@@ -334,6 +338,39 @@ describe("a stay from arrival to departure", () => {
     expect(await readPeople(db, id)).toMatchObject([PERSON]);
     await forgetPassports(db, 30, "2027-03-09");
     expect(await readPeople(db, id)).toMatchObject([{ name: "Phone Guest", passport: "", address: "" }]);
+  });
+});
+
+describe("the lists", () => {
+  it("finds bookings by name, reference, email or phone, and by where they stand", async () => {
+    const here = await arrived({ name: "Ana Silva", email: "ana@example.com" });
+    const coming = await booked({ unit: 2, name: "Ben O'Neil", phone: "+94 77 555" });
+    await closeRoom(db, { roomTypeId: SUITE, unit: 3 }, STAY, "Paint");
+    const ids = async (ask: Parameters<typeof findBookings>[1]) =>
+      (await findBookings(db, ask)).map((found) => found.booking.id);
+
+    expect((await ids({})).toSorted()).toEqual([here, coming].toSorted());
+    expect(await ids({ search: " ana@EXAMPLE " })).toEqual([here]);
+    expect(await ids({ search: "o'neil" })).toEqual([coming]);
+    expect(await ids({ search: "77 555" })).toEqual([coming]);
+    const { reference } = (await readBooking(db, here))!;
+    expect(await ids({ search: reference.toLowerCase() })).toEqual([here]);
+    expect(await ids({ show: "in" })).toEqual([here]);
+    expect(await ids({ show: "coming" })).toEqual([coming]);
+    expect(await ids({ show: "out" })).toEqual([]);
+    expect(await ids({ page: 2 })).toEqual([]);
+    expect((await findBookings(db, { show: "in" }))[0].room).toBe("Room 11");
+  });
+
+  it("counts the rooms sold and closed on each night", async () => {
+    await booked();
+    await booked({ unit: 2, stay: { start: STAY.start, end: addDays(STAY.start, 1) } });
+    await closeRoom(db, { roomTypeId: SUITE, unit: 3 }, STAY, "Paint");
+    const nights = await countNightsSold(db, { start: STAY.start, end: addDays(STAY.start, 2) });
+    expect(nights).toEqual([
+      { night: STAY.start, sold: 2, closed: 1 },
+      { night: addDays(STAY.start, 1), sold: 1, closed: 1 },
+    ]);
   });
 });
 

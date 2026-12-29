@@ -93,7 +93,7 @@ When a guest has paid, for the villa or a hotel room, the site sends them a conf
 
 Until the domain is verified, Resend only delivers from `onboarding@resend.dev` to the address of your own Resend account. That is enough to try the notices to us.
 
-An email that fails is noted in `booking_emails` and tried again for three days, every quarter of an hour and whenever someone opens the villa's Reserve page, a booking or the backend's first page. That page also lists what has not gone out. Bookings that staff add themselves, and cancellations, send no confirmation (`src/lib/booking-emails.ts`).
+An email that fails is noted in `booking_emails` and tried again for three days, every quarter of an hour and whenever someone opens the villa's Reserve page, a booking or the villa's bookings page. That page also lists what has not gone out. Bookings that staff add themselves, and cancellations, send no confirmation (`src/lib/booking-emails.ts`).
 
 ### Hotel emails around a stay, offers and news
 
@@ -148,8 +148,9 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 
 | Page | What it is for |
 | --- | --- |
-| Today | Who arrives, leaves and stays, allergies, special days, and money still to pay. It links to the desk list |
-| Calendar | Every room and night. Click an empty night to add a booking, or a booking to move, change or cancel it |
+| Today | The day in numbers, who arrives, leaves and stays, allergies, special days, money still to pay, the rooms, and how full the next 14 nights are. It links to the desk list |
+| Calendar | Every room and night. Draw over empty nights to add a booking or close the room, click a booking to see it, or drag it to another room or other dates |
+| Bookings | Every hotel booking, by where it stands. The search at the top of each page ends here |
 | Guests | One profile for each person, with their stays, likes and special days. Merges double profiles, and exports or deletes what we know about a guest |
 | Emails | Emails around a stay, offer codes, and news to people who agreed (managers) |
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
@@ -164,6 +165,8 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Settings | Extras and their prices, taxes, invoice details, how long to keep passport details (managers) |
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
+
+Every page starts with `Bar`, which has the menu, the search and the new booking button (`src/components/staff/bar.tsx`). On a phone the menu moves to the bottom. The look is in `src/styles/staff.css`, where a booking has the same colour on the calendar and in the lists. The calendar itself is `src/components/staff/board.tsx`.
 
 A housekeeping login only opens Housekeeping and Repairs, and sees no guest names. A kitchen and pool login only opens Orders.
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { newBooking } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { describeStay } from "@/lib/bookings";
@@ -32,15 +33,22 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
   const guestId = one.parse(query.guest);
   const guest = guestId ? (await readGuest(db, guestId))?.guest : undefined;
   const nights = arrive && leave ? nightsBetween(arrive, leave) : 0;
-  const ready = arrive && leave && arrive >= earliest && leave >= today && nights > 0 && nights <= 90;
+  const ready =
+    arrive && leave && arrive >= earliest && leave >= today && nights > 0 && nights <= 90;
 
   return (
     <>
-      <Bar who={who} here="/staff/calendar" />
+      <Bar who={who} here="/staff/bookings" />
       <main>
-        <h1>New hotel booking</h1>
-        {guest && <p>For {guest.name}, who has a profile.</p>}
-        <form className="row" action="/staff/bookings/new">
+        <Head
+          title="New hotel booking"
+          about={
+            guest
+              ? `For ${guest.name}, who has a profile.`
+              : "First the dates, then the room and the guest."
+          }
+        />
+        <form className="card row" action="/staff/bookings/new">
           {wanted && <input type="hidden" name="room" value={wanted} />}
           {guest && <input type="hidden" name="guest" value={guest.id} />}
           <div className="row">
@@ -62,8 +70,10 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
           </div>
         </form>
         {arrive && leave && !ready && (
-          <p className="bad">Please choose dates from today on, with at most 90 nights. A guest who is already here can
-            have arrived up to {ENTER_LATE} days ago.</p>
+          <p className="bad">
+            Please choose dates from today on, with at most 90 nights. A guest who is already here
+            can have arrived up to {ENTER_LATE} days ago.
+          </p>
         )}
         {ready && arrive < today && (
           <p>This guest arrived earlier. Add the booking, then check them in as usual.</p>
@@ -112,7 +122,7 @@ async function Details({ arrive, leave, wanted, guest, manager }: DetailsProps) 
   const values = choices.flatMap((c) => c.units.map((unit) => `${c.type.id}:${unit}`));
   const taken = wanted && !values.includes(wanted);
   return (
-    <>
+    <section className="card">
       <h2>{describeStay({ startsOn: arrive, endsOn: leave })}</h2>
       {taken && <p className="bad">The room you clicked is not free for all of those nights.</p>}
       <ResultForm action={newBooking}>
@@ -124,7 +134,10 @@ async function Details({ arrive, leave, wanted, guest, manager }: DetailsProps) 
             Room and normal price
             <select name="room" defaultValue={wanted && !taken ? wanted : undefined}>
               {choices.map(({ type, units, price }) => (
-                <optgroup key={type.id} label={`${type.name}, ${price}, up to ${type.maxGuests} guests`}>
+                <optgroup
+                  key={type.id}
+                  label={`${type.name}, ${price}, up to ${type.maxGuests} guests`}
+                >
                   <option value={`${type.id}:`}>
                     Any {type.name}, {price}
                   </option>
@@ -185,6 +198,6 @@ async function Details({ arrive, leave, wanted, guest, manager }: DetailsProps) 
         </div>
         <button>Add the booking</button>
       </ResultForm>
-    </>
+    </section>
   );
 }

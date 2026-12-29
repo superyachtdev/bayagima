@@ -36,14 +36,18 @@ function gapAround(blocks: RoomBlock[], unit: number, arrive: Day, leave: Day): 
   return before + after;
 }
 
-/** Where a stay sits on a timeline that starts on `from`, in days. Null if it is out of view. */
+/**
+ * Where a stay sits on a timeline that starts on `from`, counted in days. Guests come and go in the
+ * middle of a day, so one can leave and the next arrive in the same column. Null if out of view.
+ */
 export function barOnTimeline(block: Block, from: Day, days: number) {
-  const start = nightsBetween(from, block.start);
-  const end = nightsBetween(from, block.end);
+  const start = nightsBetween(from, block.start) + 0.5;
+  const end = nightsBetween(from, block.end) + 0.5;
   if (end <= 0 || start >= days) return null;
+  const left = Math.max(start, 0);
   return {
-    column: Math.max(start, 0),
-    span: Math.min(end, days) - Math.max(start, 0),
+    left,
+    length: Math.min(end, days) - left,
     startsEarlier: start < 0,
     endsLater: end > days,
   };

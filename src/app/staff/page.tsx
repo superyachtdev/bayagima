@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import { requireStaff } from "./session";
 import { Bar } from "@/components/staff/bar";
+import { Fact } from "@/components/staff/fact";
+import { Head } from "@/components/staff/head";
+import { State } from "@/components/staff/state";
+import { Tile } from "@/components/staff/tile";
 import { Cancel } from "@/components/staff/cancel";
 import { getDb } from "@/db";
 import { bookings } from "@/db/schema";
@@ -14,11 +18,11 @@ import {
   releaseOldHolds,
   type Booking,
 } from "@/lib/bookings";
-import { todayInSriLanka } from "@/lib/dates";
+import { formatDay, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { emailSettings } from "@/lib/email";
 import { getServices, whatIsMissing } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
-import { money } from "@/lib/rates";
+import { countNights, money } from "@/lib/rates";
 import { inTestMode } from "@/lib/stripe";
 
 export const metadata: Metadata = { title: "Villa bookings" };
@@ -65,12 +69,27 @@ export default async function BookingsPage() {
   const paying = active.filter((b) => b.status === "held");
   const clashing = new Set(clashes.map((c) => c.id));
   const missing = whatIsMissing(room);
+  const next = upcoming.find((b) => b.startsOn >= today);
+  const nights = upcoming.reduce((sum, b) => sum + nightsBetween(b.startsOn, b.endsOn), 0);
+  const paid = upcoming.reduce((sum, b) => sum + b.paidCents - b.refundedCents, 0);
+  const short = (day: Day) => formatDay(day, { day: "numeric", month: "short" });
 
   return (
     <>
       <Bar who={who} here="/staff" />
       <main>
-        <h1>The Villa: bookings</h1>
+        <Head title="Villa bookings" about="Bookings from our website. Airbnb keeps its own." />
+        <dl className="tiles">
+          <Tile name="Next guest" value={next ? short(next.startsOn) : "None"}>
+            {next?.name ?? "No bookings yet"}
+          </Tile>
+          <Tile name="Coming up" value={String(upcoming.length)}>
+            {countNights(nights)}
+          </Tile>
+          <Tile name="Paid for these" value={money(paid, room.currency)}>
+            after refunds
+          </Tile>
+        </dl>
         {missing.length > 0 ? (
           <div className="bad">
             <p>Guests can’t book on the website yet. They are sent to Airbnb. Still to do:</p>
@@ -107,7 +126,7 @@ export default async function BookingsPage() {
         )}
 
         <h2>Coming up</h2>
-        {upcoming.length === 0 && <p>No bookings from the website yet.</p>}
+        {upcoming.length === 0 && <p className="card none">No bookings from the website yet.</p>}
         {upcoming.map((b) => (
           <Card key={b.id} booking={b} clash={clashing.has(b.id)}>
             {who.role === "manager" && <Cancel booking={b} today={today} />}
@@ -142,27 +161,31 @@ type CardProps = { booking: Booking; clash: boolean; children?: React.ReactNode 
 function Card({ booking: b, clash, children }: CardProps) {
   return (
     <article>
-      <h3>{describeStay(b)}</h3>
+      <div className="article__top">
+        <h3>{describeStay(b)}</h3>
+        <State of={b} />
+      </div>
       {clash && (
         <p className="bad">
           Airbnb has a reservation on some of these nights too. Decide which guest to move, and tell
           them soon.
         </p>
       )}
-      <p>
-        <b>{b.name}</b>. Reference {b.reference}.
-      </p>
-      <p>
-        <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>{b.email}</a>
-        {" · "}
-        <a href={`tel:${b.phone.replace(/[^+\d]/g, "")}`}>{b.phone}</a>
-      </p>
-      {b.note && <p>“{b.note}”</p>}
-      <p>
-        {b.status === "held" ? "To pay" : "Paid"}: {describePrice(b)}
-        {b.status === "cancelled" &&
-          `. Cancelled, with ${money(b.refundedCents, b.currency)} refunded`}
-      </p>
+      <dl className="facts facts--wide">
+        <Fact name="Guest">{b.name}</Fact>
+        <Fact name={b.status === "held" ? "To pay" : "Paid"}>
+          {describePrice(b)}
+          {b.status === "cancelled" && `, ${money(b.refundedCents, b.currency)} refunded`}
+        </Fact>
+        <Fact name="Email">
+          <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>{b.email}</a>
+        </Fact>
+        <Fact name="Phone">
+          <a href={`tel:${b.phone.replace(/[^+\d]/g, "")}`}>{b.phone}</a>
+        </Fact>
+        <Fact name="Reference">{b.reference}</Fact>
+        {b.note && <Fact name="Note">{b.note}</Fact>}
+      </dl>
       {children}
     </article>
   );

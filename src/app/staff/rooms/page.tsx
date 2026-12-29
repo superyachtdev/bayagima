@@ -3,6 +3,7 @@ import Link from "next/link";
 import { editRoom, newRoom, saveOpening, saveType } from "../hotel-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { readHotel, type Hotel } from "@/lib/hotel";
@@ -22,7 +23,7 @@ export default async function RoomsPage() {
     <>
       <Bar who={who} here="/staff/rooms" />
       <main>
-        <h1>Hotel rooms</h1>
+        <Head title="Rooms" about={`${count} rooms of ${hotel.types.length} types`} />
         {missing.length > 0 ? (
           <div className="bad">
             <p>Guests can’t book the hotel on the website yet. Still to do:</p>
@@ -39,18 +40,17 @@ export default async function RoomsPage() {
           </p>
         )}
 
-        <h2>Opening date</h2>
-        <ResultForm action={saveOpening} className="row">
-          <label>
-            The first night guests can book on the website
-            <input name="opensOn" type="date" defaultValue={hotel.opensOn ?? ""} />
-          </label>
-          <button>Save</button>
-        </ResultForm>
+        <section className="card">
+          <h2>Opening date</h2>
+          <ResultForm action={saveOpening} className="row">
+            <label>
+              The first night guests can book on the website
+              <input name="opensOn" type="date" defaultValue={hotel.opensOn ?? ""} />
+            </label>
+            <button>Save</button>
+          </ResultForm>
+        </section>
 
-        <h2>
-          {count} rooms of {hotel.types.length} types
-        </h2>
         {hotel.types.map((type) => (
           <article key={type.id}>
             <h3>{type.name}</h3>
@@ -59,11 +59,11 @@ export default async function RoomsPage() {
               {money(type.peakCents, type.currency)} peak.{" "}
               <Link href={`/staff/rates?room=${type.id}`}>Change the rates</Link>
             </p>
-            <details>
+            <details className="fold">
               <summary>Change the name, beds and description</summary>
               <TypeForm type={type} />
             </details>
-            <details>
+            <details className="fold">
               <summary>
                 {type.rooms.length} {type.rooms.length === 1 ? "room" : "rooms"}
                 {type.rooms.length > 0 && `: ${type.rooms.map((room) => room.name).join(", ")}`}
@@ -95,8 +95,10 @@ export default async function RoomsPage() {
           </article>
         ))}
 
-        <h2>New room type</h2>
-        <TypeForm />
+        <section className="card">
+          <h2>New room type</h2>
+          <TypeForm />
+        </section>
       </main>
     </>
   );

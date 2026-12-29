@@ -28,10 +28,12 @@ export default async function CardPage({ params }: PageProps<"/staff/bookings/[i
 
   return (
     <>
-      <Bar who={who} here="/staff/today" />
+      <Bar who={who} here="/staff/bookings" />
       <main>
         <div className="turns no-print">
-          <Link href={`/staff/bookings/${id}`}>Back to the booking</Link>
+          <Link href={`/staff/bookings/${id}`} className="as-button plain">
+            Back to the booking
+          </Link>
           <PrintButton />
         </div>
         <section className="paper">
@@ -52,7 +54,8 @@ export default async function CardPage({ params }: PageProps<"/staff/bookings/[i
                 <Fact name="Nationality">{p.nationality}</Fact>
                 <Fact name="Passport">{p.passport}</Fact>
                 <Fact name="Born on">
-                  {p.bornOn && formatDay(p.bornOn, { day: "numeric", month: "long", year: "numeric" })}
+                  {p.bornOn &&
+                    formatDay(p.bornOn, { day: "numeric", month: "long", year: "numeric" })}
                 </Fact>
                 <Fact name="Address">{p.address}</Fact>
               </dl>

@@ -6,32 +6,27 @@ import { setArrivalTime } from "../../guest-actions";
 import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
+import { State } from "@/components/staff/state";
 import { Bills } from "@/components/staff/bills";
 import { Cancel } from "@/components/staff/cancel";
 import { Desk } from "@/components/staff/desk";
 import { Fact } from "@/components/staff/fact";
+import { Icon } from "@/components/staff/icon";
+import { Tile } from "@/components/staff/tile";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { readBills, readExtras } from "@/lib/bills";
-import { describeStay, type Booking } from "@/lib/bookings";
-import { todayInSriLanka } from "@/lib/dates";
+import { owedOf, readBills, readExtras } from "@/lib/bills";
+import type { Booking } from "@/lib/bookings";
+import { formatDay, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday } from "@/lib/housekeeping";
-import { money } from "@/lib/rates";
+import { countNights, money } from "@/lib/rates";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Booking" };
-
-const STATUS = {
-  held: "Waiting for payment",
-  confirmed: "Booked",
-  closed: "Closed room",
-  expired: "Never paid, so it ended",
-  clashed: "Not possible, and not charged",
-  cancelled: "Cancelled",
-} satisfies Record<Booking["status"], string>;
 
 export default async function HotelBookingPage({ params }: PageProps<"/staff/bookings/[id]">) {
   const who = await requireStaff();
@@ -51,140 +46,177 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
   ]);
   const say = (cents: number) => money(cents, b.currency);
   const isClosed = b.status === "closed";
+  // Only a booking that stands has something to pay.
+  const owed = b.status === "confirmed" ? owedOf(b) : 0;
+  const date = (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
 
   return (
     <>
-      <Bar who={who} here="/staff/calendar" />
+      <Bar who={who} here="/staff/bookings" />
       <main>
-        <h1>{isClosed ? `${room?.name} is closed` : b.name || "Unfinished booking"}</h1>
-        <p>
-          <Link href={`/staff/calendar?from=${b.startsOn}`}>See it on the calendar</Link>
+        <Head
+          title={
+            <>
+              {isClosed ? `${room?.name} is closed` : b.name || "Unfinished booking"}{" "}
+              <State of={b} />
+            </>
+          }
+          about={`${b.reference}, ${b.source === "staff" ? "added by staff" : "booked on the website"}`}
+        >
+          <Link href={`/staff/calendar?from=${b.startsOn}`} className="as-button plain">
+            <Icon name="calendar" /> On the calendar
+          </Link>
           {b.guestId && (
-            <>
-              {" · "}
-              <Link href={`/staff/guests/${b.guestId}`}>Guest profile</Link>
-            </>
+            <Link href={`/staff/guests/${b.guestId}`} className="as-button plain">
+              <Icon name="guests" /> Guest profile
+            </Link>
           )}
-        </p>
-        <dl className="facts">
-          <Fact name="Status">
-            {b.leftAt ? "Checked out" : b.arrivedAt ? "Checked in" : STATUS[b.status]}
-          </Fact>
-          <Fact name="Dates">{describeStay(b)}</Fact>
-          <Fact name="Room">{room ? `${room.name}, ${type.name}` : type.name}</Fact>
-          {b.note && <Fact name={isClosed ? "Why" : "Note"}>{b.note}</Fact>}
+        </Head>
+
+        <dl className="tiles">
+          <Tile name="Arrives" value={date(b.startsOn)}>
+            {formatDay(b.startsOn, { weekday: "long" })}
+            {b.arrivalTime && `, ${b.arrivalTime}`}
+          </Tile>
+          <Tile name="Leaves" value={date(b.endsOn)}>
+            {formatDay(b.endsOn, { weekday: "long" })},{" "}
+            {countNights(nightsBetween(b.startsOn, b.endsOn))}
+          </Tile>
+          <Tile name="Room" value={room?.name ?? "None"}>
+            {type.name}
+          </Tile>
           {!isClosed && (
-            <>
-              <Fact name="Guests">
-                {b.adults} {b.adults === 1 ? "adult" : "adults"}
-                {b.children > 0 && `, ${b.children} ${b.children === 1 ? "child" : "children"}`}
-              </Fact>
-              {b.arrivalTime && <Fact name="Expected">{b.arrivalTime}</Fact>}
-              {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}
-              {b.email && (
-                <Fact name="Email">
-                  <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>
-                    {b.email}
-                  </a>
-                </Fact>
-              )}
-              {b.phone && (
-                <Fact name="Phone">
-                  <a href={`tel:${b.phone.replace(/[^+\d]/g, "")}`}>{b.phone}</a>
-                </Fact>
-              )}
-              <Fact name="Reference">
-                {b.reference}, {b.source === "staff" ? "added by staff" : "booked on the website"}
-              </Fact>
-              <Fact name="Price">
-                {say(b.totalCents)}
-                {b.extrasCents !== 0 && ` and ${say(b.extrasCents)} for extras`}, {say(b.paidCents)}{" "}
-                paid
-                {b.refundedCents > 0 && `, ${say(b.refundedCents)} refunded`}
-              </Fact>
-            </>
+            <Tile name={owed < 0 ? "We owe the guest" : "Still to pay"} value={say(Math.abs(owed))}>
+              of {say(b.totalCents + b.extrasCents)}
+            </Tile>
           )}
         </dl>
 
-        {b.status === "held" && (
-          <>
-            <h2>Payment link</h2>
-            <p>
-              Send this to the guest. It works until{" "}
-              {b.heldUntil.toLocaleString("en-GB", {
-                timeZone: "Asia/Colombo",
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-              , Sri Lanka time. Then the room is free again.
-            </p>
-            <p>
-              <code>{`${await siteUrl()}/reserve/booking/${b.id}`}</code>
-            </p>
-            <ResultForm action={stopWaiting}>
-              <input type="hidden" name="id" value={b.id} />
-              <button className="plain">Stop waiting and free the room</button>
-            </ResultForm>
-          </>
-        )}
+        <div className="cols">
+          <div>
+            {b.status === "held" && (
+              <section className="card">
+                <h2>Payment link</h2>
+                <p>
+                  Send this to the guest. It works until{" "}
+                  {b.heldUntil.toLocaleString("en-GB", {
+                    timeZone: "Asia/Colombo",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                  , Sri Lanka time. Then the room is free again.
+                </p>
+                <p>
+                  <code>{`${await siteUrl()}/reserve/booking/${b.id}`}</code>
+                </p>
+                <ResultForm action={stopWaiting}>
+                  <input type="hidden" name="id" value={b.id} />
+                  <button className="plain">Stop waiting and free the room</button>
+                </ResultForm>
+              </section>
+            )}
 
-        {b.status === "confirmed" && (
-          <>
-            <Desk
-              booking={b}
-              people={people}
-              room={rooms.find((r) => r.room.id === room?.id)}
-              settled={bills.every((bill) => bill.owedCents === 0)}
-              manager={isManager}
-              today={today}
-            />
-            <Bills
-              booking={b}
-              bills={bills}
-              papers={papers}
-              extras={extras}
-              settings={settings}
-              manager={isManager}
-            />
-          </>
-        )}
-
-        {b.status === "confirmed" && !b.arrivedAt && (
-          <>
-            <h2>When they arrive</h2>
-            <ResultForm action={setArrivalTime} className="row">
-              <input type="hidden" name="id" value={b.id} />
-              <label>
-                Time or flight. Guests can also enter this on their booking page
-                <input
-                  key={b.arrivalTime}
-                  name="arrivalTime"
-                  maxLength={120}
-                  defaultValue={b.arrivalTime}
+            {b.status === "confirmed" && (
+              <>
+                <Desk
+                  booking={b}
+                  people={people}
+                  room={rooms.find((r) => r.room.id === room?.id)}
+                  settled={bills.every((bill) => bill.owedCents === 0)}
+                  manager={isManager}
+                  today={today}
                 />
-              </label>
-              <button className="plain">Save</button>
-            </ResultForm>
-          </>
-        )}
+                <Bills
+                  booking={b}
+                  bills={bills}
+                  papers={papers}
+                  extras={extras}
+                  settings={settings}
+                  manager={isManager}
+                />
+              </>
+            )}
 
-        {(b.status === "confirmed" || isClosed) && !b.leftAt && room && (
-          <>
-            <h2>Change the dates or the room</h2>
-            <Change booking={b} room={room} hotel={hotel} manager={isManager} />
-          </>
-        )}
+            {b.status === "confirmed" && !b.arrivedAt && (
+              <section className="card">
+                <h2>When they arrive</h2>
+                <ResultForm action={setArrivalTime} className="row">
+                  <input type="hidden" name="id" value={b.id} />
+                  <label>
+                    Time or flight. Guests can also enter this on their booking page
+                    <input
+                      key={b.arrivalTime}
+                      name="arrivalTime"
+                      maxLength={120}
+                      defaultValue={b.arrivalTime}
+                    />
+                  </label>
+                  <button className="plain">Save</button>
+                </ResultForm>
+              </section>
+            )}
 
-        {isClosed && (
-          <form action={openAgain}>
-            <h2>Open the room again</h2>
-            <input type="hidden" name="id" value={b.id} />
-            <button>Open it again</button>
-          </form>
-        )}
-        {b.status === "confirmed" && !b.arrivedAt && isManager && (
-          <Cancel booking={b} today={today} />
-        )}
+            {(b.status === "confirmed" || isClosed) && !b.leftAt && room && (
+              <section className="card">
+                <h2>Change the dates or the room</h2>
+                <Change booking={b} room={room} hotel={hotel} manager={isManager} />
+              </section>
+            )}
+
+            {isClosed && (
+              <form action={openAgain} className="card">
+                <h2>Open the room again</h2>
+                <p>Guests can then book it on these nights.</p>
+                <input type="hidden" name="id" value={b.id} />
+                <button>Open it again</button>
+              </form>
+            )}
+            {b.status === "confirmed" && !b.arrivedAt && isManager && (
+              <section className="card">
+                <Cancel booking={b} today={today} />
+              </section>
+            )}
+          </div>
+
+          {!isClosed && (
+            <section className="card">
+              <h2>Details</h2>
+              <dl className="facts">
+                <Fact name="Guests">
+                  {b.adults} {b.adults === 1 ? "adult" : "adults"}
+                  {b.children > 0 && `, ${b.children} ${b.children === 1 ? "child" : "children"}`}
+                </Fact>
+                {b.phone && (
+                  <Fact name="Phone">
+                    <a href={`tel:${b.phone.replace(/[^+\d]/g, "")}`}>{b.phone}</a>
+                  </Fact>
+                )}
+                {b.email && (
+                  <Fact name="Email">
+                    <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>
+                      {b.email}
+                    </a>
+                  </Fact>
+                )}
+                {b.note && <Fact name="Note">{b.note}</Fact>}
+                {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}
+                <Fact name="Room price">{say(b.totalCents)}</Fact>
+                {b.extrasCents !== 0 && <Fact name="Extras">{say(b.extrasCents)}</Fact>}
+                <Fact name="Paid">
+                  {say(b.paidCents)}
+                  {b.refundedCents > 0 && `, ${say(b.refundedCents)} refunded`}
+                </Fact>
+                <Fact name="Booked on">{date(todayInSriLanka(b.createdAt))}</Fact>
+              </dl>
+            </section>
+          )}
+          {isClosed && b.note && (
+            <section className="card">
+              <h2>Why</h2>
+              <p>{b.note}</p>
+            </section>
+          )}
+        </div>
       </main>
     </>
   );
@@ -200,7 +232,13 @@ function Change({ booking: b, room, hotel, manager }: ChangeProps) {
       <Fragment key={[b.startsOn, b.endsOn, room.id, b.totalCents].join()}>
         <label>
           {b.status === "closed" ? "From" : "Arrives"}
-          <input name="arrive" type="date" required readOnly={!!b.arrivedAt} defaultValue={b.startsOn} />
+          <input
+            name="arrive"
+            type="date"
+            required
+            readOnly={!!b.arrivedAt}
+            defaultValue={b.startsOn}
+          />
         </label>
         <label>
           {b.status === "closed" ? "Open again on" : "Leaves"}
