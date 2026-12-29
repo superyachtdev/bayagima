@@ -5,6 +5,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   unique,
@@ -174,6 +175,7 @@ export const ratePeriods = sqliteTable(
  * `held` waits for the payment. `confirmed` is paid, or was taken by staff, who may collect the
  * money later. `closed` is not a guest: we keep the room empty, and `note` says why. It is here so
  * that it uses the same lock on nights. The others no longer hold any nights:
+ * `walk-in` is a bill for people at a table who don't stay here: it has no room and no nights.
  * `expired` was never paid, `clashed` lost its dates to Airbnb and was not charged, and
  * `cancelled` was called off by the guest or by us. The price and the terms stay as the guest agreed to them.
  */
@@ -188,7 +190,7 @@ export const bookings = sqliteTable(
     /** Empty until the booking is confirmed, so people who never paid get no profile. */
     guestId: text().references(() => guests.id, { onDelete: "set null" }),
     source: text({ enum: ["website", "staff"] }).notNull().default("website"),
-    status: text({ enum: ["held", "confirmed", "closed", "expired", "clashed", "cancelled"] }).notNull(),
+    status: text({ enum: ["held", "confirmed", "closed", "expired", "clashed", "cancelled", "walk-in"] }).notNull(),
     startsOn: text().notNull(),
     endsOn: text().notNull(),
     /**
@@ -387,6 +389,8 @@ export const charges = sqliteTable(
     takesOffId: integer().unique(),
     /** For food and drinks that were ordered: "order:line", see `order_items`. */
     orderLine: text().unique(),
+    /** Its price in rupees, in cents, when it came from the menu. The rest is worked out. */
+    lkr: integer(),
   },
   (t) => [index("charges_booking").on(t.bookingId), index("charges_day").on(t.day)],
 );
@@ -407,6 +411,9 @@ export const payments = sqliteTable(
     cents: integer().notNull(),
     /** Stripe's id of the payment, to compare the two. */
     stripePayment: text(),
+    /** The same in rupees, in cents, and the rate of that moment. Empty for payments on the website. */
+    lkr: integer(),
+    rate: real(),
   },
   (t) => [index("payments_booking").on(t.bookingId), index("payments_day").on(t.day)],
 );
@@ -509,19 +516,20 @@ export const roomIncome = sqliteTable(
 
 // ---------------------------------------------------------------- food and drinks
 
-/** What guests can order. Prices include all taxes. */
+/** What guests can order. Prices are in rupees, and include all taxes. */
 export const menuItems = sqliteTable("menu_items", {
   id: integer().primaryKey(),
   name: text().notNull(),
   about: text().notNull().default(""),
   /** Food goes to the kitchen, and drinks go to the bar. */
   kind: text({ enum: ["food", "drinks"] }).notNull(),
-  cents: integer().notNull(),
+  /** In cents of a rupee, so 150000 is LKR 1,500. */
+  lkr: integer().notNull(),
   soldOut: integer({ mode: "boolean" }).notNull().default(false),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
 
-/** An order for a guest in the house. Its lines go on the room bill at once. */
+/** An order for a guest in the house or a table. Its lines go on the bill at once. */
 export const orders = sqliteTable(
   "orders",
   {
@@ -555,6 +563,8 @@ export const orderItems = sqliteTable(
     status: text({ enum: ["new", "ready", "served", "cancelled"] })
       .notNull()
       .default("new"),
+    /** The price of one in rupees. 0 for orders from before the menu was in rupees. */
+    lkr: integer().notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.orderId, t.line] }), index("order_items_status").on(t.status)],
 );

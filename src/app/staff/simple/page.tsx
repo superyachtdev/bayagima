@@ -11,6 +11,7 @@ import { readRepairs, readRoomsToday } from "@/lib/housekeeping";
 import { readOrders } from "@/lib/orders";
 import type { Permission } from "@/lib/permissions";
 import { OWNER_ID } from "@/lib/staff";
+import { openTables } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -30,11 +31,12 @@ export default async function SimplePage() {
   const may = (p: Permission) => who.can.includes(p);
   const db = getDb();
   const today = todayInSriLanka();
-  const [day, rooms, orders, repairs] = await Promise.all([
+  const [day, rooms, orders, repairs, tables] = await Promise.all([
     may("check-in") ? readDay(db, today) : null,
     may("housekeeping") ? readRoomsToday(db, today) : null,
     may("orders") ? readOrders(db) : null,
     may("repairs") ? readRepairs(db) : null,
+    may("orders") ? openTables(db) : [],
   ]);
   const others = [
     ...(may("book") ? [{ href: "/staff/bookings/new", name: "New booking" }] : []),
@@ -84,6 +86,9 @@ export default async function SimplePage() {
                 </Big>
                 <Big href="/staff/simple/orders" icon="orders" name={W.orders}>
                   {W.ordersCount(orders.open.length)}
+                </Big>
+                <Big href="/staff/simple/tables" icon="money" name={W.outsideGuests}>
+                  {W.tablesCount(tables.length)}
                 </Big>
               </>
             )}

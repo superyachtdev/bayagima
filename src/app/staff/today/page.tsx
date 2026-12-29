@@ -22,8 +22,10 @@ import {
   specialDays,
   type StayInRoom,
 } from "@/lib/front-desk";
+import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday, type RoomToday } from "@/lib/housekeeping";
 import { money, stayLength } from "@/lib/rates";
+import { both, rupees, toRupees } from "@/lib/rupees";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Today" };
@@ -51,11 +53,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
   // The timer does this too. Here it also learns the address of the site.
   const url = await siteUrl();
   after(() => runClock(db, url).catch(() => console.error("The timer’s work failed")));
-  const [found, rooms, sold, latest] = await Promise.all([
+  const [found, rooms, sold, latest, { rupees: rate }] = await Promise.all([
     readDay(db, day),
     readRoomsToday(db, today),
     countNightsSold(db, { start: day, end: addDays(day, NIGHTS) }),
     findBookings(db, { limit: 5 }),
+    readSettings(db),
   ]);
   const { arriving, missing, leaving, overdue, staying, owing } = found;
   const isToday = day === today;
@@ -145,6 +148,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
             value={money(toGet, currency)}
             href={at(day, "owing")}
           >
+            {rate > 0 && `${rupees(toRupees(toGet, rate))}, `}
             {owing.length} {owing.length === 1 ? "open bill" : "open bills"}
           </Tile>
         </div>
@@ -169,6 +173,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
               rooms={isToday ? rooms : []}
               isToday={isToday}
               mayCheckIn={who.can.includes("check-in")}
+              rate={rate}
             />
           </section>
 
@@ -265,9 +270,11 @@ type StaysProps = {
   rooms: RoomToday[];
   isToday: boolean;
   mayCheckIn: boolean;
+  /** Rupees for one dollar. */
+  rate: number;
 };
 
-function Stays({ list, stays, rooms, isToday, mayCheckIn }: StaysProps) {
+function Stays({ list, stays, rooms, isToday, mayCheckIn, rate }: StaysProps) {
   if (stays.length === 0) return <p className="none">{NOBODY[list]}</p>;
   const short = (day: Day) => formatDay(day, { day: "numeric", month: "short" });
   return (
@@ -317,9 +324,9 @@ function Stays({ list, stays, rooms, isToday, mayCheckIn }: StaysProps) {
                 </td>
                 <td className="num" data-name="To pay">
                   {owed > 0
-                    ? money(owed, b.currency)
+                    ? both(owed, b.currency, rate)
                     : owed < 0
-                      ? `We owe ${money(-owed, b.currency)}`
+                      ? `We owe ${both(-owed, b.currency, rate)}`
                       : "Paid"}
                 </td>
                 <td className="num">

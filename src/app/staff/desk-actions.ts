@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Id, Money, no, yes, type Result } from "./forms";
+import { readPaid } from "./payment";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { charges, extras } from "@/db/schema";
@@ -230,52 +231,56 @@ export async function saveBillName(_: Result, form: FormData): Promise<Result> {
 export async function recordPayment(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("payments");
   const input = z
-    .object({
-      bill: Bill,
-      amount: Money.refine((cents) => cents > 0),
-      method: z.enum(["cash", "card machine", "bank transfer", "stripe"]),
-      way: z.enum(["in", "back"]),
-    })
+    .object({ bill: Bill, method: z.enum(["card machine", "stripe"]).default("card machine") })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the amount.");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
-  const { bill, amount, method, way } = input.data;
+  const { method } = input.data;
   const { booking } = stay;
   const db = getDb();
-  let cents = way === "in" ? amount : -amount;
+  const [{ bills }, { rupees }] = await Promise.all([readBills(db, booking), readSettings(db)]);
+  const bill = bills.find((b) => b.number === input.data.bill);
+  if (!bill) return no("That bill no longer exists.");
+  const paid = readPaid(form, bill, rupees, booking.currency);
+  if ("error" in paid) return no(paid.error);
+  let { cents, sum } = paid;
   let stripePayment: string | null = null;
 
   if (method === "stripe") {
     // Money only comes in through Stripe on the website. Going back, Stripe has to send it.
-    if (way === "in" || !who.can.includes("hotel-refunds")) {
+    if (cents > 0 || !who.can.includes("hotel-refunds")) {
       return no("Your login can’t refund a card.");
     }
     stripePayment = booking.stripePayment;
     const services = getServices(db);
-    if (!services || !stripePayment || bill !== 1) return no("This was not paid on the website.");
-    const [first] = (await readBills(db, booking)).bills;
-    if (amount > -first.owedCents) return no("That is more than we owe the guest.");
+    if (!services || !stripePayment || bill.number !== 1) {
+      return no("This was not paid on the website.");
+    }
     try {
       const key = `refund-${booking.id}-${booking.paidCents}`;
-      cents = -(await refundCard(services, stripePayment, amount, key));
+      cents = -(await refundCard(services, stripePayment, -cents, key));
     } catch (error) {
       console.error("Refund failed:", nameOf(error));
       return no("Stripe didn’t accept the refund. Check it in Stripe.");
     }
-    if (cents === 0) return no("Nothing is left of the card payment. Give it back another way.");
+    if (cents === 0) {
+      return no("Nothing is left of the card payment. Give it back on the card machine.");
+    }
+    sum = money(-cents, booking.currency);
   }
 
-  const payment = { bookingId: booking.id, bill, cents, method, who: who.name, stripePayment };
-  if (!(await takePayment(db, payment))) {
-    return no(
-      way === "in" ? "That is more than this bill still owes." : "That is more than we owe the guest.",
-    );
+  const inLkr = method === "stripe" ? {} : { lkr: paid.lkr, rate: rupees };
+  const payment = { bookingId: booking.id, bill: bill.number, cents, method, who: who.name };
+  if (!(await takePayment(db, { ...payment, ...inLkr, stripePayment }))) {
+    return no("The bill has just changed. Please look at it again.");
   }
-  const sum = money(Math.abs(cents), booking.currency);
-  const did = way === "in" ? "Took" : "Gave back";
-  await log(db, who, `${did} ${sum} for ${booking.reference}, by ${method}`);
-  return yes(`Saved. ${sum} ${way === "in" ? "received" : "given back"}.`);
+  await log(
+    db,
+    who,
+    `${cents > 0 ? "Took" : "Gave back"} ${sum} for ${booking.reference}, by ${method}`,
+  );
+  return yes(`Saved. ${sum} ${cents > 0 ? "received" : "given back"}.`);
 }
 
 // ---------------------------------------------------------------- invoices
@@ -284,23 +289,19 @@ export async function issueInvoice(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("invoices");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
-  const input = z
-    .object({ bill: Bill, rupees: z.coerce.number().min(0).max(10_000) })
-    .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("Please check the exchange rate.");
-  const { bill: number, rupees } = input.data;
+  const number = Bill.safeParse(form.get("bill"));
+  if (!number.success) return no("There is nothing on that bill.");
   const db = getDb();
   const [settings, { bills }] = await Promise.all([readSettings(db), readBills(db, stay.booking)]);
-  if (settings.confirmed && rupees === 0) {
-    return no("A tax invoice needs the amounts in rupees, so please enter today’s exchange rate.");
+  if (settings.confirmed && !settings.rupees) {
+    return no("A tax invoice needs the amounts in rupees, so a manager has to enter the exchange rate in Settings.");
   }
-  const bill = bills.find((b) => b.number === number);
+  const bill = bills.find((b) => b.number === number.data);
   if (!bill || bill.totalCents <= 0) return no("There is nothing on that bill.");
-  if (rupees !== settings.rupees) await saveSettings(db, { rupees });
   const { booking, room, type } = stay;
   const day = (d: string) => formatDay(d, { day: "numeric", month: "short", year: "numeric" });
   const line = `${room?.name ?? type.name}, ${stayLength(booking)}, ${booking.sameDay ? day(booking.startsOn) : `${day(booking.startsOn)} to ${day(booking.endsOn)}`}`;
-  const made = await makeInvoice(db, booking, bill, line, { ...settings, rupees }, who.name);
+  const made = await makeInvoice(db, booking, bill, line, settings, who.name);
   if (!made) return no("The bill has just changed. Please look at it again.");
   await log(db, who, `Made invoice ${made.serial} for ${booking.reference}`);
   redirect(`/staff/bookings/${booking.id}/invoice/${made.number}`);
@@ -382,6 +383,17 @@ export async function saveInvoiceSettings(_: Result, form: FormData): Promise<Re
     `Saved the invoice settings: service ${service}%, other tax ${otherTax}%, VAT ${vat}%, ${confirmed ? "confirmed" : "not confirmed"}`,
   );
   return yes("Saved. New invoices use this. Old ones stay as they are.");
+}
+
+export async function saveRate(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("settings");
+  // Nobody means 3 or 30000 rupees for a dollar.
+  const rate = z.coerce.number().min(50).max(2000).safeParse(form.get("rupees"));
+  if (!rate.success) return no("Please check the rate. It is the rupees for one dollar, such as 300.");
+  const db = getDb();
+  await saveSettings(db, { rupees: rate.data });
+  await log(db, who, `Set the exchange rate to ${rate.data} rupees for one dollar`);
+  return yes("Saved. Bills that are paid already keep their old rate.");
 }
 
 export async function saveExtra(_: Result, form: FormData): Promise<Result> {

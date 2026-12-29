@@ -45,6 +45,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
       <KeepFresh seconds={15} />
       <main>
         <Head title="Orders" about={mine.length > 0 ? `${mine.length} open` : undefined}>
+          <Link href="/staff/simple/tables" className="as-button plain">
+            Outside guests
+          </Link>
           <Link href="/staff/orders/menu" className="as-button plain">
             Menu
           </Link>

@@ -182,14 +182,14 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Emails | Emails around a stay, and news to people who agreed |
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
 | Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
-| Orders | Food and drinks for guests in the house. Staff order on a phone, the kitchen and the bar see it, and it goes on the room bill |
+| Orders | Food and drinks. Staff order on a phone, and the kitchen and the bar see it. It goes on the room bill, or on the bill of a table for outside guests |
 | Repairs | Faults, with a photo |
 | Rooms | Room types, rooms and the opening date |
 | Rates | Peak, off-peak and own prices, longer stays, terms |
 | Close the day | The day's income and payments, compared with the cash and with Stripe |
 | Reports | Rooms sold, average price, income, taxes and payments by month, with a download. Also a CSV of all income by category between two dates, hotel and villa (`src/lib/income.ts`) |
 | Guest register | Everyone written down at check-in, with a download for the authorities |
-| Settings | Extras and their prices, taxes, invoice details, how long to keep passport details |
+| Settings | The exchange rate for rupees, extras and their prices, taxes, invoice details, how long to keep passport details |
 | Groups | What each group of staff can see and do (only the owner) |
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
@@ -205,6 +205,9 @@ How it fits together:
 - Guests book a room type. The site picks the room that leaves the fewest odd gaps (`src/lib/rooms.ts`), and staff can move them.
 - What staff do with bookings is in `src/lib/front-desk.ts`, and guest profiles are in `src/lib/guests.ts`.
 - Lines on a bill and payments are only ever added. A mistake is taken off with a second line, and an invoice locks its bill until a credit note cancels it (`src/lib/bills.ts`).
+- The books are in dollars. The menu is in rupees, and every bill shows both with the rate from Settings. A payment stores its rate, so a paid bill never changes (`src/lib/rupees.ts`).
+- An outside guest has no room. Their table is a booking with the status `walk-in`, so bills, payments and reports work the same (`src/lib/tables.ts`).
+- Staff only take the card machine. Cash and bank transfers from before stay readable.
 - Closing a day stores its report. Whatever is added later counts for the next day, so a closed day never changes (`src/lib/day-close.ts`).
 
 ### When the internet is down

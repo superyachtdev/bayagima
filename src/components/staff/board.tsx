@@ -9,7 +9,8 @@ import { ResultForm } from "./result-form";
 import { State, type Look } from "./state";
 import { addDays, formatDay, nightsBetween, type Day } from "@/lib/dates";
 import type { Permission } from "@/lib/permissions";
-import { countNights, money } from "@/lib/rates";
+import { countNights } from "@/lib/rates";
+import { both } from "@/lib/rupees";
 import { barOnTimeline } from "@/lib/rooms";
 
 export type BoardStay = {
@@ -34,7 +35,15 @@ export type BoardStay = {
 };
 type BoardRoom = { key: string; name: string; cleaning: "dirty" | "clean" | "checked" };
 type Type = { id: string; name: string; free: number[]; prices: number[]; rooms: BoardRoom[] };
-type Props = { can: Permission[]; today: Day; days: Day[]; types: Type[]; stays: BoardStay[] };
+type Props = {
+  can: Permission[];
+  today: Day;
+  days: Day[];
+  types: Type[];
+  stays: BoardStay[];
+  /** Rupees for one dollar. */
+  rate: number;
+};
 
 /** Nights that someone marks in an empty row, by their number in the calendar. */
 type Pick = { room: string; first: number; last: number };
@@ -57,7 +66,7 @@ const canMove = (s: BoardStay, can: Permission[]) =>
     ? can.includes("close-rooms")
     : (s.look === "confirmed" || s.look === "in") && can.includes("book");
 
-export function Board({ can, today, days, types, stays }: Props) {
+export function Board({ can, today, days, types, stays, rate }: Props) {
   const router = useRouter();
   const [side, setSide] = useState<Side | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -340,7 +349,7 @@ export function Board({ can, today, days, types, stays }: Props) {
       {side && (side.show !== "stay" || stay) && (
         <Panel key={JSON.stringify(side)} close={close}>
           {side.show === "stay" && stay && (
-            <StayCard can={can} stay={stay} room={nameOf(stay.room)} today={today} />
+            <StayCard can={can} stay={stay} room={nameOf(stay.room)} today={today} rate={rate} />
           )}
           {side.show === "pick" && (
             <PickCard
@@ -409,12 +418,12 @@ function Panel({ close, children }: { close: () => void; children: React.ReactNo
   );
 }
 
-type StayProps = { can: Permission[]; stay: BoardStay; room: string; today: Day };
+type StayProps = { can: Permission[]; stay: BoardStay; room: string; today: Day; rate: number };
 
-function StayCard({ can, stay: s, room, today }: StayProps) {
+function StayCard({ can, stay: s, room, today, rate }: StayProps) {
   const href = `/staff/bookings/${s.id}`;
   const isClosed = s.look === "closed";
-  const say = (cents: number) => money(cents, s.currency);
+  const say = (cents: number) => both(cents, s.currency, rate);
   return (
     <>
       <StateOf look={s.look} />

@@ -79,13 +79,12 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
       id: z.uuid(),
       refund: z.union([z.literal("").transform(() => null), Money]),
       everything: z.literal("on").optional(),
-      by: z.enum(["cash", "bank transfer"]).default("cash"),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please enter the amount to refund, or 0.");
 
   const db = getDb();
-  const { id, by } = input.data;
+  const { id } = input.data;
   const before = await readBooking(db, id);
   const needs = before?.roomTypeId === VILLA ? "villa-refunds" : "hotel-refunds";
   if (!before || !who.can.includes(needs)) return no("Your login can’t cancel this booking.");
@@ -106,7 +105,7 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
       }
     }
     if (refund === null) return no("Please enter the amount to refund, or 0.");
-    done = await cancelBooking({ db, stripe }, id, refund, { who: who.name, method: by });
+    done = await cancelBooking({ db, stripe }, id, refund, { who: who.name, method: "card machine" });
     if (!done) {
       return no(
         "That didn’t work. The refund can’t be more than the guest paid, and a guest who has checked in checks out instead.",
@@ -127,7 +126,7 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
       : "";
   if (done.byHand === 0) return yes(`Cancelled. Refund: ${refunded}.${held}`);
   const byHand = money(done.byHand, booking.currency);
-  return yes(`Cancelled. Please give ${byHand} back to the guest yourself, by bank or in cash.${held}`);
+  return yes(`Cancelled. Please give ${byHand} back to the guest on the card machine.${held}`);
 }
 
 // ---------------------------------------------------------------- rates

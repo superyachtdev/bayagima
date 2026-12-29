@@ -10,6 +10,7 @@ const NAMES = {
   expired: "Never paid",
   clashed: "Not possible, not charged",
   cancelled: "Cancelled",
+  "walk-in": "Outside guest",
 };
 export type Look = keyof typeof NAMES;
 

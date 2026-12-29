@@ -7,27 +7,39 @@ import { Id, Money, no, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { menuItems } from "@/db/schema";
-import { readBills } from "@/lib/bills";
+import { owedOf, readBills } from "@/lib/bills";
 import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
 import { cancelLine, moveOrder, placeOrder, readMenu, undoOrder } from "@/lib/orders";
+import { readSettings } from "@/lib/hotel-settings";
+import { fromRupees, rupees } from "@/lib/rupees";
 import { log } from "@/lib/staff";
+import { openTable, readTable } from "@/lib/tables";
 
 /** Food and drink orders, and the menu. */
 
 const text = (max: number) => z.string().trim().max(max).default("");
 
+/** For a guest in the house (`id`), for a new table (`table`), or for a table with a bill (`tab`). */
 export async function sendOrder(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("orders");
   const input = z
-    .object({ order: z.uuid(), id: z.uuid(), place: text(80), note: text(300) })
+    .object({
+      order: z.uuid(),
+      id: z.uuid().optional(),
+      tab: z.uuid().optional(),
+      table: text(20).transform((name) => name.replace(/^table\s*/i, "")),
+      place: text(80),
+      note: text(300),
+    })
     .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("Please choose the room.");
-  const { order, id, place, note } = input.data;
+  if (!input.success) return no("Please choose the room or the table.");
+  const { order, id, tab, table, place, note } = input.data;
+  if (!id && !tab && !table) return no("Please enter the table number.");
   const db = getDb();
-  const [inHouse, menu] = await Promise.all([guestsInHouse(db, todayInSriLanka()), readMenu(db)]);
-  const stay = inHouse.find((s) => s.booking.id === id);
-  if (!stay) return no("That guest has checked out.");
+  const [menu, settings] = await Promise.all([readMenu(db), readSettings(db)]);
+  const rate = settings.rupees;
+  if (!rate) return no("The exchange rate is missing. Ask a manager to enter it in Settings.");
 
   const lines = [];
   for (const item of menu) {
@@ -35,22 +47,43 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
     if (!count.success) return no(`Please check how many of ${item.name}.`);
     if (count.data === 0) continue;
     if (item.soldOut) return no(`${item.name} has just sold out.`);
-    const { name, kind, cents } = item;
-    lines.push({ name, kind, cents, count: count.data });
+    const { name, kind, lkr } = item;
+    lines.push({ name, kind, lkr, cents: fromRupees(lkr, rate), count: count.data });
   }
   if (lines.length === 0) return no("Please choose something from the menu.");
 
-  // The first bill without an invoice, or a new one.
-  const { bills } = await readBills(db, stay.booking);
-  const last = Math.max(...bills.map((b) => b.number));
-  const bill = bills.find((b) => !b.invoice)?.number ?? last + 1;
-  const { booking, room } = stay;
-  const details = { id: order, bookingId: id, room: room.name, place, note, who: who.name };
-  if (!(await placeOrder(db, details, bill, lines))) {
+  let payer: { id: string; name: string; room: string; place: string; bill: number };
+  if (id) {
+    const stay = (await guestsInHouse(db, todayInSriLanka())).find((s) => s.booking.id === id);
+    if (!stay) return no("That guest has checked out.");
+    // The first bill without an invoice, or a new one.
+    const { bills } = await readBills(db, stay.booking);
+    const last = Math.max(...bills.map((b) => b.number));
+    const bill = bills.find((b) => !b.invoice)?.number ?? last + 1;
+    payer = { id, name: stay.booking.reference, room: stay.room.name, place, bill };
+  } else {
+    // A new bill has the number of its first order, so sending that twice makes one bill.
+    if (!tab) await openTable(db, order, table);
+    const found = await readTable(db, tab ?? order);
+    if (!found) return no("That table no longer exists.");
+    if (tab && owedOf(found) === 0) {
+      return no("That bill is paid already. Please go back and start a new one for the table.");
+    }
+    payer = { id: found.id, name: found.name, room: "Outside guest", place: found.name, bill: 1 };
+  }
+  const details = {
+    id: order,
+    bookingId: payer.id,
+    room: payer.room,
+    place: payer.place,
+    note,
+    who: who.name,
+  };
+  if (!(await placeOrder(db, details, payer.bill, lines))) {
     return no("That didn’t work, so nothing was ordered. Please try again.");
   }
   const what = lines.map((l) => `${l.count} ${l.name}`).join(", ");
-  await log(db, who, `Ordered ${what} for ${booking.reference}`);
+  await log(db, who, `Ordered ${what} for ${payer.name}`);
   redirect(form.get("simple") === "on" ? `/staff/simple/sent?order=${order}` : "/staff/orders");
 }
 
@@ -130,13 +163,13 @@ export async function saveMenuItem(_: Result, form: FormData): Promise<Result> {
       name: text(80).pipe(z.string().min(1)),
       about: text(200),
       kind: z.enum(["food", "drinks"]),
-      cents: Money.refine((cents) => cents > 0),
+      lkr: Money.refine((lkr) => lkr > 0),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the name and the price.");
   if (id.success) await db.update(menuItems).set(input.data).where(eq(menuItems.id, id.data));
   else await db.insert(menuItems).values(input.data);
-  const price = (input.data.cents / 100).toFixed(2);
+  const price = rupees(input.data.lkr);
   await log(db, who, `${id.success ? "Changed" : "Added"} ${input.data.name}, ${price}, on the menu`);
   return yes("Saved.");
 }

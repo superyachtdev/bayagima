@@ -10,6 +10,7 @@ import { releaseOldHolds } from "@/lib/bookings";
 import { addDays, todayInSriLanka, leavesOn } from "@/lib/dates";
 import { staysBetween } from "@/lib/front-desk";
 import { HOTEL, readHotel } from "@/lib/hotel";
+import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday } from "@/lib/housekeeping";
 import { getServices } from "@/lib/offer";
 import { readRoomTypes } from "@/lib/rate-store";
@@ -28,10 +29,11 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
   const query = await searchParams;
   const from = z.iso.date().catch(addDays(today, -1)).parse(query.from);
   const length = Number(z.enum(["7", "14", "30"]).catch("14").parse(query.days));
-  const [{ types }, rates, clean, found] = await Promise.all([
+  const [{ types }, rates, clean, { rupees }, found] = await Promise.all([
     readHotel(db),
     readRoomTypes(db, HOTEL),
     readRoomsToday(db, today),
+    readSettings(db),
     // From the night before, for guests who leave on the first day.
     staysBetween(db, { start: addDays(from, -1), end: addDays(from, length) }),
   ]);
@@ -64,6 +66,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
       <main className="wide">
         <Board
           can={who.can}
+          rate={rupees}
           key={`${from}${length}`}
           today={today}
           days={days}

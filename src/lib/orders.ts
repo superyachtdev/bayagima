@@ -5,7 +5,7 @@ import { bookings, charges, guests, menuItems, orderItems, orders } from "@/db/s
 import { addUp, businessDay, isUnlocked, running, takeOff } from "./bills";
 import { todayInSriLanka } from "./dates";
 
-/** Food and drinks for guests in the house. What they order is on their bill at once. */
+/** Food and drinks for guests in the house and at tables. What they order is on their bill at once. */
 
 export type MenuItem = typeof menuItems.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
@@ -19,7 +19,9 @@ export const readMenu = (db: Db) =>
     .orderBy(desc(menuItems.kind), asc(menuItems.id));
 
 type NewOrder = Omit<typeof orders.$inferInsert, "at">;
-export type NewLine = Pick<OrderItem, "name" | "kind" | "cents" | "count">;
+export type NewLine = Pick<OrderItem, "name" | "kind" | "cents" | "count"> & {
+  lkr?: number;
+};
 
 /**
  * Sends an order and puts it on the given bill, both or neither. Sending the same id again
@@ -50,7 +52,7 @@ export async function placeOrder(
       .insert(orderItems)
       .select(
         sql`select ${id}, value ->> 'line', value ->> 'name', value ->> 'kind', value ->> 'cents',
-          value ->> 'count', 'new' from json_each(${items}) where ${isMine}`,
+          value ->> 'count', 'new', coalesce(value ->> 'lkr', 0) from json_each(${items}) where ${isMine}`,
       )
       .onConflictDoNothing(),
     db
@@ -58,7 +60,7 @@ export async function placeOrder(
       .select(
         sql`select null, ${bookingId}, ${bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
           ${who}, kind, name || case when count > 1 then ' × ' || count else '' end,
-          cents * count, null, order_id || ':' || line
+          cents * count, null, order_id || ':' || line, nullif(lkr * count, 0)
           from ${orderItems} where ${orderItems.orderId} = ${id} and ${isMine}`,
       )
       .onConflictDoNothing(),

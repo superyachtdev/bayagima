@@ -13,11 +13,11 @@ export const yes = (message: string): Result => {
 };
 
 export const Id = z.coerce.number().int().positive();
-/** "1,039" or "1039.50" typed by a person, as cents. */
+/** "1,039", "1039.50" or "Rs 1,500" typed by a person, as cents. */
 export const Money = z
   .string()
   .trim()
-  .transform((value) => value.replace(/[$,\s]/g, ""))
+  .transform((value) => value.replace(/lkr|rs\.?|[$,\s]/gi, ""))
   .pipe(z.string().regex(/^\d{1,6}(\.\d{1,2})?$/))
   .transform((value) => Math.round(Number(value) * 100));
 export const Price = Money.refine((cents) => cents >= 100);

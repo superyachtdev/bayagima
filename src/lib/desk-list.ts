@@ -201,7 +201,7 @@ ${
 <li>Work from this list, and write down everything below as it happens, with the time.</li>
 <li>Only give a new guest a room that is empty above, and only for nights before it is needed again. The website may still be selling rooms. If this lasts, ask the person above to open Rates on a phone and turn off “Take bookings on the website”.</li>
 <li>Copy the passports of new guests on paper, and lock the copies away.</li>
-<li>Take cash, or cards on the card machine if it has its own connection. Never write down a card number.</li>
+<li>Take cards on the card machine if it has its own connection. If not, write down what they owe and how to reach them. Never write down a card number.</li>
 <li>When it is back, enter everything from the top down, and tick each line. New bookings come first, then check-ins, extras, payments and check-outs. Close the day only after that.</li>
 </ol>
 <h2>Guests who came, left or moved</h2>
@@ -209,7 +209,7 @@ ${empty(["Time", "Guest", "Room", "What happened", "Nights", "Entered"], 10)}
 <h2>Extras and orders</h2>
 ${empty(["Time", "Room", "What", "Amount", "By", "Entered"], 14)}
 <h2>Money</h2>
-${empty(["Time", "Guest or room", "Amount", "Cash or card", "By", "Entered"], 10)}
+${empty(["Time", "Guest or room", "Amount", "Card machine", "By", "Entered"], 10)}
 </section>
 </body>
 </html>`;

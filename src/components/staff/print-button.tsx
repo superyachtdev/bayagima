@@ -1,7 +1,9 @@
 "use client";
 
-export const PrintButton = () => (
-  <button type="button" onClick={() => window.print()}>
-    Print or save as PDF
+import { Icon } from "./icon";
+
+export const PrintButton = ({ label = "Print or save as PDF" }: { label?: string }) => (
+  <button type="button" className="plain" onClick={() => window.print()}>
+    <Icon name="print" /> {label}
   </button>
 );

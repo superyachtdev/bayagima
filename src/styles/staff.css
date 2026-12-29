@@ -1516,7 +1516,56 @@
   }
 }
 
+.bill-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* The bill for a guest. It is only on paper, see slip.tsx. */
+.guest-bill {
+  display: none;
+}
+
 @media print {
+  .adm main:has(> .guest-bill) > :not(.guest-bill) {
+    display: none;
+  }
+  .adm main > .guest-bill {
+    display: block;
+    max-width: 130mm;
+    color: #000;
+    font-size: 12pt;
+  }
+  .guest-bill section + section {
+    break-before: page;
+  }
+  .adm .guest-bill h1 {
+    font-size: 16pt;
+  }
+  .adm .guest-bill p {
+    max-width: none;
+    margin: 6pt 0;
+  }
+  .guest-bill table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .guest-bill td {
+    padding: 4pt 0;
+    border-top: 1px solid #999;
+    vertical-align: top;
+  }
+  .guest-bill td:last-child {
+    padding-left: 10pt;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .guest-bill tfoot tr:is(:first-child, :last-child) {
+    font-weight: 700;
+  }
   .side,
   .topline,
   .thumb,

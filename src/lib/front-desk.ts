@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
 import { isOwing, isUnlocked, owedOf } from "./bills";
@@ -506,7 +506,7 @@ export async function readStay(db: Db, id: string) {
   ]);
   if (!booking) return null;
   const [type] = await db.select().from(roomTypes).where(eq(roomTypes.id, booking.roomTypeId));
-  if (type?.propertyId !== HOTEL) return null;
+  if (type?.propertyId !== HOTEL || booking.status === "walk-in") return null;
   return { booking, type, room: inRooms.at(-1)?.room ?? null };
 }
 
@@ -541,7 +541,7 @@ export function findBookings(
   ) => sql`instr(lower(${column}), ${wanted}) > 0`;
   const confirmed = eq(bookings.status, "confirmed");
   const shown = {
-    all: ne(bookings.status, "closed"),
+    all: notInArray(bookings.status, ["closed", "walk-in"]),
     coming: and(confirmed, isNull(bookings.arrivedAt)),
     in: and(confirmed, isNotNull(bookings.arrivedAt), isNull(bookings.leftAt)),
     out: and(confirmed, isNotNull(bookings.leftAt)),
