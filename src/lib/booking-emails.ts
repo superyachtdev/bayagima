@@ -238,7 +238,7 @@ export function forUs(b: Booking, room: string, url: string, to: string[]): Emai
     ],
     link: ["Open in the backend", isVilla ? `${url}/staff` : `${url}/staff/bookings/${b.id}`],
     end: isVilla
-      ? "Airbnb closes these nights when it next reads our calendar, in about three hours. Reply to this email to write to the guest."
+      ? "Airbnb closes these nights when it next hears from us. Villa dates in the backend shows when. Reply to this email to write to the guest."
       : "Reply to this email to write to the guest.",
   };
   return {
@@ -286,7 +286,7 @@ export function cancelledForUs(b: Booking, room: string, url: string, to: string
       ],
       link: ["Open in the backend", isVilla ? `${url}/staff` : `${url}/staff/bookings/${b.id}`],
       end: isVilla
-        ? "Airbnb opens these nights when it next reads our calendar, in about three hours. Reply to this email to write to the guest."
+        ? "Airbnb opens these nights when it next hears from us. Villa dates in the backend shows when. Reply to this email to write to the guest."
         : "Reply to this email to write to the guest.",
     }),
   };
