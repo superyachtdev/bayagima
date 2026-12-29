@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { saveExtra, saveInvoiceSettings } from "../desk-actions";
+import { saveExtra, saveInvoiceSettings, saveRate } from "../desk-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -30,6 +30,29 @@ export default async function SettingsPage() {
             </Link>
           )}
         </Head>
+
+        <section className="card" id="rate">
+          <h2>Exchange rate</h2>
+          <p>
+            The menu is in rupees, and rooms are in dollars. Staff see both everywhere, worked out
+            with this rate. Bills that are paid already keep the rate they were paid at.
+          </p>
+          <ResultForm action={saveRate} className="row">
+            <label>
+              Rupees for one US dollar
+              <input
+                name="rupees"
+                type="number"
+                min={50}
+                max={2000}
+                step="0.01"
+                required
+                defaultValue={s.rupees || undefined}
+              />
+            </label>
+            <button>Save</button>
+          </ResultForm>
+        </section>
 
         <section className="card">
           <h2>Extras</h2>

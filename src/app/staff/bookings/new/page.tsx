@@ -11,9 +11,11 @@ import { addDays, nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { ENTER_LATE } from "@/lib/front-desk";
 import { readGuest } from "@/lib/guests";
 import { freeUnitsByType, HOTEL, readHotel } from "@/lib/hotel";
+import { readSettings } from "@/lib/hotel-settings";
 import { getStripe } from "@/lib/stripe";
 import { readRoomTypes } from "@/lib/rate-store";
-import { money, quote } from "@/lib/rates";
+import { quote } from "@/lib/rates";
+import { both } from "@/lib/rupees";
 
 export const metadata: Metadata = { title: "New booking" };
 
@@ -111,7 +113,11 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
   const sameDay = arrive === leave;
   const until = sameDay ? addDays(arrive, 1) : leave;
   const db = getDb();
-  const [{ types }, rates] = await Promise.all([readHotel(db), readRoomTypes(db, HOTEL)]);
+  const [{ types }, rates, { rupees }] = await Promise.all([
+    readHotel(db),
+    readRoomTypes(db, HOTEL),
+    readSettings(db),
+  ]);
   const free = await freeUnitsByType(
     db,
     types.map((type) => type.id),
@@ -123,7 +129,7 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
     const found = rates.find((r) => r.room.id === type.id);
     if (units.length === 0 || !found) return [];
     const price = quote(found.rates, arrive, until);
-    return [{ type, units, price: money(price.totalCents, type.currency) }];
+    return [{ type, units, price: both(price.totalCents, type.currency, rupees) }];
   });
   if (choices.length === 0) return <p className="bad">No room is free for all of those nights.</p>;
 

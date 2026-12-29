@@ -3,27 +3,36 @@ import { requireStaff } from "../../session";
 import { EasyPage } from "@/components/simple/easy";
 import { OrderSteps } from "@/components/simple/order-steps";
 import { W } from "@/components/simple/words";
+import { NoRate } from "@/components/staff/no-rate";
 import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
+import { readSettings } from "@/lib/hotel-settings";
 import { readMenu } from "@/lib/orders";
+import { readOpenBills } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Take an order" };
 
-export default async function OrderPage() {
+export default async function OrderPage({ searchParams }: PageProps<"/staff/simple/order">) {
   const who = await requireStaff("orders");
   const db = getDb();
-  const [stays, menu] = await Promise.all([guestsInHouse(db, todayInSriLanka()), readMenu(db)]);
+  const { rupees: rate } = await readSettings(db);
+  const [stays, menu, tables, query] = await Promise.all([
+    guestsInHouse(db, todayInSriLanka()),
+    readMenu(db),
+    readOpenBills(db, rate),
+    searchParams,
+  ]);
   const groups = (["drinks", "food"] as const).map((kind) => ({
     name: W[kind],
     items: menu
       .filter((item) => item.kind === kind)
-      .map(({ id, name, about, cents, soldOut }) => ({ id, name, about, cents, soldOut })),
+      .map(({ id, name, about, lkr, soldOut }) => ({ id, name, about, lkr, soldOut })),
   }));
   return (
     <EasyPage who={who} title={W.takeOrder}>
-      {stays.length === 0 ? (
-        <p className="bad">{W.nobodyHere}</p>
+      {!rate ? (
+        <NoRate maySet={who.can.includes("settings")} />
       ) : (
         <OrderSteps
           stays={stays.map(({ booking, room, allergies }) => ({
@@ -33,7 +42,10 @@ export default async function OrderPage() {
             allergies,
           }))}
           groups={groups.filter((group) => group.items.length > 0)}
-          currency={stays[0].booking.currency}
+          tables={tables.map(({ table, owed }) => ({ id: table.id, name: table.name, owed }))}
+          rate={rate}
+          outside={query.for === "outside"}
+          tab={typeof query.tab === "string" ? query.tab : undefined}
         />
       )}
     </EasyPage>

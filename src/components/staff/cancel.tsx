@@ -26,7 +26,8 @@ export function Cancel({ booking: b, today }: { booking: Booking; today: Day }) 
             </label>
             <label className="tick">
               <input type="checkbox" name="everything" />
-              It is our fault, so refund all {money(b.paidCents, b.currency)} and pay the fee ourselves
+              It is our fault, so refund all {money(b.paidCents, b.currency)} and pay the fee
+              ourselves
             </label>
           </>
         ) : (
@@ -36,13 +37,7 @@ export function Cancel({ booking: b, today }: { booking: Booking; today: Day }) 
           </label>
         )}
         {b.roomTypeId !== VILLA && b.paidCents > 0 && (
-          <label>
-            What was not paid on the website goes back
-            <select name="by">
-              <option value="cash">in cash</option>
-              <option value="bank transfer">by bank transfer</option>
-            </select>
-          </label>
+          <p>What was not paid on the website goes back on the card machine.</p>
         )}
         <button className="stop">Cancel the booking and refund</button>
       </ResultForm>

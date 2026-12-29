@@ -8,6 +8,7 @@ import { W } from "@/components/simple/words";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { readOrders } from "@/lib/orders";
+import { readTable } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Order sent" };
 
@@ -18,6 +19,7 @@ export default async function SentPage({ searchParams }: PageProps<"/staff/simpl
   const found = [...open, ...done].find(({ order }) => order.id === id);
   if (!found) redirect("/staff/simple/orders");
   const { order, lines } = found;
+  const table = await readTable(getDb(), order.bookingId);
   const left = lines.filter((l) => l.status !== "cancelled");
   return (
     <EasyPage who={who}>
@@ -32,6 +34,11 @@ export default async function SentPage({ searchParams }: PageProps<"/staff/simpl
         <h1>{W.notSentAnyMore}</h1>
       )}
       <div className="easy__turns">
+        {table && (
+          <Link href={`/staff/simple/tables/${table.id}`} className="as-button plain">
+            {W.tableBill(table.name)}
+          </Link>
+        )}
         <Link href="/staff/simple/order" className="as-button">
           {W.anotherOrder}
         </Link>

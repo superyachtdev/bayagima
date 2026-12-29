@@ -9,7 +9,9 @@ import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
 import { formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { findBookings, PER_PAGE, SHOWS, type Show } from "@/lib/front-desk";
+import { readSettings } from "@/lib/hotel-settings";
 import { money, stayLength } from "@/lib/rates";
+import { both } from "@/lib/rupees";
 
 export const metadata: Metadata = { title: "Bookings" };
 
@@ -29,7 +31,11 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
   const search = z.string().trim().max(120).catch("").parse(query.q);
   const show = z.enum(SHOWS).catch("all").parse(query.show);
   const page = z.coerce.number().int().min(1).max(1000).catch(1).parse(query.page);
-  const found = await findBookings(getDb(), { search, show, page });
+  const db = getDb();
+  const [found, { rupees: rate }] = await Promise.all([
+    findBookings(db, { search, show, page }),
+    readSettings(db),
+  ]);
   const rows = found.slice(0, PER_PAGE);
   const at = (to: { show?: Show; page?: number }) => {
     const parts = new URLSearchParams({
@@ -125,8 +131,8 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
                           : owedOf(b) === 0
                             ? "Paid"
                             : owedOf(b) < 0
-                              ? `We owe ${money(-owedOf(b), b.currency)}`
-                              : money(owedOf(b), b.currency)}
+                              ? `We owe ${both(-owedOf(b), b.currency, rate)}`
+                              : both(owedOf(b), b.currency, rate)}
                       </td>
                     </tr>
                   ))}

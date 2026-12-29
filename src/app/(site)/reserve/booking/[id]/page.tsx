@@ -45,7 +45,7 @@ export default async function BookingPage({
   const db = getDb();
   let booking = await readBooking(db, id);
   // A room we closed ourselves is not a booking.
-  if (!booking || booking.status === "closed") notFound();
+  if (!booking || ["closed", "walk-in"].includes(booking.status)) notFound();
 
   const services = getServices();
   if (booking.status === "held" && services) {

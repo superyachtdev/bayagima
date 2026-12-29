@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { money } from "@/lib/rates";
+import { fromRupees, rupees } from "@/lib/rupees";
 
-type Item = { id: number; name: string; about: string; cents: number; soldOut: boolean };
-type Props = { groups: { name: string; items: Item[] }[]; currency: string };
+type Item = { id: number; name: string; about: string; lkr: number; soldOut: boolean };
+type Props = { groups: { name: string; items: Item[] }[]; rate: number };
 
 /** The menu with a count for each item, and the button that sends the order. */
-export function OrderLines({ groups, currency }: Props) {
+export function OrderLines({ groups, rate }: Props) {
   const [counts, setCounts] = useState<Record<number, number>>({});
   const items = groups.flatMap((group) => group.items);
-  const total = items.reduce((sum, item) => sum + item.cents * (counts[item.id] ?? 0), 0);
+  const total = items.reduce((sum, item) => sum + item.lkr * (counts[item.id] ?? 0), 0);
   const pieces = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const add = (id: number, step: number) =>
     setCounts((now) => ({ ...now, [id]: Math.min(Math.max((now[id] ?? 0) + step, 0), 50) }));
@@ -26,7 +27,7 @@ export function OrderLines({ groups, currency }: Props) {
               return (
                 <li key={item.id} className="dish">
                   <span>
-                    {item.name}, {money(item.cents, currency)}
+                    {item.name}, {rupees(item.lkr)}
                     {item.about && (
                       <>
                         <br />
@@ -71,7 +72,9 @@ export function OrderLines({ groups, currency }: Props) {
       </label>
       <div className="send">
         <button disabled={pieces === 0}>
-          {pieces === 0 ? "Choose something" : `Send ${pieces}, ${money(total, currency)}`}
+          {pieces === 0
+            ? "Choose something"
+            : `Send ${pieces}, ${rupees(total)} (${money(fromRupees(total, rate), "usd")})`}
         </button>
       </div>
     </>

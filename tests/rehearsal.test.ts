@@ -15,6 +15,7 @@ import { freeUnitsByType, HOTEL, readHotel } from "@/lib/hotel";
 import { HotelSettings } from "@/lib/hotel-settings";
 import { readRoomsToday, setCleaning } from "@/lib/housekeeping";
 import { placeOrder, readMenu } from "@/lib/orders";
+import { fromRupees } from "@/lib/rupees";
 import { readRoomType, saveRoomType } from "@/lib/rate-store";
 import { quote } from "@/lib/rates";
 import { FakeStripe } from "./fake-stripe";
@@ -143,13 +144,14 @@ async function eat(id: string, room: string, now: Date) {
   const menu = await readMenu(db);
   const item = menu[dice(menu.length)];
   const count = 1 + dice(3);
-  const { name, kind, cents } = item;
+  const { name, kind, lkr } = item;
+  const cents = fromRupees(lkr, 300);
   expect(
     await placeOrder(
       db,
       { id: crypto.randomUUID(), bookingId: id, room, place: "Pool", note: "", who: "Pool" },
       1,
-      [{ name, kind, cents, count }],
+      [{ name, kind, cents, lkr, count }],
       now,
     ),
   ).toBe(true);

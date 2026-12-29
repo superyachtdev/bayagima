@@ -13,12 +13,13 @@ import {
   rooms,
   roomTypes,
 } from "@/db/schema";
-import type { Charge, Method } from "./bills";
+import { owedOf, type Charge, type Method } from "./bills";
 import { nameOf } from "./bookings";
 import { addDays, nightsBetween, type Day } from "./dates";
 import { HOTEL } from "./hotel";
 import type { HotelSettings } from "./hotel-settings";
 import { money } from "./rates";
+import { openTables } from "./tables";
 import { taxesInside, type TaxParts } from "./taxes";
 
 /** How some days went. Money is in cents, and `end` is the last day, not the morning after. */
@@ -378,9 +379,10 @@ export async function readClosing(
   days: { start: Day; end: Day },
   settings: HotelSettings,
 ) {
-  const [{ report }, looseEnds, mismatches, [type]] = await Promise.all([
+  const [{ report }, looseEnds, tables, mismatches, [type]] = await Promise.all([
     readReport(db, days, settings),
     readLooseEnds(db, days.end),
+    openTables(db, days.end),
     stripe
       ? compareWithStripe(db, stripe, days).catch((error: unknown) => {
           console.error("Could not compare with Stripe:", nameOf(error));
@@ -394,10 +396,13 @@ export async function readClosing(
   const problems = looseEnds.map((b) =>
     b.arrivedAt ? `${b.reference} has not checked out` : `${b.reference} never checked in`,
   );
+  for (const t of tables) {
+    problems.push(`${t.name} (${t.reference}) ${owedOf(t) > 0 ? "has not paid" : "gets money back"}`);
+  }
   if (mismatches === null) problems.push("Stripe could not be read, so nothing was compared");
   else if (!stripe && report.payments.stripe) problems.push("Stripe is not set up, so nothing was compared");
   for (const m of mismatches ?? []) {
     problems.push(`${m.reference}: we have ${say(m.oursCents)}, and Stripe has ${say(m.stripeCents)}`);
   }
-  return { report, looseEnds, mismatches, problems, currency };
+  return { report, looseEnds, tables, mismatches, problems, currency };
 }

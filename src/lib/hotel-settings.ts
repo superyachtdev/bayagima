@@ -28,7 +28,7 @@ export const HotelSettings = z.object({
     .string()
     .regex(/^[A-Z0-9]{1,15}$/)
     .default("HOTEL"),
-  /** The last exchange rate used on an invoice, because tax invoices are in rupees. */
+  /** Rupees for one dollar, see `src/lib/rupees.ts`. 0 until a manager has entered it. */
   rupees: z.number().min(0).max(10_000).default(0),
   /** Days after check-out until passport details are deleted. 0 keeps them. */
   keepPassportDays: z.number().int().min(0).max(3650).default(0),

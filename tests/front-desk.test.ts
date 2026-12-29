@@ -37,6 +37,7 @@ import {
   closeDays,
   compareWithStripe,
   incomeOf,
+  readClosing,
   readLooseEnds,
   readMonth,
   readOpenDays,
@@ -81,6 +82,9 @@ import {
   waitingKeys,
 } from "@/lib/orders";
 import { saveRoomType } from "@/lib/rate-store";
+import { inRupees, rupees } from "@/lib/rupees";
+import { openTable, openTables, paidTables, readOpenBills, readTable, readTableBill } from "@/lib/tables";
+import { readPaid } from "@/app/staff/payment";
 import { taxesInside } from "@/lib/taxes";
 import { readIncome } from "@/lib/income";
 import { incomeAsCsv } from "@/lib/report-csv";
@@ -562,6 +566,104 @@ describe("food and drinks", () => {
   });
 });
 
+describe("tables and rupees", () => {
+  const RATE = 300;
+  const rich = { ...settings, rupees: RATE };
+  // 1,250 rupees are 4 dollars and 16.67 cents.
+  const LINES = [{ name: "Rice", kind: "food" as const, cents: 417, lkr: 125000, count: 2 }];
+  const order = (bookingId: string, id: string) =>
+    placeOrder(
+      db,
+      { id, bookingId, room: "Outside guest", place: "Table 5", note: "", who: "W" },
+      1,
+      LINES,
+      NOW,
+    );
+  const table = async (id = "t1") => {
+    await openTable(db, id, "5", NOW);
+    expect(await order(id, id)).toBe(true);
+    return (await readTable(db, id))!;
+  };
+
+  it("has a sample menu in rupees", async () => {
+    const [first] = await readMenu(db);
+    expect(first).toMatchObject({ name: "Club sandwich", lkr: 360000 });
+  });
+
+  it("gives a table one bill, priced as on the menu", async () => {
+    const t = await table();
+    await table();
+    await order(t.id, "second");
+    const bill = await readTableBill(db, t);
+    expect(bill.charges).toHaveLength(2);
+    expect(inRupees(bill, RATE)).toMatchObject({ total: 500000, owed: 500000 });
+    expect((await readOpenBills(db, RATE)).map((b) => b.owed)).toEqual([rupees(500000)]);
+    expect((await readOrders(db, NOW)).open).toMatchObject([{ name: "Table 5" }, {}]);
+  });
+
+  it("stays out of everything that is about rooms", async () => {
+    const t = await table();
+    expect(await readStay(db, t.id)).toBeNull();
+    expect(await findBookings(db, {})).toEqual([]);
+    expect(await guestsInHouse(db, FIRST)).toEqual([]);
+    const { arriving, leaving, owing } = await readDay(db, FIRST);
+    expect([...arriving, ...leaving, ...owing]).toEqual([]);
+    expect(await readLooseEnds(db, SECOND)).toEqual([]);
+  });
+
+  it("closes with the payment, keeps that rate, and counts in the report", async () => {
+    const t = await table();
+    const problems = async () => (await readClosing(db, null, { start: FIRST, end: FIRST }, rich)).problems;
+    expect(await problems()).toEqual([`Table 5 (${t.reference}) has not paid`]);
+    const p = { bookingId: t.id, bill: 1, method: "card machine" as const, who: "W" };
+    const all = { ...p, cents: 834, lkr: 250000, rate: RATE };
+    const paid = await Promise.all([takePayment(db, all, NOW), takePayment(db, all, NOW)]);
+    expect(paid.filter(Boolean)).toHaveLength(1);
+    expect(await problems()).toEqual([]);
+    expect([await openTables(db), (await paidTables(db)).length]).toEqual([[], 1]);
+    expect(inRupees(await readTableBill(db, t), 400)).toMatchObject({ rate: 300, total: 250000, owed: 0 });
+    const { report } = await readReport(db, { start: FIRST, end: FIRST }, rich);
+    expect(report).toMatchObject({
+      roomCents: 0,
+      extras: { food: 834 },
+      payments: { "card machine": { in: 834 } },
+    });
+  });
+
+  it("owes money back when something paid is taken off", async () => {
+    const t = await table();
+    const p = { bookingId: t.id, bill: 1, method: "card machine" as const, who: "W" };
+    await takePayment(db, { ...p, cents: 834, lkr: 250000, rate: RATE }, NOW);
+    expect(await cancelLine(db, "t1", 0, "W", NOW)).toBe(true);
+    const bill = await readTableBill(db, t);
+    expect([bill.owedCents, inRupees(bill, RATE)!.owed]).toEqual([-834, -250000]);
+  });
+
+  it("reads all of a bill or a part of it, in either currency", async () => {
+    const bill = await readTableBill(db, await table());
+    const read = (amount: string, unit: string, way = "in", rate = RATE) => {
+      const form = new FormData();
+      Object.entries({ amount, in: unit, way }).forEach(([k, v]) => form.set(k, v));
+      return readPaid(form, bill, rate, "usd");
+    };
+    expect(read("8.34", "usd")).toMatchObject({ cents: 834, lkr: 250000 });
+    expect(read("2,500", "lkr")).toMatchObject({ cents: 834, lkr: 250000 });
+    expect(read("2499", "lkr")).toMatchObject({ cents: 833, lkr: 249900 });
+    expect(read("3", "usd")).toMatchObject({ cents: 300, lkr: 90000 });
+    for (const wrong of [read("2501", "lkr"), read("9", "usd"), read("1", "usd", "back"), read("5", "lkr", "in", 0)]) {
+      expect(wrong).toHaveProperty("error");
+    }
+  });
+
+  it("puts the menu’s price and the room on an invoice in rupees", async () => {
+    const id = await arrived();
+    await order(id, "o9");
+    const [bill] = await billsOf(id);
+    const made = await makeInvoice(db, (await readBooking(db, id))!, bill, "Room", rich, "D", NOW);
+    expect(made!.content).toMatchObject({ rupees: RATE, totalLkr: 27000000 + 250000 });
+  });
+});
+
 describe("closing the day", () => {
   const closing = { who: "M", note: "", countedCents: null, problems: [] };
   const one = (day: string) => ({ start: day, end: day });
@@ -609,7 +711,7 @@ describe("closing the day", () => {
     });
     const { report } = await readReport(db, one(SECOND), settings);
     // 500 was counted for the first night, and 700 stays with us.
-    expect(report).toMatchObject({ roomCents: 200, payments: { cash: { in: 0, back: 300 } } });
+    expect(report).toMatchObject({ roomCents: 200, payments: { "card machine": { in: 0, back: 300 } } });
   });
 
   it("stops at the end of a month", async () => {

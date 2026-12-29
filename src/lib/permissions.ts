@@ -59,7 +59,7 @@ const LIST = {
     needs: "housekeeping",
   },
   repairs: { area: "Service", name: "Report repairs and mark them fixed" },
-  orders: { area: "Service", name: "Take and serve food and drink orders" },
+  orders: { area: "Service", name: "Take and serve food and drink orders, and take payment from outside guests" },
   menu: { area: "Service", name: "Change the menu and its prices", needs: "orders" },
 
   "hotel-rates": { area: "Rooms and sales", name: "Change hotel rates and booking terms" },

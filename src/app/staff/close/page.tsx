@@ -48,7 +48,7 @@ export default async function ClosePage({ searchParams }: PageProps<"/staff/clos
   const end = asked < open.start || asked > open.end ? usual : asked;
   const days = { start: open.start, end };
   const stripe = getServices(db)?.stripe ?? null;
-  const { report, looseEnds, mismatches, problems, currency } = await readClosing(
+  const { report, looseEnds, tables, mismatches, problems, currency } = await readClosing(
     db,
     stripe,
     days,
@@ -104,6 +104,19 @@ export default async function ClosePage({ searchParams }: PageProps<"/staff/clos
                       {b.arrivedAt
                         ? `should have left on ${say(leavesOn(b))}`
                         : `should have arrived on ${say(b.startsOn)}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {tables.length > 0 && (
+              <div className="bad">
+                <p>Tables with an open bill:</p>
+                <ul>
+                  {tables.map((t) => (
+                    <li key={t.id}>
+                      <Link href={`/staff/simple/tables/${t.id}`}>{t.name}</Link> on{" "}
+                      {say(t.startsOn)}
                     </li>
                   ))}
                 </ul>

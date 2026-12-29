@@ -5,6 +5,7 @@ import { billNames, bookings, charges, dayCloses, extras, invoices, payments, ro
 import { formatDay, todayInSriLanka, type Day, leavesOn } from "./dates";
 import { HOTEL } from "./hotel";
 import type { HotelSettings } from "./hotel-settings";
+import { inRupees } from "./rupees";
 import { taxesInside, type TaxParts } from "./taxes";
 
 /**
@@ -25,9 +26,9 @@ export type Invoice = typeof invoices.$inferSelect;
 export const businessDay = (today: Day) =>
   sql`max(${today}, coalesce((select date(max(${dayCloses.day}), '+1 day') from ${dayCloses}), ${today}))`;
 
-/** One hotel booking that is not over, as the condition for writing something on its bill. */
+/** One hotel booking that is not over, or a table, as the condition for writing something on its bill. */
 export const running = (id: string) => sql`exists (select 1 from ${bookings}
-  where ${bookings.id} = ${id} and ${bookings.status} = 'confirmed' and ${bookings.roomTypeId} in
+  where ${bookings.id} = ${id} and ${bookings.status} in ('confirmed', 'walk-in') and ${bookings.roomTypeId} in
     (select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL}))`;
 
 /** An invoice locks its bill until a credit note calls it off. */
@@ -60,12 +61,15 @@ type NewPayment = {
   method: Method;
   who: string;
   stripePayment?: string | null;
+  lkr?: number;
+  rate?: number;
 };
 
 /** The statement that writes a payment down, if `when` holds. */
 export const paymentRow = (db: Db, p: NewPayment, when: SQL, now: Date) =>
   db.insert(payments).select(sql`select null, ${p.bookingId}, ${p.bill}, ${businessDay(todayInSriLanka(now))},
-    ${now.getTime()}, ${p.who}, ${p.method}, ${p.cents}, ${p.stripePayment ?? null} where ${when}`);
+    ${now.getTime()}, ${p.who}, ${p.method}, ${p.cents}, ${p.stripePayment ?? null},
+    ${p.lkr ?? null}, ${p.rate || null} where ${when}`);
 
 // ---------------------------------------------------------------- writing
 
@@ -78,7 +82,7 @@ export async function addCharge(db: Db, c: NewCharge, now = new Date()): Promise
       .insert(charges)
       .select(
         sql`select null, ${c.bookingId}, ${c.bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-          ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null, null
+          ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null, null, null
           where ${running(c.bookingId)} and ${isUnlocked(c.bookingId, c.bill)}
           and ${billTotal(c.bookingId, c.bill)} + ${c.cents} >= 0`,
       )
@@ -100,7 +104,7 @@ export async function takeOff(
       .insert(charges)
       .select(
         sql`select null, booking_id, bill, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-          ${who}, kind, what, -cents, id, null from ${charges} as o
+          ${who}, kind, what, -cents, id, null, -lkr from ${charges} as o
           where o.id = ${line.id} and o.booking_id = ${line.bookingId} and o.bill = ${line.bill}
           and o.takes_off_id is null and o.kind <> 'share'
           and ${running(line.bookingId)} and ${isUnlocked(line.bookingId, line.bill)}`,
@@ -121,7 +125,7 @@ export async function shareBill(
   if (s.from === s.to || s.cents <= 0) return false;
   const line = (bill: number, cents: number) => sql`
     select null, ${s.bookingId}, ${bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-      ${s.who}, 'share', ${s.what}, ${cents}, null, null
+      ${s.who}, 'share', ${s.what}, ${cents}, null, null, null
     where ${running(s.bookingId)} and ${isUnlocked(s.bookingId, s.from)}
       and ${isUnlocked(s.bookingId, s.to)} and ${billTotal(s.bookingId, s.from)} >= ${s.cents}`;
   const added = await db
@@ -241,6 +245,8 @@ export type InvoiceContent = {
   rates: { service: number; otherTax: number; vat: number };
   /** Rupees for one unit of the currency, or 0. */
   rupees: number;
+  /** The total in cents of a rupee. Old invoices don't have it. */
+  totalLkr?: number;
   /** For a credit note. */
   credits?: string;
   why?: string;
@@ -265,6 +271,7 @@ export async function makeInvoice(
   // A line that was taken off is of no interest to the guest.
   const gone = new Set(bill.charges.flatMap((c) => (c.takesOffId ? [c.id, c.takesOffId] : [])));
   const { service, otherTax, vat } = settings;
+  const lkr = inRupees(bill, settings.rupees);
   const content: InvoiceContent = {
     company: {
       company: settings.company,
@@ -288,7 +295,8 @@ export async function makeInvoice(
     methods: [...new Set(bill.payments.filter((p) => p.cents > 0).map((p) => p.method))],
     taxes: taxesInside(bill.totalCents, settings),
     rates: { service, otherTax, vat },
-    rupees: settings.rupees,
+    rupees: lkr?.rate ?? 0,
+    totalLkr: lkr?.total,
   };
   const [made] = await db
     .insert(invoices)

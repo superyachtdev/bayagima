@@ -4,11 +4,13 @@ import { sendOrder } from "../../order-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
+import { NoRate } from "@/components/staff/no-rate";
 import { OrderLines } from "@/components/staff/order-lines";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
+import { readSettings } from "@/lib/hotel-settings";
 import { readMenu } from "@/lib/orders";
 
 export const metadata: Metadata = { title: "New order" };
@@ -17,7 +19,11 @@ export const metadata: Metadata = { title: "New order" };
 export default async function NewOrderPage() {
   const who = await requireStaff("orders");
   const db = getDb();
-  const [stays, menu] = await Promise.all([guestsInHouse(db, todayInSriLanka()), readMenu(db)]);
+  const [stays, menu, { rupees: rate }] = await Promise.all([
+    guestsInHouse(db, todayInSriLanka()),
+    readMenu(db),
+    readSettings(db),
+  ]);
   const groups = [
     { name: "Drinks", items: menu.filter((item) => item.kind === "drinks") },
     { name: "Food", items: menu.filter((item) => item.kind === "food") },
@@ -27,14 +33,22 @@ export default async function NewOrderPage() {
     <>
       <Bar who={who} here="/staff/orders" />
       <main>
-        <Head title="New order" about="It goes on the guest’s room bill.">
+        <Head
+          title="New order"
+          about="It goes on the guest’s room bill. People without a room order by table."
+        >
           <Link href="/staff/orders" className="as-button plain">
             Back to the orders
           </Link>
+          <Link href="/staff/simple/order?for=outside" className="as-button">
+            Outside guest
+          </Link>
         </Head>
-        {stays.length === 0 ? (
-          <p className="bad">
-            Nobody is checked in. Orders go on a room bill, so check them in first.
+        {!rate ? (
+          <NoRate maySet={who.can.includes("settings")} />
+        ) : stays.length === 0 ? (
+          <p>
+            Nobody is checked in, so there is no room to charge. For a table, choose Outside guest.
           </p>
         ) : (
           <ResultForm action={sendOrder} className="card">
@@ -58,7 +72,7 @@ export default async function NewOrderPage() {
               Where to bring it
               <input name="place" maxLength={80} placeholder="Pool, bed 4" />
             </label>
-            <OrderLines groups={groups} currency={stays[0].booking.currency} />
+            <OrderLines groups={groups} rate={rate} />
           </ResultForm>
         )}
       </main>

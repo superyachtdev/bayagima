@@ -13,6 +13,7 @@ import { getDb } from "@/db";
 import { readBills } from "@/lib/bills";
 import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse, readPeople, readStay } from "@/lib/front-desk";
+import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday } from "@/lib/housekeeping";
 
 export const metadata: Metadata = { title: "Guest arriving" };
@@ -60,10 +61,17 @@ export default async function ArrivePage({
   const to = (next: string, any = skip) => `${here}?step=${next}${any ? "&anyway=1" : ""}`;
 
   if (step === "pay") {
-    const { bills } = await readBills(db, b);
+    const [{ bills }, { rupees }] = await Promise.all([readBills(db, b), readSettings(db)]);
     return (
       <EasyPage who={who} title={b.name} back={here}>
-        <Pay booking={b} bills={bills} can={who.can} next={to("passport")} later={W.payLater} />
+        <Pay
+          booking={b}
+          bills={bills}
+          can={who.can}
+          rate={rupees}
+          next={to("passport")}
+          later={W.payLater}
+        />
       </EasyPage>
     );
   }

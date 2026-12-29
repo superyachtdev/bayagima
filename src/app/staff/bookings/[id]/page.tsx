@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Fragment } from "react";
 import { setArrivalTime } from "../../guest-actions";
 import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
+import { Slip } from "@/components/staff/slip";
 import { State } from "@/components/staff/state";
 import { Bills } from "@/components/staff/bills";
 import { Cancel } from "@/components/staff/cancel";
@@ -25,7 +26,9 @@ import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday } from "@/lib/housekeeping";
 import type { Permission } from "@/lib/permissions";
 import { money, stayLength } from "@/lib/rates";
+import { inRupees, rupees } from "@/lib/rupees";
 import { siteUrl } from "@/lib/site-url";
+import { readTable } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Booking" };
 
@@ -34,7 +37,10 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
   const db = getDb();
   const { id } = await params;
   const [stay, hotel] = await Promise.all([readStay(db, id), readHotel(db)]);
-  if (!stay) notFound();
+  if (!stay) {
+    if (await readTable(db, id)) redirect(`/staff/simple/tables/${id}`);
+    notFound();
+  }
   const { booking: b, type, room } = stay;
   const may = (p: Permission) => who.can.includes(p);
   const today = todayInSriLanka();
@@ -46,6 +52,10 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
     readSettings(db),
   ]);
   const say = (cents: number) => money(cents, b.currency);
+  const owedLkr = bills.reduce(
+    (sum, bill) => sum + (inRupees(bill, settings.rupees)?.owed ?? 0),
+    0,
+  );
   const isClosed = b.status === "closed";
   // Only a booking that stands has something to pay.
   const owed = b.status === "confirmed" ? owedOf(b) : 0;
@@ -87,6 +97,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
           </Tile>
           {!isClosed && (
             <Tile name={owed < 0 ? "We owe the guest" : "Still to pay"} value={say(Math.abs(owed))}>
+              {owed !== 0 && owedLkr !== 0 && `${rupees(Math.abs(owedLkr))}, `}
               of {say(b.totalCents + b.extrasCents)}
             </Tile>
           )}
@@ -221,6 +232,14 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
             </section>
           )}
         </div>
+        {b.status === "confirmed" && (
+          <Slip
+            booking={b}
+            bills={bills}
+            room={room ? `${room.name}, ${stayLength(b)}` : type.name}
+            settings={settings}
+          />
+        )}
       </main>
     </>
   );

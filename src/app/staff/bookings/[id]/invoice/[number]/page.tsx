@@ -48,8 +48,8 @@ export default async function InvoicePage({
   if (last) last.net += beforeVat - lines.reduce((sum, line) => sum + line.net, 0);
 
   const rupees = (cents: number) => Math.round(cents * c.rupees);
-  const totalRupees = rupees(c.totalCents);
-  const vatRupees = rupees(c.taxes.vat);
+  const totalRupees = c.totalLkr ?? rupees(c.totalCents);
+  const vatRupees = taxesInside(totalRupees, c.rates).vat;
   const sums = [
     { name: "Total without VAT", cents: beforeVat, lkr: totalRupees - vatRupees },
     { name: `VAT ${c.rates.vat}%`, cents: c.taxes.vat, lkr: vatRupees },

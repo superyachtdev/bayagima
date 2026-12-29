@@ -4,11 +4,13 @@ import { markSoldOut, saveMenuItem } from "../../order-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
+import { NoRate } from "@/components/staff/no-rate";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { readHotel } from "@/lib/hotel";
+import { readSettings } from "@/lib/hotel-settings";
 import { readMenu, type MenuItem } from "@/lib/orders";
 import { money } from "@/lib/rates";
+import { fromRupees, rupees } from "@/lib/rupees";
 
 export const metadata: Metadata = { title: "Menu" };
 
@@ -16,8 +18,9 @@ export default async function MenuPage() {
   const who = await requireStaff("orders");
   const mayChange = who.can.includes("menu");
   const db = getDb();
-  const [menu, { types }] = await Promise.all([readMenu(db), readHotel(db)]);
-  const currency = types[0]?.currency ?? "usd";
+  const [menu, { rupees: rate }] = await Promise.all([readMenu(db), readSettings(db)]);
+  const both = (lkr: number) =>
+    rate ? `${rupees(lkr)} (${money(fromRupees(lkr, rate), "usd")})` : rupees(lkr);
 
   return (
     <>
@@ -28,6 +31,7 @@ export default async function MenuPage() {
             Back to the orders
           </Link>
         </Head>
+        {!rate && <NoRate maySet={who.can.includes("settings")} />}
         {(["drinks", "food"] as const).map((kind) => (
           <section key={kind} className="card">
             <h2>{kind === "food" ? "Food" : "Drinks"}</h2>
@@ -37,7 +41,7 @@ export default async function MenuPage() {
                 .map((item) => (
                   <li key={item.id}>
                     <span>
-                      <b>{item.name}</b>, {money(item.cents, currency)}
+                      <b>{item.name}</b>, {both(item.lkr)}
                       {item.soldOut && <b className="warn"> Sold out</b>}
                       {item.about && (
                         <>
@@ -94,12 +98,12 @@ function ItemForm({ item }: { item?: MenuItem }) {
         </select>
       </label>
       <label>
-        Price, taxes included
+        Price in rupees, taxes included
         <input
-          name="cents"
+          name="lkr"
           inputMode="decimal"
           required
-          defaultValue={item ? item.cents / 100 : undefined}
+          defaultValue={item ? item.lkr / 100 : undefined}
         />
       </label>
       <div className="turns">

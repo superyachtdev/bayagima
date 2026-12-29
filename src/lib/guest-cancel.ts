@@ -56,7 +56,7 @@ export async function guestCancels(
   if (!booking || canCancel(booking, now) !== "yes") return "no";
   const refund = await readRefund(stripe, booking);
   if (refund?.refundCents !== agreedCents) return "changed";
-  const by = { who: "The guest, online", method: "bank transfer" as const, byGuest: true };
+  const by = { who: "The guest, online", method: "card machine" as const, byGuest: true };
   if (await cancelBooking({ db, stripe }, id, agreedCents, by, now)) return "done";
   // A second press can come second here too.
   return (await readBooking(db, id))?.status === "cancelled" ? "done" : "no";

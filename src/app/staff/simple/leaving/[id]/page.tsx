@@ -3,16 +3,21 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { addExtra, checkGuestOut, removeLine, undoLast } from "../../../desk-actions";
 import { requireStaff } from "../../../session";
+import { BillLines } from "@/components/simple/bill-lines";
 import { Done, EasyPage } from "@/components/simple/easy";
 import { Pay } from "@/components/simple/pay";
 import { about, longDay } from "@/components/simple/stays";
 import { W } from "@/components/simple/words";
+import { PrintButton } from "@/components/staff/print-button";
 import { ResultForm } from "@/components/staff/result-form";
+import { Slip } from "@/components/staff/slip";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
 import { todayInSriLanka, leavesOn } from "@/lib/dates";
 import { readStay } from "@/lib/front-desk";
-import { money } from "@/lib/rates";
+import { readSettings } from "@/lib/hotel-settings";
+import { stayLength } from "@/lib/rates";
+import { both } from "@/lib/rupees";
 
 export const metadata: Metadata = { title: "Guest leaving" };
 
@@ -33,6 +38,12 @@ export default async function LeavePage({
   const { booking: b, room } = stay;
   const hidden = <input type="hidden" name="id" value={id} />;
 
+  const [{ bills }, settings] = await Promise.all([readBills(db, b), readSettings(db)]);
+  const rate = settings.rupees;
+  const slip = (
+    <Slip booking={b} bills={bills} room={`${room.name}, ${stayLength(b)}`} settings={settings} />
+  );
+
   if (b.leftAt) {
     return (
       <EasyPage who={who}>
@@ -43,6 +54,7 @@ export default async function LeavePage({
           <Link href="/staff/simple" className="as-button">
             {W.home}
           </Link>
+          <PrintButton label={W.printBill} />
           {who.can.includes("invoices") && (
             <Link href={`/staff/bookings/${id}#bills`} className="as-button plain" prefetch={false}>
               {W.makeInvoice}
@@ -55,15 +67,15 @@ export default async function LeavePage({
             </ResultForm>
           )}
         </div>
+        {slip}
       </EasyPage>
     );
   }
 
   const here = `${LIST}/${id}`;
-  const say = (cents: number) => money(cents, b.currency);
+  const say = (cents: number) => both(cents, b.currency, rate);
 
   if (step === "bill" || step === "pay" || step === "out") {
-    const { bills } = await readBills(db, b);
     const isSettled = bills.every((bill) => bill.owedCents === 0);
     const mayOwe = who.can.includes("leave-owing");
 
@@ -96,9 +108,14 @@ export default async function LeavePage({
             booking={b}
             bills={bills}
             can={who.can}
+            rate={rate}
             next={`${here}?step=out`}
             later={mayOwe ? W.payLater : undefined}
           />
+          <div className="easy__turns">
+            <PrintButton label={W.printBill} />
+          </div>
+          {slip}
         </EasyPage>
       );
     }
@@ -108,50 +125,27 @@ export default async function LeavePage({
     // The first bill without an invoice, or a new one.
     const open =
       bills.find((bill) => !bill.invoice)?.number ?? Math.max(...bills.map((x) => x.number)) + 1;
-    const owed = owedOf(b);
     return (
       <EasyPage who={who} title={W.theirBill} about={W.billHelp} back={here}>
-        <ul className="list card easy__order">
-          <li>
-            <span>{room.name}</span>
-            <span>{say(b.totalCents)}</span>
-          </li>
-          {bills.flatMap((bill) =>
-            bill.charges
-              // A line that was taken off, and moving money between bills, would only confuse.
-              .filter(
-                (line) =>
-                  line.kind !== "share" &&
-                  line.takesOffId === null &&
-                  !bill.charges.some((c) => c.takesOffId === line.id),
-              )
-              .map((line) => (
-                <li key={line.id}>
-                  <span>{line.what}</span>
-                  <span className="easy__line">
-                    {say(line.cents)}
-                    {mayAdd && !bill.invoice && line.kind !== "discount" && (
-                      <ResultForm action={removeLine}>
-                        {hidden}
-                        <input type="hidden" name="line" value={line.id} />
-                        <button className="plain small" aria-label={W.added(line.what)}>
-                          {W.takeOff}
-                        </button>
-                      </ResultForm>
-                    )}
-                  </span>
-                </li>
-              )),
-          )}
-          <li>
-            <span>{W.paid}</span>
-            <span>{say(b.paidCents)}</span>
-          </li>
-          <li>
-            <b>{owed < 0 ? W.weOwe : W.toPay}</b>
-            <b>{say(Math.abs(owed))}</b>
-          </li>
-        </ul>
+        <BillLines
+          bills={bills}
+          currency={b.currency}
+          rate={rate}
+          room={room.name}
+          action={(line, bill) =>
+            mayAdd &&
+            !bill.invoice &&
+            line.kind !== "discount" && (
+              <ResultForm action={removeLine}>
+                {hidden}
+                <input type="hidden" name="line" value={line.id} />
+                <button className="plain small" aria-label={W.added(line.what)}>
+                  {W.takeOff}
+                </button>
+              </ResultForm>
+            )
+          }
+        />
         {extras.length > 0 && (
           <details className="easy__more">
             <summary>{W.addMissing}</summary>
@@ -172,6 +166,10 @@ export default async function LeavePage({
         <Link href={`${here}?step=${isSettled ? "out" : "pay"}`} className="as-button">
           {W.billRight}
         </Link>
+        <div className="easy__turns">
+          <PrintButton label={W.printBill} />
+        </div>
+        {slip}
       </EasyPage>
     );
   }

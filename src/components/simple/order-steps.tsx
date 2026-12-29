@@ -2,22 +2,42 @@
 
 import { useState } from "react";
 import { sendOrder } from "@/app/staff/order-actions";
+import { Icon } from "@/components/staff/icon";
 import { ResultForm } from "@/components/staff/result-form";
 import { money } from "@/lib/rates";
+import { fromRupees, rupees } from "@/lib/rupees";
 import { W } from "./words";
 
-type Item = { id: number; name: string; about: string; cents: number; soldOut: boolean };
+type Item = { id: number; name: string; about: string; lkr: number; soldOut: boolean };
 type Stay = { id: string; room: string; name: string; allergies: string | null };
-type Props = { stays: Stay[]; groups: { name: string; items: Item[] }[]; currency: string };
-type Step = "room" | "place" | "items" | "check";
+/** A table with an open bill. */
+type Tab = { id: string; name: string; owed: string };
+/** Who pays: a room, or a table with or without a bill. */
+type Payer = { stay: Stay } | { table: string; tab?: string };
+type Props = {
+  stays: Stay[];
+  tables: Tab[];
+  groups: { name: string; items: Item[] }[];
+  /** Rupees for one dollar. */
+  rate: number;
+  /** Start with the table number. */
+  outside: boolean;
+  /** Start with the menu, for the table with this bill. */
+  tab?: string;
+};
+type Step = "room" | "table" | "place" | "items" | "check";
 type Place = "room" | "pool" | "other";
 
 /** An order in four screens: who pays, where it goes, what they want, and reading it back. */
-export function OrderSteps({ stays, groups, currency }: Props) {
-  const [step, setStep] = useState<Step>("room");
-  const [stay, setStay] = useState<Stay | null>(null);
+export function OrderSteps({ stays, tables, groups, rate, outside, tab }: Props) {
+  const more = tables.find((t) => t.id === tab);
+  const [step, setStep] = useState<Step>(more ? "items" : outside ? "table" : "room");
+  const [payer, setPayer] = useState<Payer | null>(
+    more ? { table: more.name, tab: more.id } : null,
+  );
+  const [table, setTable] = useState("");
   // The order has its number before it is sent, so sending it twice makes one order.
-  const [order, setOrder] = useState("");
+  const [order, setOrder] = useState(() => crypto.randomUUID());
   const [place, setPlace] = useState<Place | null>(null);
   const [spot, setSpot] = useState("");
   const [counts, setCounts] = useState<Record<number, number>>({});
@@ -26,12 +46,19 @@ export function OrderSteps({ stays, groups, currency }: Props) {
   const items = groups.flatMap((group) => group.items);
   const chosen = items.filter((item) => counts[item.id] > 0);
   const pieces = chosen.reduce((sum, item) => sum + counts[item.id], 0);
-  const total = chosen.reduce((sum, item) => sum + item.cents * counts[item.id], 0);
+  const total = chosen.reduce((sum, item) => sum + item.lkr * counts[item.id], 0);
   const add = (id: number, by: number) =>
     setCounts((now) => ({ ...now, [id]: Math.min(Math.max((now[id] ?? 0) + by, 0), 50) }));
   const go = (to: Step) => {
     setStep(to);
     window.scrollTo(0, 0);
+  };
+  const stay = payer && "stay" in payer ? payer.stay : null;
+  const pick = (who: Payer) => {
+    setPayer(who);
+    // Another payer makes it another order.
+    setOrder(crypto.randomUUID());
+    go("stay" in who ? "place" : "items");
   };
   const where =
     place === "pool"
@@ -46,22 +73,66 @@ export function OrderSteps({ stays, groups, currency }: Props) {
   );
   const allergies = stay?.allergies && <p className="bad">{W.allergies(stay.allergies)}</p>;
 
-  if (step === "room" || !stay) {
+  if (step === "table") {
+    const name = `Table ${table.trim().replace(/^table\s*/i, "")}`;
+    const open = tables.filter((t) => t.name.toLowerCase() === name.toLowerCase());
     return (
       <>
+        <h2>{W.whichTable}</h2>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (open.length === 0) pick({ table: name });
+          }}
+        >
+          <label>
+            {W.tableNumber}
+            <input
+              value={table}
+              onChange={(event) => setTable(event.target.value)}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={20}
+              required
+              autoFocus
+            />
+          </label>
+          {open.length > 0 && <p className="warn">{W.hasBill}</p>}
+          <div className="easy__turns">
+            {open.map((t) => (
+              <button key={t.id} type="button" onClick={() => pick({ table: t.name, tab: t.id })}>
+                {W.sameGuests}, {t.owed}
+              </button>
+            ))}
+            {open.length > 0 ? (
+              <button type="button" className="plain" onClick={() => pick({ table: name })}>
+                {W.newGuests}
+              </button>
+            ) : (
+              <button>{W.next}</button>
+            )}
+            {back("room")}
+          </div>
+        </form>
+      </>
+    );
+  }
+
+  if (step === "room" || !payer) {
+    return (
+      <>
+        <button type="button" className="big big--go" onClick={() => go("table")}>
+          <Icon name="orders" />
+          <span>
+            <b>{W.outsideGuest}</b>
+            <small>{W.outsideHelp}</small>
+          </span>
+        </button>
         <h2>{W.whichRoom}</h2>
+        {stays.length === 0 && <p>{W.nobodyHere}</p>}
         <div className="bigs">
           {stays.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="big"
-              onClick={() => {
-                setStay(s);
-                setOrder(crypto.randomUUID());
-                go("place");
-              }}
-            >
+            <button key={s.id} type="button" className="big" onClick={() => pick({ stay: s })}>
               <span>
                 <b>{s.room}</b>
                 <small>{s.name}</small>
@@ -138,7 +209,7 @@ export function OrderSteps({ stays, groups, currency }: Props) {
                       <b>{item.name}</b>
                       <br />
                       <small>
-                        {money(item.cents, currency)}
+                        {rupees(item.lkr)}
                         {item.about && `, ${item.about}`}
                       </small>
                     </span>
@@ -175,7 +246,7 @@ export function OrderSteps({ stays, groups, currency }: Props) {
           <button type="button" disabled={pieces === 0} onClick={() => go("check")}>
             {pieces === 0 ? W.chooseSomething : W.checkOrder(pieces)}
           </button>
-          {back("place")}
+          {back(stay ? "place" : "table")}
         </div>
       </>
     );
@@ -184,8 +255,16 @@ export function OrderSteps({ stays, groups, currency }: Props) {
   return (
     <ResultForm action={sendOrder}>
       <input type="hidden" name="order" value={order} />
-      <input type="hidden" name="id" value={stay.id} />
-      <input type="hidden" name="place" value={where} />
+      {"stay" in payer ? (
+        <>
+          <input type="hidden" name="id" value={payer.stay.id} />
+          <input type="hidden" name="place" value={where} />
+        </>
+      ) : payer.tab ? (
+        <input type="hidden" name="tab" value={payer.tab} />
+      ) : (
+        <input type="hidden" name="table" value={payer.table} />
+      )}
       <input type="hidden" name="simple" value="on" />
       <h2>{W.readBack}</h2>
       {allergies}
@@ -195,21 +274,31 @@ export function OrderSteps({ stays, groups, currency }: Props) {
             <span>
               <b>{counts[item.id]}</b> {item.name}
             </span>
-            <span>{money(item.cents * counts[item.id], currency)}</span>
+            <span>{rupees(item.lkr * counts[item.id])}</span>
             <input type="hidden" name={`item-${item.id}`} value={counts[item.id]} />
           </li>
         ))}
         <li>
           <b>{W.total}</b>
-          <b>{money(total, currency)}</b>
+          <b>
+            {rupees(total)} <small>({money(fromRupees(total, rate), "usd")})</small>
+          </b>
         </li>
       </ul>
       <p>
-        {W.bringTo} <b>{where || stay.room}</b>. {W.paysRoom}{" "}
-        <b>
-          {stay.room}, {stay.name}
-        </b>
-        .
+        {"stay" in payer ? (
+          <>
+            {W.bringTo} <b>{where || payer.stay.room}</b>. {W.paysRoom}{" "}
+            <b>
+              {payer.stay.room}, {payer.stay.name}
+            </b>
+            .
+          </>
+        ) : (
+          <>
+            {W.bringTo} <b>{payer.table}</b>.
+          </>
+        )}
       </p>
       <label>
         {W.note}

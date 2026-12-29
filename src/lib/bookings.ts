@@ -14,7 +14,7 @@ import {
 } from "@/db/schema";
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, stayIsFree, todayInSriLanka, type Day } from "./dates";
-import { paymentRow } from "./bills";
+import { paymentRow, type Method } from "./bills";
 import { cancelledRows, emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
@@ -401,8 +401,7 @@ export async function letGo(services: Services, id: string, now = new Date()): P
 
 /**
  * Calls off a booking and refunds the given amount, which can be nothing. Stripe returns what was
- * paid through it, and `byHand` is what staff must give back themselves, because they took it in
- * cash or by bank. If part of the payment was already refunded in Stripe itself, that stands and
+ * paid through it, and `byHand` is what staff must give back themselves, on the card machine. If part of the payment was already refunded in Stripe itself, that stands and
  * nothing more is sent for it. Returns null if the booking cannot be cancelled like this, for
  * example because the guest has checked in.
  */
@@ -410,9 +409,9 @@ export async function cancelBooking(
   { db, stripe }: { db: Db; stripe: Stripe | null },
   id: string,
   refundCents: number,
-  desk: { who: string; method: "cash" | "bank transfer"; byGuest?: boolean } = {
+  desk: { who: string; method: Method; byGuest?: boolean } = {
     who: "",
-    method: "cash",
+    method: "card machine",
   },
   now = new Date(),
 ): Promise<{ byHand: number } | null> {
@@ -426,7 +425,7 @@ export async function cancelBooking(
     byCard = await refundCard({ db, stripe }, booking.stripePayment, refundCents, `refund-${id}`);
   }
   const byHand = Math.max(refundCents - byCard, 0);
-  const back = (method: "stripe" | "cash" | "bank transfer", cents: number) =>
+  const back = (method: Method, cents: number) =>
     paymentRow(
       db,
       {
