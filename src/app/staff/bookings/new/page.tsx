@@ -7,6 +7,7 @@ import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { describeStay } from "@/lib/bookings";
 import { addDays, nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { ENTER_LATE } from "@/lib/front-desk";
 import { readGuest } from "@/lib/guests";
 import { freeUnitsByType, HOTEL, readHotel } from "@/lib/hotel";
 import { getStripe } from "@/lib/stripe";
@@ -22,6 +23,7 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
   const who = await requireStaff();
   const db = getDb();
   const today = todayInSriLanka();
+  const earliest = addDays(today, -ENTER_LATE);
   const query = await searchParams;
   const day = z.iso.date().optional().catch(undefined);
   const arrive = day.parse(query.arrive);
@@ -30,7 +32,7 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
   const guestId = one.parse(query.guest);
   const guest = guestId ? (await readGuest(db, guestId))?.guest : undefined;
   const nights = arrive && leave ? nightsBetween(arrive, leave) : 0;
-  const ready = arrive && leave && arrive >= today && nights > 0 && nights <= 90;
+  const ready = arrive && leave && arrive >= earliest && leave >= today && nights > 0 && nights <= 90;
 
   return (
     <>
@@ -44,14 +46,14 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
           <div className="row">
             <label>
               Arrives
-              <input name="arrive" type="date" min={today} required defaultValue={arrive} />
+              <input name="arrive" type="date" min={earliest} required defaultValue={arrive} />
             </label>
             <label>
               Leaves
               <input
                 name="leave"
                 type="date"
-                min={addDays(today, 1)}
+                min={today}
                 required
                 defaultValue={leave ?? (arrive && addDays(arrive, 1))}
               />
@@ -60,7 +62,11 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
           </div>
         </form>
         {arrive && leave && !ready && (
-          <p className="bad">Please choose dates from today on, with at most 90 nights.</p>
+          <p className="bad">Please choose dates from today on, with at most 90 nights. A guest who is already here can
+            have arrived up to {ENTER_LATE} days ago.</p>
+        )}
+        {ready && arrive < today && (
+          <p>This guest arrived earlier. Add the booking, then check them in as usual.</p>
         )}
         {ready && (
           <Details

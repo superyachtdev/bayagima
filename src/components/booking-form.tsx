@@ -30,10 +30,12 @@ type Props = {
   guests?: { adults: number; children: number };
   offer: Offer;
   price: Quote;
+  /** An offer code that is still good. */
+  code?: string;
 };
 
 /** The price of the chosen stay, the guest's details, and the way to Stripe's payment page. */
-export function BookingForm({ room, arrive, leave, guests, offer, price }: Props) {
+export function BookingForm({ room, arrive, leave, guests, offer, price, code }: Props) {
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
   const router = useRouter();
@@ -57,7 +59,7 @@ export function BookingForm({ room, arrive, leave, guests, offer, price }: Props
         ))}
         {price.percentOff > 0 && (
           <div>
-            <dt>Longer stay</dt>
+            <dt>{price.isOffer ? `Offer ${code}` : "Longer stay"}</dt>
             <dd>{price.percentOff}% off, included</dd>
           </div>
         )}
@@ -80,6 +82,7 @@ export function BookingForm({ room, arrive, leave, guests, offer, price }: Props
         <>
           <input type="hidden" name="adults" value={guests.adults} />
           <input type="hidden" name="children" value={guests.children} />
+          <input type="hidden" name="offer" value={code ?? ""} />
         </>
       )}
       <input type="hidden" name="total" value={price.totalCents} />
@@ -123,6 +126,12 @@ export function BookingForm({ room, arrive, leave, guests, offer, price }: Props
         <input type="checkbox" name="agree" required />
         <span>I agree to these cancellation terms</span>
       </label>
+      {guests && (
+        <label className="buy__agree">
+          <input type="checkbox" name="news" />
+          <span>Email me news and offers from {site.name} now and then (optional)</span>
+        </label>
+      )}
       {problem && !pending && <p role="alert">{PROBLEMS[problem]}</p>}
       <button className="go" disabled={pending}>
         {pending ? "One moment…" : "Continue to payment"}

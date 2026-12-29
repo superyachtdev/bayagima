@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { leave } from "@/app/staff/actions";
+import { SaveDeskList } from "./save-desk-list";
 import type { StaffMember } from "@/lib/staff";
 
 type Page = { href: string; name: string; managers?: boolean; also?: StaffMember["role"] };
@@ -11,6 +12,7 @@ const GROUPS: { name: string; pages: Page[] }[] = [
       { href: "/staff/today", name: "Today" },
       { href: "/staff/calendar", name: "Calendar" },
       { href: "/staff/guests", name: "Guests" },
+      { href: "/staff/emails", name: "Emails", managers: true },
       { href: "/staff/orders", name: "Orders", also: "service" },
       { href: "/staff/housekeeping", name: "Housekeeping", also: "housekeeping" },
       { href: "/staff/repairs", name: "Repairs", also: "housekeeping" },
@@ -23,6 +25,7 @@ const GROUPS: { name: string; pages: Page[] }[] = [
     pages: [
       { href: "/staff/close", name: "Close the day", managers: true },
       { href: "/staff/reports", name: "Reports", managers: true },
+      { href: "/staff/register", name: "Guest register", managers: true },
       { href: "/staff/settings", name: "Settings", managers: true },
     ],
   },
@@ -41,6 +44,7 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
   return (
     <header className="bar">
       <b>Bayagima</b>
+      {(who.role === "manager" || who.role === "staff") && <SaveDeskList />}
       <nav aria-label="Backend">
         {GROUPS.map((group) => {
           const pages = group.pages.filter((page) =>

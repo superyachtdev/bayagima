@@ -4,6 +4,9 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { letGo, nameOf, readBooking, startBooking, Stay } from "@/lib/bookings";
+import { getDb } from "@/db";
+import { saveArrivalTime } from "@/lib/front-desk";
+import { agree } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { withinLimit } from "@/lib/limits";
 import { siteUrl } from "@/lib/site-url";
@@ -75,6 +78,21 @@ export async function pay(form: FormData): Promise<void> {
     next = session.url ?? next;
   }
   redirect(next);
+}
+
+/** What a hotel guest tells us before they come, on their booking page. */
+export async function tellUs(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const db = getDb();
+  const { BOOKING_LIMIT } = getCloudflareContext().env;
+  if (await withinLimit(BOOKING_LIMIT)) {
+    const when = String(form.get("arrivalTime") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    // Only works for a hotel booking that is confirmed and has not started.
+    const saved = await saveArrivalTime(db, id, when);
+    const booking = saved && form.get("news") ? await readBooking(db, id) : null;
+    if (booking?.email) await agree(db, booking.email, "Ticked the box on the booking page");
+  }
+  redirect(pageOf(id));
 }
 
 export async function chooseOtherDates(form: FormData): Promise<void> {

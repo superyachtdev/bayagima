@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { sendInvoice } from "../../../../desk-actions";
 import { requireStaff } from "../../../../session";
 import { Bar } from "@/components/staff/bar";
 import { HOW } from "@/components/staff/bills";
 import { Fact } from "@/components/staff/fact";
 import { PrintButton } from "@/components/staff/print-button";
+import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { readInvoice } from "@/lib/bills";
+import { readBooking } from "@/lib/bookings";
 import { formatDay, type Day } from "@/lib/dates";
 import { taxesInside } from "@/lib/taxes";
 
@@ -30,6 +33,7 @@ export default async function InvoicePage({
   const found = await readInvoice(getDb(), Number(number) || 0);
   if (!found || found.invoice.bookingId !== id) notFound();
   const { invoice, content: c, credit } = found;
+  const booking = await readBooking(getDb(), id);
   const isCredit = !!c.credits;
   // A credit note takes everything back.
   const sign = isCredit ? -1 : 1;
@@ -61,6 +65,14 @@ export default async function InvoicePage({
           <Link href={`/staff/bookings/${id}#bills`}>Back to the booking</Link>
           <PrintButton />
         </div>
+        <ResultForm action={sendInvoice} className="row no-print">
+          <input type="hidden" name="number" value={invoice.number} />
+          <label>
+            Email it to
+            <input name="to" type="email" required maxLength={254} defaultValue={booking?.email} />
+          </label>
+          <button className="plain">Send</button>
+        </ResultForm>
         {credit && (
           <p className="bad no-print">
             This invoice was cancelled with{" "}

@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      // Cloudflare serves this file itself and reads the same from public/_headers.
+      { source: "/staff/sw.js", headers: [{ key: "Service-Worker-Allowed", value: "/staff" }] },
     ];
   },
 };

@@ -1,3 +1,7 @@
+# Lets it look after /staff too, not only the pages below it.
+/staff/sw.js
+  Service-Worker-Allowed: /staff
+
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable
 

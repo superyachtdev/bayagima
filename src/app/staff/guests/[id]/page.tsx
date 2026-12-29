@@ -1,21 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { editGuest } from "../../hotel-actions";
+import { editGuest, forget, mergeInto, setNews } from "../../guest-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
+import { MonthDay } from "@/components/staff/month-day";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { describePrice, describeStay } from "@/lib/bookings";
-import { readGuest } from "@/lib/guests";
+import { findTwins, readGuest, readOtherEmails } from "@/lib/guests";
+import { readNews } from "@/lib/news";
 
 export const metadata: Metadata = { title: "Guest" };
 
 export default async function GuestPage({ params }: PageProps<"/staff/guests/[id]">) {
   const who = await requireStaff();
-  const found = await readGuest(getDb(), (await params).id);
+  const db = getDb();
+  const found = await readGuest(db, (await params).id);
   if (!found) notFound();
   const { guest: g, stays } = found;
+  const [twins, otherEmails, news] = await Promise.all([
+    findTwins(db, g),
+    readOtherEmails(db, g.id),
+    readNews(db, g.email),
+  ]);
+  const wantsNews = !!news?.agreedAt && !news.stoppedAt;
+  const date = (at: Date) =>
+    at.toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "long" });
 
   return (
     <>
@@ -26,6 +37,23 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
         <p>
           <Link href={`/staff/bookings/new?guest=${g.id}`}>New booking for this guest</Link>
         </p>
+
+        {twins.length > 0 && (
+          <section className="bad">
+            <p>This may be the same person. Merging moves the stays and the notes to this profile.</p>
+            {twins.map((twin) => (
+              <ResultForm key={twin.id} action={mergeInto}>
+                <input type="hidden" name="id" value={g.id} />
+                <input type="hidden" name="other" value={twin.id} />
+                <div className="turns">
+                  <Link href={`/staff/guests/${twin.id}`}>{twin.name}</Link>
+                  <span>{[twin.email, twin.phone, twin.country].filter(Boolean).join(", ")}</span>
+                  <button className="plain">Merge into this profile</button>
+                </div>
+              </ResultForm>
+            ))}
+          </section>
+        )}
 
         <h2>Stays</h2>
         <ul className="list">
@@ -42,7 +70,8 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
         </ul>
 
         <h2>Profile</h2>
-        <ResultForm action={editGuest}>
+        {/* A merge changes the profile, and the key then starts the fields afresh. */}
+        <ResultForm action={editGuest} key={[twins.length, stays.length, otherEmails.length].join()}>
           <input type="hidden" name="id" value={g.id} />
           <div className="row">
             <label>
@@ -61,6 +90,8 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
               Country
               <input name="country" maxLength={80} defaultValue={g.country} />
             </label>
+            <MonthDay name="birthday" label="Birthday" value={g.birthday} />
+            <MonthDay name="anniversary" label="Anniversary" value={g.anniversary} />
           </div>
           <label>
             Allergies. Staff see these on the Today page
@@ -76,6 +107,60 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
           </label>
           <button>Save</button>
         </ResultForm>
+        {otherEmails.length > 0 && (
+          <p>Also books with {otherEmails.map((other) => other.email).join(", ")}.</p>
+        )}
+
+        <h2>News and offers</h2>
+        {!g.email && <p>Add an email first.</p>}
+        {g.email && wantsNews && (
+          <ResultForm action={setNews}>
+            <p>
+              Gets our emails with news and offers since {date(news.agreedAt!)}. How they agreed:{" "}
+              {news.how}.
+            </p>
+            <input type="hidden" name="id" value={g.id} />
+            <button className="plain" name="do" value="stop">
+              They don’t want these any more
+            </button>
+          </ResultForm>
+        )}
+        {g.email && !wantsNews && (
+          <ResultForm action={setNews}>
+            <p>
+              {news?.stoppedAt
+                ? `Stopped our emails on ${date(news.stoppedAt)}. Only add them again if they ask.`
+                : "Gets no news or offers. Only add guests who said yes."}
+            </p>
+            <input type="hidden" name="id" value={g.id} />
+            <label>
+              How they agreed, such as “asked for it at check-out”
+              <input name="how" required minLength={3} maxLength={200} />
+            </label>
+            <button className="plain">They agreed</button>
+          </ResultForm>
+        )}
+
+        {who.role === "manager" && (
+          <>
+            <h2>If a guest asks about their data</h2>
+            <p>
+              <a href={`/staff/guests/${g.id}/download`}>Download everything we have on this guest</a>
+            </p>
+            <ResultForm action={forget}>
+              <p>
+                Deleting removes the profile, the names on past stays, passport details and emails.
+                Invoices stay, because they have to be kept. This can’t be undone.
+              </p>
+              <input type="hidden" name="id" value={g.id} />
+              <label className="tick">
+                <input type="checkbox" name="sure" />
+                Yes, delete {g.name}
+              </label>
+              <button className="stop">Delete this guest</button>
+            </ResultForm>
+          </>
+        )}
       </main>
     </>
   );

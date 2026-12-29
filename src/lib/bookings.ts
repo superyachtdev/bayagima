@@ -19,6 +19,7 @@ import { emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
 import { countNights, money, quote, type Quote } from "./rates";
+import { readOffer } from "./offers";
 import { readRoomType, type RoomType } from "./rate-store";
 
 export type Booking = typeof bookings.$inferSelect;
@@ -57,6 +58,9 @@ export const Stay = z
     note: text(1000),
     /** The total the guest saw, in cents. */
     total: z.coerce.number().int(),
+    /** Only for the hotel: an offer code, and the box for news. */
+    offer: text(40).optional(),
+    news: text(5).optional(),
   })
   .refine((s) => s.leave > s.arrive);
 export type Stay = z.infer<typeof Stay>;
@@ -84,8 +88,10 @@ export async function startBooking(
   if (byStaff && isVilla) return { ok: false, reason: "closed" };
   if (!room.terms || (!byStaff && !room.bookable)) return { ok: false, reason: "closed" };
 
-  const price = quote(rates, stay.arrive, stay.leave);
   const today = todayInSriLanka(now);
+  // A code that has ended changes the total, and the guest is then shown the new one.
+  const offer = !isVilla && stay.offer ? await readOffer(db, stay.offer, today) : null;
+  const price = quote(rates, stay.arrive, stay.leave, offer?.percent);
   const [place] = isVilla
     ? []
     : await db.select().from(properties).where(eq(properties.id, room.propertyId));
@@ -126,6 +132,8 @@ export async function startBooking(
     currency: rates.currency,
     totalCents: price.totalCents,
     terms: room.terms,
+    offerCode: price.isOffer ? offer!.code : "",
+    wantsNews: !isVilla && !!stay.news,
     heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
     createdAt: now,
   };

@@ -115,6 +115,17 @@ export const guests = sqliteTable("guests", {
   createdAt: time()
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
+  /** Like "03-12", because guests seldom tell us the year. */
+  birthday: text().notNull().default(""),
+  anniversary: text().notNull().default(""),
+});
+
+/** Other emails of the same person, left over from profiles that were merged into one. */
+export const guestEmails = sqliteTable("guest_emails", {
+  email: text().primaryKey(),
+  guestId: text()
+    .notNull()
+    .references(() => guests.id, { onDelete: "cascade" }),
 });
 
 /**
@@ -184,6 +195,12 @@ export const bookings = sqliteTable(
     arrivedAt: time(),
     leftAt: time(),
     createdAt: time().notNull(),
+    /** What the guest told us about when they arrive, such as "about 15:00". */
+    arrivalTime: text().notNull().default(""),
+    /** The offer that lowered the price. */
+    offerCode: text().notNull().default(""),
+    /** They ticked that they want news and offers. */
+    wantsNews: integer({ mode: "boolean" }).notNull().default(false),
   },
   (t) => [
     index("bookings_status_end").on(t.status, t.endsOn),
@@ -192,8 +209,9 @@ export const bookings = sqliteTable(
 );
 
 /**
- * Emails about a booking that was just paid, for the guest and for us. The rows are saved together
- * with the payment, so an email that could not be sent waits here and is tried again.
+ * Emails about a booking. `guest` and `us` tell that it was just paid, and are saved together with
+ * the payment. `before` and `after` go to hotel guests around their stay. An email that could not
+ * be sent waits here and is tried again.
  */
 export const bookingEmails = sqliteTable(
   "booking_emails",
@@ -201,7 +219,7 @@ export const bookingEmails = sqliteTable(
     bookingId: text()
       .notNull()
       .references(() => bookings.id, { onDelete: "cascade" }),
-    kind: text({ enum: ["guest", "us"] }).notNull(),
+    kind: text({ enum: ["guest", "us", "before", "after"] }).notNull(),
     createdAt: time().notNull(),
     triedAt: time(),
     sentAt: time(),
@@ -500,4 +518,60 @@ export const orderItems = sqliteTable(
       .default("new"),
   },
   (t) => [primaryKey({ columns: [t.orderId, t.line] }), index("order_items_status").on(t.status)],
+);
+
+// ---------------------------------------------------------------- news and offers
+
+/**
+ * Who wants news and offers. Nobody gets any without `agreedAt`, except the people in
+ * `hotel_signups`, who asked for news of the opening. `stoppedAt` always has the last word.
+ */
+export const newsList = sqliteTable("news_list", {
+  email: text().primaryKey(),
+  /** In the link that stops the emails. */
+  key: text().notNull().unique(),
+  agreedAt: time(),
+  /** How they agreed, in case anyone asks. */
+  how: text().notNull(),
+  stoppedAt: time(),
+});
+
+/** A code that takes a percentage off the hotel's room prices on the website. */
+export const offers = sqliteTable("offers", {
+  code: text().primaryKey(),
+  percent: integer().notNull(),
+  /** The last day to book with it. */
+  until: text(),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/** News we wrote to many people at once. */
+export const mailings = sqliteTable("mailings", {
+  id: integer().primaryKey(),
+  at: time().notNull(),
+  who: text().notNull(),
+  audience: text({ enum: ["agreed", "returning", "opening"] }).notNull(),
+  subject: text().notNull(),
+  body: text().notNull(),
+  offerCode: text().notNull(),
+  /** Set when a manager stopped it halfway. */
+  stoppedAt: time(),
+});
+
+/** One row for each person a mailing goes to. They leave in small groups, see `src/lib/news.ts`. */
+export const mailingEmails = sqliteTable(
+  "mailing_emails",
+  {
+    mailingId: integer()
+      .notNull()
+      .references(() => mailings.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    triedAt: time(),
+    sentAt: time(),
+    error: text(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mailingId, t.email] }),
+    index("mailing_emails_tried").on(t.triedAt),
+  ],
 );

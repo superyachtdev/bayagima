@@ -1,0 +1,144 @@
+"use server";
+
+import { z } from "zod";
+import { Id, no, yes, type Result } from "./forms";
+import { requireStaff } from "./session";
+import { getDb } from "@/db";
+import { runClock } from "@/lib/clock";
+import { todayInSriLanka } from "@/lib/dates";
+import { sampleEmails } from "@/lib/booking-emails";
+import { emailSettings, sendEmail } from "@/lib/email";
+import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
+import { newsEmail, startMailing, stopMailing } from "@/lib/news";
+import { cleanCode, readOffer, saveOffer, stopOffer } from "@/lib/offers";
+import { siteUrl } from "@/lib/site-url";
+import { log } from "@/lib/staff";
+
+/** The hotel's emails around a stay, its offers and its news. Only for managers. */
+
+const text = (max: number) => z.string().trim().max(max).default("");
+const ticked = z
+  .literal("on")
+  .optional()
+  .transform((value) => value === "on");
+const NO_RESEND = "Resend isn’t set up yet, so no emails can go out.";
+const NO_OFFER = "There is no such offer, or it has ended.";
+
+export async function saveStayEmails(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const input = z
+    .object({
+      mailBefore: ticked,
+      beforeDays: z.coerce.number(),
+      beforeText: text(3000),
+      mailAfter: ticked,
+      afterText: text(3000),
+      afterOffer: text(40).transform(cleanCode),
+      newsPerDay: z.coerce.number(),
+      testTo: z.literal("").or(z.email()).default(""),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please check the numbers and the address.");
+  const { testTo, ...changes } = input.data;
+  const settings = HotelSettings.partial().safeParse(changes);
+  if (!settings.success) return no("Please check the numbers.");
+  const db = getDb();
+  if (changes.afterOffer && !(await readOffer(db, changes.afterOffer, todayInSriLanka()))) {
+    return no(NO_OFFER);
+  }
+  const url = await siteUrl();
+  if (form.get("do") === "test") {
+    const resend = emailSettings();
+    if (!resend) return no(NO_RESEND);
+    if (!testTo) return no("Please enter the address for the test.");
+    const samples = await sampleEmails(db, { ...(await readSettings(db)), ...settings.data }, url, testTo);
+    for (const email of samples) {
+      const error = await sendEmail(resend, email, `sample-${crypto.randomUUID()}`);
+      if (error) return no(`Resend said: ${error}`);
+    }
+    return yes("Both emails are on their way to you. Nothing was saved or sent to guests.");
+  }
+  await saveSettings(db, { ...settings.data, url });
+  await log(
+    db,
+    who,
+    `Saved the emails around a stay: before ${changes.mailBefore ? "on" : "off"}, after ${changes.mailAfter ? "on" : "off"}`,
+  );
+  return yes("Saved.");
+}
+
+export async function changeOffer(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const input = z
+    .object({
+      code: text(40).transform(cleanCode).pipe(z.string().min(3).max(20)),
+      percent: z.coerce.number().int().min(1).max(60),
+      until: z.literal("").or(z.iso.date()).default(""),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("A code has 3 to 20 letters or digits, and takes off 1% to 60%.");
+  const { code, percent, until } = input.data;
+  const db = getDb();
+  if (form.get("do") === "stop") {
+    await stopOffer(db, code);
+    await log(db, who, `Stopped the offer ${code}`);
+    return yes("Stopped. Stays booked with it keep their price.");
+  }
+  if (until && until < todayInSriLanka()) return no("That day has passed.");
+  await saveOffer(db, { code, percent, until: until || null });
+  await log(db, who, `Saved the offer ${code}: ${percent}% off${until ? `, until ${until}` : ""}`);
+  return yes(`Guests can use ${code} on the website now.`);
+}
+
+export async function sendMailing(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const input = z
+    .object({
+      audience: z.enum(["agreed", "returning", "opening"]),
+      subject: text(150).pipe(z.string().min(3)),
+      body: text(5000).pipe(z.string().min(10)),
+      offerCode: text(40).transform(cleanCode),
+      testTo: z.literal("").or(z.email()).default(""),
+      sure: ticked,
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please write a subject and a text.");
+  const { testTo, sure, ...mailing } = input.data;
+  const resend = emailSettings();
+  if (!resend) return no(NO_RESEND);
+  const db = getDb();
+  const offer = mailing.offerCode
+    ? await readOffer(db, mailing.offerCode, todayInSriLanka())
+    : null;
+  if (mailing.offerCode && !offer) return no(NO_OFFER);
+  const url = await siteUrl();
+  if (form.get("do") === "test") {
+    if (!testTo) return no("Please enter the address for the test.");
+    const error = await sendEmail(
+      resend,
+      newsEmail(mailing, offer, testTo, url, "example"),
+      `sample-${crypto.randomUUID()}`,
+    );
+    return error ? no(`Resend said: ${error}`) : yes("The test is on its way. Nobody else got it.");
+  }
+  if (!sure) return no("Please tick the box first. Emails can’t be called back.");
+  await saveSettings(db, { url });
+  const people = await startMailing(db, { ...mailing, who: who.name });
+  await log(db, who, `Sent “${mailing.subject}” to ${people} people`);
+  await runClock(db, url);
+  return yes(
+    people === 0
+      ? "Nobody is on that list yet, so nothing went out."
+      : `On its way to ${people} ${people === 1 ? "person" : "people"}, a few at a time.`,
+  );
+}
+
+export async function haltMailing(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const id = Id.safeParse(form.get("id"));
+  if (!id.success) return no("That didn’t work. Please try again.");
+  const db = getDb();
+  await stopMailing(db, id.data);
+  await log(db, who, "Stopped a mailing");
+  return yes("Stopped. Nobody else will get it.");
+}

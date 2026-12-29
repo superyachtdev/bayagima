@@ -604,3 +604,20 @@
     border: 0;
   }
 }
+
+/* ---------- a day without a year, tables that are too wide for a phone */
+.adm .row .month-day {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 0 8px;
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+}
+.adm .month-day legend {
+  padding: 0;
+  font-size: 15px;
+}
+.adm .scroll {
+  overflow-x: auto;
+}

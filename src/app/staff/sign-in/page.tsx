@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { enter } from "../actions";
+import { DropDeskList } from "@/components/staff/save-desk-list";
 import { ResultForm } from "@/components/staff/result-form";
 import { ownerPassword } from "@/lib/staff";
 
@@ -10,6 +11,7 @@ export default async function SignInPage() {
   await connection();
   return (
     <main className="door">
+      <DropDeskList />
       <h1>Bayagima</h1>
       {ownerPassword() ? (
         <ResultForm action={enter}>

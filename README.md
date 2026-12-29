@@ -84,7 +84,17 @@ When a guest has paid, for the villa or a hotel room, the site sends them a conf
 
 Until the domain is verified, Resend only delivers from `onboarding@resend.dev` to the address of your own Resend account. That is enough to try the notices to us.
 
-An email that fails is noted in `booking_emails` and tried again for three days, whenever someone opens the villa's Reserve page, a booking or the backend's first page. That page also lists what has not gone out. Bookings that staff add themselves, and cancellations, send no email (`src/lib/booking-emails.ts`).
+An email that fails is noted in `booking_emails` and tried again for three days, every quarter of an hour and whenever someone opens the villa's Reserve page, a booking or the backend's first page. That page also lists what has not gone out. Bookings that staff add themselves, and cancellations, send no confirmation (`src/lib/booking-emails.ts`).
+
+### Hotel emails around a stay, offers and news
+
+Managers find these under Emails in the backend.
+
+- **Before arrival and after check-out**: off until a manager has read the words and turned them on. "Send me a test" sends both to one address.
+- **Offers**: a code that takes a percentage off hotel rooms on the website.
+- **News**: only goes to people who ticked the box while booking, or told staff so, and to the opening list below. Every email has a link to stop them. At most 60 leave in a day, because Resend's free plan sends 100 in all. Raise the limit on the same page after upgrading.
+
+The work that nobody clicks for is in `src/lib/clock.ts`: emails that wait, and passport details to delete. Cloudflare starts it every 15 minutes through `worker.mjs` (`triggers` in `wrangler.jsonc`), and so does opening the Today page. Its links use the address where someone last opened Today, until `SITE_URL` is set.
 
 ### Staff logins
 
@@ -112,7 +122,7 @@ Preview addresses of pull requests have no database, so their calendar, email fo
 
 ## Hotel sign-ups
 
-Emails are saved in the `hotel_signups` table. To read them, open `bayagima-db` under D1 in Cloudflare and run this in its Console:
+Emails are saved in the `hotel_signups` table. To write to them, open Emails in the backend and choose "People who asked to hear when the hotel opens". To read them, open `bayagima-db` under D1 in Cloudflare and run this in its Console:
 
 ```sql
 select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_signups order by created_at;
@@ -124,9 +134,10 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 
 | Page | What it is for |
 | --- | --- |
-| Today | Who arrives, leaves and stays, allergies, and money still to pay |
+| Today | Who arrives, leaves and stays, allergies, special days, and money still to pay. It links to the desk list |
 | Calendar | Every room and night. Click an empty night to add a booking, or a booking to move, change or cancel it |
-| Guests | One profile for each person, with their stays |
+| Guests | One profile for each person, with their stays, likes and special days. Merges double profiles, and exports or deletes what we know about a guest |
+| Emails | Emails around a stay, offer codes, and news to people who agreed (managers) |
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
 | Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
 | Orders | Food and drinks for guests in the house. Staff order on a phone, the kitchen and the bar see it, and it goes on the room bill |
@@ -135,6 +146,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Rates | Peak, off-peak and own prices, longer stays, terms (managers) |
 | Close the day | The day's income and payments, compared with the cash and with Stripe (managers) |
 | Reports | Rooms sold, average price, income, taxes and payments by month, with a download (managers) |
+| Guest register | Everyone written down at check-in, with a download for the authorities (managers) |
 | Settings | Extras and their prices, taxes, invoice details, how long to keep passport details (managers) |
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
@@ -151,6 +163,14 @@ How it fits together:
 - Lines on a bill and payments are only ever added. A mistake is taken off with a second line, and an invoice locks its bill until a credit note cancels it (`src/lib/bills.ts`).
 - Closing a day stores its report. Whatever is added later counts for the next day, so a closed day never changes (`src/lib/day-close.ts`).
 
+### When the internet is down
+
+The desk list at `/staff/list` has the guests in the hotel, arrivals for four days, rooms, open bills and empty lines to write on. While any backend page is open, the browser of a manager or front desk login saves a copy every half hour (`src/components/staff/save-desk-list.tsx`). When a page can't be reached, `public/staff/sw.js` shows that copy instead. Signing out deletes it. It has names and phone numbers, but no passports.
+
+Afterwards, staff can enter stays that began up to three days ago.
+
+`tests/rehearsal.test.ts` plays a full week with 14 rooms, including such an evening, and checks that rooms, bills, invoices and closed days add up to the cent.
+
 ## What comes next
 
-A rehearsal with staff.
+A rehearsal with real staff, then the twenty extra rooms.

@@ -30,6 +30,7 @@ export type Email = {
   subject: string;
   html: string;
   text: string;
+  headers?: Record<string, string>;
 };
 
 /**
@@ -56,6 +57,7 @@ export async function sendEmail(
         subject: email.subject,
         html: email.html,
         text: email.text,
+        headers: email.headers,
       }),
       signal: AbortSignal.timeout(8_000),
     });

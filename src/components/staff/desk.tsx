@@ -34,7 +34,7 @@ export function Desk({ booking: b, people, room, settled, manager, today }: Prop
         </>
       );
     }
-    if (today >= b.endsOn) return <p className="bad">This guest never checked in.</p>;
+    if (today > b.endsOn) return <p className="bad">This guest never checked in.</p>;
     const isDirty = room?.cleaning === "dirty";
     return (
       <>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
+import { setArrivalTime } from "../../guest-actions";
 import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
@@ -78,6 +79,8 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                 {b.adults} {b.adults === 1 ? "adult" : "adults"}
                 {b.children > 0 && `, ${b.children} ${b.children === 1 ? "child" : "children"}`}
               </Fact>
+              {b.arrivalTime && <Fact name="Expected">{b.arrivalTime}</Fact>}
+              {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}
               {b.email && (
                 <Fact name="Email">
                   <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>
@@ -143,6 +146,25 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
               settings={settings}
               manager={isManager}
             />
+          </>
+        )}
+
+        {b.status === "confirmed" && !b.arrivedAt && (
+          <>
+            <h2>When they arrive</h2>
+            <ResultForm action={setArrivalTime} className="row">
+              <input type="hidden" name="id" value={b.id} />
+              <label>
+                Time or flight. Guests can also enter this on their booking page
+                <input
+                  key={b.arrivalTime}
+                  name="arrivalTime"
+                  maxLength={120}
+                  defaultValue={b.arrivalTime}
+                />
+              </label>
+              <button className="plain">Save</button>
+            </ResultForm>
           </>
         )}
 
