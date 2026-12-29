@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { markFixed, reportRepair } from "../house-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
 import { PhotoField } from "@/components/staff/photo-field";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
@@ -22,19 +23,15 @@ export default async function RepairsPage() {
     <>
       <Bar who={who} here="/staff/repairs" />
       <main>
-        <h1>Repairs</h1>
-
-        <h2>Open{open.length > 0 && ` (${open.length})`}</h2>
-        {open.length === 0 && <p>Nothing needs fixing.</p>}
+        <Head title="Repairs" about={open.length > 0 ? `${open.length} open` : undefined} />
+        {open.length === 0 && <p className="card">Nothing needs fixing.</p>}
         <div className="rooms">
           {open.map(({ repair: r, room, photo }) => (
-            <article key={r.id}>
-              <h3>{room ?? "Not in a room"}</h3>
-              {r.urgent && (
-                <p>
-                  <b className="warn">Urgent</b>
-                </p>
-              )}
+            <article key={r.id} className={r.urgent ? "is-dirty-room" : undefined}>
+              <div className="article__top">
+                <h3>{room ?? "Not in a room"}</h3>
+                {r.urgent && <span className="tag tag--dirty">Urgent</span>}
+              </div>
               <p>{r.what}</p>
               <p>
                 <small>
@@ -63,61 +60,65 @@ export default async function RepairsPage() {
           ))}
         </div>
 
-        <h2>Report a fault</h2>
-        <ResultForm action={reportRepair}>
-          {/* The key empties the form once the fault is on the list. */}
-          <div key={open[0] ? Math.max(...open.map((r) => r.repair.id)) : 0}>
-            <label>
-              Where
-              <select name="room" defaultValue="">
-                <option value="">Not in a room, such as the pool or the garden</option>
-                {types.flatMap((type) =>
-                  type.rooms.map((room) => (
-                    <option key={room.id} value={room.id}>
-                      {room.name}
-                    </option>
-                  )),
-                )}
-              </select>
-            </label>
-            <label>
-              What is wrong
-              <textarea name="what" rows={3} required minLength={3} maxLength={500} />
-            </label>
-            <PhotoField />
-            <label className="tick">
-              <input type="checkbox" name="urgent" />
-              Urgent
-            </label>
-          </div>
-          <button>Report</button>
-        </ResultForm>
+        <div className="halves">
+          <section className="card">
+            <h2>Report a fault</h2>
+            <ResultForm action={reportRepair}>
+              {/* The key empties the form once the fault is on the list. */}
+              <div key={open[0] ? Math.max(...open.map((r) => r.repair.id)) : 0}>
+                <label>
+                  Where
+                  <select name="room" defaultValue="">
+                    <option value="">Not in a room, such as the pool or the garden</option>
+                    {types.flatMap((type) =>
+                      type.rooms.map((room) => (
+                        <option key={room.id} value={room.id}>
+                          {room.name}
+                        </option>
+                      )),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  What is wrong
+                  <textarea name="what" rows={3} required minLength={3} maxLength={500} />
+                </label>
+                <PhotoField />
+                <label className="tick">
+                  <input type="checkbox" name="urgent" />
+                  Urgent
+                </label>
+              </div>
+              <button>Report</button>
+            </ResultForm>
+          </section>
 
-        {fixed.length > 0 && (
-          <>
-            <h2>Fixed lately</h2>
-            <ul className="list">
-              {fixed.map(({ repair: r, room }) => (
-                <li key={r.id}>
-                  <span>
-                    {room && `${room}: `}
-                    {r.what}
-                    <br />
-                    <small>
-                      Fixed by {r.fixedBy}, {time(r.fixedAt!)}
-                    </small>
-                  </span>
-                  <ResultForm action={markFixed}>
-                    <input type="hidden" name="id" value={r.id} />
-                    <button className="plain" name="do" value="open">
-                      Not fixed
-                    </button>
-                  </ResultForm>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+          {fixed.length > 0 && (
+            <section className="card">
+              <h2>Fixed lately</h2>
+              <ul className="list">
+                {fixed.map(({ repair: r, room }) => (
+                  <li key={r.id}>
+                    <span>
+                      {room && `${room}: `}
+                      {r.what}
+                      <br />
+                      <small>
+                        Fixed by {r.fixedBy}, {time(r.fixedAt!)}
+                      </small>
+                    </span>
+                    <ResultForm action={markFixed}>
+                      <input type="hidden" name="id" value={r.id} />
+                      <button className="plain" name="do" value="open">
+                        Not fixed
+                      </button>
+                    </ResultForm>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       </main>
     </>
   );

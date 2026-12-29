@@ -3,6 +3,7 @@ import Link from "next/link";
 import { markSoldOut, saveMenuItem } from "../../order-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { readHotel } from "@/lib/hotel";
@@ -22,12 +23,13 @@ export default async function MenuPage() {
     <>
       <Bar who={who} here="/staff/orders" />
       <main>
-        <h1>Menu</h1>
-        <p>
-          <Link href="/staff/orders">Back to the orders</Link>
-        </p>
+        <Head title="Menu" about="What guests can order.">
+          <Link href="/staff/orders" className="as-button plain">
+            Back to the orders
+          </Link>
+        </Head>
         {(["drinks", "food"] as const).map((kind) => (
-          <section key={kind}>
+          <section key={kind} className="card">
             <h2>{kind === "food" ? "Food" : "Drinks"}</h2>
             <ul className="list">
               {menu
@@ -62,10 +64,10 @@ export default async function MenuPage() {
           </section>
         ))}
         {isManager && (
-          <>
+          <section className="card">
             <h2>Add to the menu</h2>
             <ItemForm key={menu.length} />
-          </>
+          </section>
         )}
       </main>
     </>

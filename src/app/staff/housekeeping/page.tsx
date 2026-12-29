@@ -3,6 +3,7 @@ import Link from "next/link";
 import { assignRoom, markRoom } from "../house-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Head, Tabs } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { formatDay, todayInSriLanka } from "@/lib/dates";
@@ -14,9 +15,7 @@ export const metadata: Metadata = { title: "Housekeeping" };
 const STATES = { dirty: "Dirty", clean: "Clean", checked: "Checked" };
 
 /** What to clean today. Made for a phone, and it never says who the guests are. */
-export default async function HousekeepingPage({
-  searchParams,
-}: PageProps<"/staff/housekeeping">) {
+export default async function HousekeepingPage({ searchParams }: PageProps<"/staff/housekeeping">) {
   const who = await requireStaff("housekeeping");
   const isCleaner = who.role === "housekeeping";
   const db = getDb();
@@ -41,16 +40,17 @@ export default async function HousekeepingPage({
     <>
       <Bar who={who} here="/staff/housekeeping" />
       <main>
-        <h1>Housekeeping</h1>
-        <p>{formatDay(today, { weekday: "long", day: "numeric", month: "long" })}</p>
-        <nav className="kinds" aria-label="Rooms to show">
-          <Link href="/staff/housekeeping" aria-current={mine ? undefined : "page"}>
-            All rooms
-          </Link>
-          <Link href="/staff/housekeeping?mine=1" aria-current={mine ? "page" : undefined}>
-            My rooms
-          </Link>
-        </nav>
+        <Head
+          title="Housekeeping"
+          about={`${formatDay(today, { weekday: "long", day: "numeric", month: "long" })}. ${dirty.length} to clean, ${groups[1].rooms.length} to check, ${groups[2].rooms.length} ready.`}
+        />
+        <Tabs
+          label="Rooms to show"
+          tabs={[
+            { name: "All rooms", href: "/staff/housekeeping", here: !mine },
+            { name: "My rooms", href: "/staff/housekeeping?mine=1", here: mine },
+          ]}
+        />
         {rooms.length === 0 && <p>No rooms are assigned to you.</p>}
         {groups.map(
           (group) =>
@@ -61,7 +61,10 @@ export default async function HousekeepingPage({
                 </h2>
                 <div className="rooms">
                   {group.rooms.map((r) => (
-                    <article key={r.room.id}>
+                    <article
+                      key={r.room.id}
+                      className={r.closed ? undefined : `is-${r.cleaning}-room`}
+                    >
                       <h3>{r.room.name}</h3>
                       <p>
                         {r.type}. {whatHappens(r)}
@@ -127,6 +130,10 @@ export default async function HousekeepingPage({
 
 function whatHappens(r: RoomToday): string {
   if (r.closed) return "Closed today.";
-  const now = r.leavesToday ? "The guest leaves today." : r.hasGuest ? "The guest stays." : "Empty.";
+  const now = r.leavesToday
+    ? "The guest leaves today."
+    : r.hasGuest
+      ? "The guest stays."
+      : "Empty.";
   return r.arrivesToday ? `${now} Someone arrives today.` : now;
 }

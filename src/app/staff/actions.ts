@@ -47,7 +47,7 @@ export async function enter(_: Result, form: FormData): Promise<Result> {
     path: "/staff",
     maxAge: SESSION_SECONDS,
   });
-  redirect("/staff");
+  redirect("/staff/today");
 }
 
 export async function leave(): Promise<void> {

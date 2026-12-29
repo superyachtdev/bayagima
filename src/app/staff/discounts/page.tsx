@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { changeOffer } from "../email-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
@@ -21,12 +22,10 @@ export default async function DiscountsPage() {
     <>
       <Bar who={who} here="/staff/discounts" />
       <main>
-        <h1>Discount codes</h1>
-        <p>
-          A code takes a percentage off the nights on the website. Whoever has the code can use it.
-          If the stay has another discount too, the guest gets the larger one, not both. The service
-          fee is worked out after the discount.
-        </p>
+        <Head
+          title="Discount codes"
+          about="A code takes a percentage off the nights on the website. Whoever has the code can use it. If the stay has another discount too, the guest gets the larger one, not both. The service fee is worked out after the discount."
+        />
         <Codes place={VILLA} title="The Villa" codes={villa} />
         <Codes place={HOTEL} title="The Hotel" codes={hotel} />
       </main>
@@ -42,7 +41,7 @@ function Codes({ place, title, codes }: CodesProps) {
   const over = codes.filter((c) => !live.includes(c));
   const here = <input type="hidden" name="place" value={place} />;
   return (
-    <>
+    <section className="card">
       <h2>{title}</h2>
       {live.length === 0 && <p>No codes yet.</p>}
       {live.map((c) => (
@@ -78,7 +77,7 @@ function Codes({ place, title, codes }: CodesProps) {
           again to bring it back.
         </p>
       )}
-    </>
+    </section>
   );
 }
 

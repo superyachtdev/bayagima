@@ -24,11 +24,13 @@ it("fills the tightest gap first, so long stays still fit elsewhere", () => {
 it("cuts stays at the edges of the timeline", () => {
   const stay = { start: "2027-02-27", end: "2027-03-03" };
   expect(barOnTimeline(stay, "2027-03-01", 14)).toEqual({
-    column: 0,
-    span: 2,
+    left: 0,
+    length: 2.5,
     startsEarlier: true,
     endsLater: false,
   });
-  expect(barOnTimeline(stay, "2027-03-03", 14)).toBeNull();
+  // On the day they leave, half a day is left.
+  expect(barOnTimeline(stay, "2027-03-03", 14)?.length).toBe(0.5);
+  expect(barOnTimeline(stay, "2027-03-04", 14)).toBeNull();
   expect(barOnTimeline(stay, "2027-02-20", 7)).toBeNull();
 });

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Month } from "../forms";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
+import { Icon } from "@/components/staff/icon";
 import { ReportTables } from "@/components/staff/report";
 import { getDb } from "@/db";
 import { formatDay, monthAt, todayInSriLanka } from "@/lib/dates";
@@ -28,23 +30,29 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
     <>
       <Bar who={who} here="/staff/reports" />
       <main>
-        <h1>{monthAt(`${month}-01`, 0).name}</h1>
-        <nav className="turns" aria-label="Month">
-          <Link href={`/staff/reports?month=${beside(-1)}`}>Month before</Link>
-          {month < today.slice(0, 7) && (
-            <Link href={`/staff/reports?month=${beside(1)}`}>Month after</Link>
-          )}
+        <Head title="Reports" about={monthAt(`${month}-01`, 0).name}>
+          <span className="seg">
+            <Link href={`/staff/reports?month=${beside(-1)}`} aria-label="Month before">
+              <Icon name="back" />
+            </Link>
+            <Link href="/staff/reports">This month</Link>
+            {month < today.slice(0, 7) && (
+              <Link href={`/staff/reports?month=${beside(1)}`} aria-label="Month after">
+                <Icon name="next" />
+              </Link>
+            )}
+          </span>
           {closes.length > 0 && (
-            <a href={`/staff/reports/download?month=${month}`} download>
+            <a href={`/staff/reports/download?month=${month}`} download className="as-button plain">
               Download for the accountant
             </a>
           )}
-        </nav>
-        {!total && <p>Nothing yet in this month.</p>}
+        </Head>
+        {!total && <p className="card none">Nothing yet in this month.</p>}
         {total && (
           <>
             {live && (
-              <p>
+              <p className="good">
                 With {short(live.start)}
                 {live.end !== live.start && ` to ${short(live.end)}`}, which{" "}
                 {live.end === live.start ? "is" : "are"} not closed yet.{" "}
@@ -56,7 +64,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
         )}
 
         {closes.length > 0 && (
-          <>
+          <section className="card">
             <h2>Closed days</h2>
             <ul className="list">
               {closes.toReversed().map((c) => {
@@ -89,7 +97,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
                 );
               })}
             </ul>
-          </>
+          </section>
         )}
       </main>
     </>
