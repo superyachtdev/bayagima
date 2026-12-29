@@ -14,8 +14,16 @@ import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { cancelBooking, describeStay, nameOf, readBooking } from "@/lib/bookings";
 import { formatDay } from "@/lib/dates";
 import { readCardFee } from "@/lib/guest-cancel";
+import {
+  HostToolsError,
+  isHostOn,
+  tellHostTools,
+  turnHostToolsOff,
+  turnHostToolsOn,
+} from "@/lib/host-tools";
 import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
+import { siteUrl } from "@/lib/site-url";
 import { complete } from "@/lib/permissions";
 import { markNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
@@ -281,8 +289,13 @@ export async function blockDates(_: Result, form: FormData): Promise<Result> {
     );
   if (sold) return no(`Booking ${sold.reference} is on some of those nights.`);
   await db.insert(calendarBlocks).values({ feedId: OWN_FEED, startsOn: start, endsOn: end });
+  await tellHostTools(db);
   await log(db, who, `Blocked ${describeStay({ startsOn: start, endsOn: end })}`);
-  return yes("Blocked. Airbnb picks it up within about three hours.");
+  return yes(
+    (await isHostOn(db))
+      ? "Blocked. Airbnb should show it in a minute or two."
+      : "Blocked. Airbnb picks it up within about three hours.",
+  );
 }
 
 export async function unblockDates(form: FormData): Promise<void> {
@@ -292,14 +305,66 @@ export async function unblockDates(form: FormData): Promise<void> {
     .delete(calendarBlocks)
     .where(and(eq(calendarBlocks.id, Id.parse(form.get("id"))), eq(calendarBlocks.feedId, OWN_FEED)))
     .returning();
-  if (freed) await log(db, who, `Unblocked ${describeStay(freed)}`);
+  if (freed) {
+    await tellHostTools(db);
+    await log(db, who, `Unblocked ${describeStay(freed)}`);
+  }
   refresh();
 }
 
 export async function readAirbnbNow(): Promise<void> {
   await requireStaff("villa-dates");
   await syncVillaCalendar(getDb(), process.env.AIRBNB_ICAL_URL, new Date(), 10_000);
+  await tellHostTools(getDb());
   refresh();
+}
+
+// ---------------------------------------------------------------- the link to Host Tools
+
+const whyNot = (error: unknown) => {
+  if (error instanceof HostToolsError) return no(error.message);
+  console.error("Host Tools:", nameOf(error));
+  return no("Host Tools didn’t answer. Try again in a minute.");
+};
+
+export async function linkHostTools(_: Result, form: FormData): Promise<Result> {
+  const who = await requireOwner();
+  const input = z
+    .object({
+      listing: z.string().regex(/^[\w-]+$/),
+      ready: z.literal("on"),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Choose the listing and tick the box.");
+  const db = getDb();
+  try {
+    const { copied } = await turnHostToolsOn(
+      db,
+      input.data.listing,
+      await siteUrl(),
+      process.env.AIRBNB_ICAL_URL,
+    );
+    await log(db, who, "Turned on the fast link to Airbnb");
+    const kept =
+      copied > 0
+        ? ` Nights that were closed only on Airbnb are now under “Blocked by us” (${copied}). Unblock any you want to sell.`
+        : "";
+    return yes(`The link is on.${kept}`);
+  } catch (error) {
+    return whyNot(error);
+  }
+}
+
+export async function unlinkHostTools(): Promise<Result> {
+  const who = await requireOwner();
+  const db = getDb();
+  try {
+    await turnHostToolsOff(db);
+  } catch (error) {
+    return whyNot(error);
+  }
+  await log(db, who, "Turned off the fast link to Airbnb");
+  return yes("The link is off. Now add our calendar link on Airbnb again, or it won’t hear about new bookings.");
 }
 
 // ---------------------------------------------------------------- logins

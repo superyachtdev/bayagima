@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
-import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { blockDates, readAirbnbNow, unblockDates } from "../actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
+import { HostTools, when } from "@/components/staff/host-tools";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { calendarFeeds } from "@/db/schema";
 import { AIRBNB_FEED, syncVillaCalendar } from "@/lib/availability";
 import { describeStay } from "@/lib/bookings";
 import { monthAt, todayInSriLanka } from "@/lib/dates";
+import { HOST_FEED, readHostSettings, SENT_FEED } from "@/lib/host-tools";
+import { OWNER_ID } from "@/lib/staff";
 import { readVillaNights } from "@/lib/villa";
 
 export const metadata: Metadata = { title: "Villa dates" };
@@ -33,10 +35,12 @@ export default async function DatesPage() {
   await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
 
   const today = todayInSriLanka();
-  const [taken, [airbnb]] = await Promise.all([
+  const [taken, feeds, settings] = await Promise.all([
     readVillaNights(db, today),
-    db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
+    db.select().from(calendarFeeds),
+    readHostSettings(db),
   ]);
+  const airbnb = feeds.find((f) => f.id === AIRBNB_FEED);
   const months = Array.from({ length: MONTHS }, (_, i) => monthAt(today, i));
   const host = (await headers()).get("host");
 
@@ -127,14 +131,8 @@ export default async function DatesPage() {
               <h2>Airbnb</h2>
               {airbnb?.lastSuccessAt ? (
                 <p>
-                  Last read{" "}
-                  {airbnb.lastSuccessAt.toLocaleString("en-GB", {
-                    timeZone: "Asia/Colombo",
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                  , Sri Lanka time. We read Airbnb every five minutes. Airbnb reads our dates about
-                  every three hours.
+                  Last read {when(airbnb.lastSuccessAt)}, Sri Lanka time. We read Airbnb every five
+                  minutes.{!settings.on && " Airbnb reads our dates about every three hours."}
                 </p>
               ) : (
                 <p className="bad">
@@ -143,12 +141,23 @@ export default async function DatesPage() {
               )}
               {airbnb?.lastError && <p className="bad">The last try failed: {airbnb.lastError}</p>}
               <form action={readAirbnbNow}>
-                <button>Read Airbnb now</button>
+                <button>{settings.on ? "Update both now" : "Read Airbnb now"}</button>
               </form>
-              <p>
-                The link to give Airbnb: <code>{`https://${host}/calendar/villa.ics`}</code>
-              </p>
+              {!settings.on && (
+                <p>
+                  The link to give Airbnb: <code>{`https://${host}/calendar/villa.ics`}</code>
+                </p>
+              )}
             </section>
+
+            {(settings.on || who.id === OWNER_ID) && (
+              <HostTools
+                settings={settings}
+                read={feeds.find((f) => f.id === HOST_FEED)}
+                sent={feeds.find((f) => f.id === SENT_FEED)}
+                isOwner={who.id === OWNER_ID}
+              />
+            )}
           </div>
         </div>
       </main>

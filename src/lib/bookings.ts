@@ -17,6 +17,7 @@ import { addDays, formatDay, stayIsFree, todayInSriLanka, type Day } from "./dat
 import { paymentRow, type Method } from "./bills";
 import { cancelledRows, emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
+import { HOST_FEED, tellHostTools } from "./host-tools";
 import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
 import { money, priceLines, quote, type Quote, stayLength } from "./rates";
 import { readOffer } from "./offers";
@@ -329,6 +330,7 @@ export async function settle(services: Services, id: string, now = new Date()): 
       throw new Error(`Booking ${booking.reference} was paid after it ended. Refund it in Stripe.`);
     }
     if (paid) {
+      if (booking.roomTypeId === VILLA) await tellHostTools(db, now);
       // The stay is paid and safe, so a failure here must not look like a failed payment.
       await linkGuests(db).catch((error) => {
         console.error("Could not add a guest profile:", nameOf(error));
@@ -449,6 +451,7 @@ export async function cancelBooking(
       .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"))),
     freeNights(db, id),
   ]);
+  if (booking.roomTypeId === VILLA) await tellHostTools(db, now);
   return { byHand };
 }
 
@@ -507,7 +510,7 @@ export function readClashes(db: Db, now = new Date()) {
     .innerJoin(
       calendarBlocks,
       and(
-        eq(calendarBlocks.feedId, AIRBNB_FEED),
+        inArray(calendarBlocks.feedId, [AIRBNB_FEED, HOST_FEED]),
         eq(calendarBlocks.reserved, true),
         lt(calendarBlocks.startsOn, bookings.endsOn),
         gt(calendarBlocks.endsOn, bookings.startsOn),

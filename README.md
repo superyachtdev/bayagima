@@ -50,7 +50,23 @@ A timer reads the link every five minutes (`triggers` in `wrangler.jsonc`), and 
 
 Airbnb asks for a calendar link in return. Give it the site's address followed by `/calendar/villa.ics`. It holds paid bookings and the nights blocked under Dates in the backend, never the ones that came from Airbnb.
 
-Airbnb reads the link about every three hours, and nothing here can change that.
+Airbnb reads the link about every three hours, and nothing here can change that. The fast link below replaces it.
+
+### The fast link, through Host Tools
+
+[Host Tools](https://hosttools.com) (Pro plan) has a direct line to Airbnb. The backend stays in charge of the villa's nights, and Host Tools only passes them on. It is used for nothing else: no prices, no messages (`src/lib/host-tools.ts`).
+
+1. Connect the villa's Airbnb account in Host Tools with full access, and leave the listing off there. Connecting changes nothing on Airbnb.
+2. Save the Auth Token (Host Tools, Settings, API & Integrations) in Cloudflare as the secret `HOSTTOOLS_TOKEN`.
+3. Save a copy of Airbnb's prices. Then the owner turns the link on under Villa dates.
+
+Turning it on first checks that Host Tools knows every Airbnb booking, copies nights that were closed only on Airbnb to "Blocked by us", and sends two years of nights. Only then does it switch on the sync in Host Tools. At that moment Airbnb drops our calendar link, turns on Instant Book and ends Smart Pricing. Host Tools also sets how far ahead guests can book on Airbnb, from its own listing settings.
+
+- Our nights leave as soon as a booking or a blocked night changes. A timer checks every five minutes, and sends everything again every half hour.
+- "Sync Pricing" stays off in Host Tools, so Airbnb keeps its own prices and shortest stays. Villa dates warns if someone changes that.
+- Host Tools reports Airbnb bookings to `/host-tools`, signed. We then read the bookings themselves, and still read Airbnb's own link too.
+- Villa dates shows when both directions last worked, and what went wrong.
+- After turning it off, add our calendar link on Airbnb again.
 
 ## Booking the villa here
 
@@ -71,7 +87,7 @@ With the test key, pay with card number 4242 4242 4242 4242. For real payments, 
 2. The guest checks the price and pays on our own page (`src/components/pay-form.tsx`). Stripe draws the card fields in it, so card numbers never reach this site. Stripe approves the card but does not charge it yet.
 3. The site looks at Airbnb once more. If the nights are still free, it charges the card and confirms the booking. If not, it cancels the payment.
 
-**Double bookings with Airbnb are still possible**, because Airbnb learns about a booking here only when it next reads our link. The Bookings page points out any clash. Someone then has to move or refund a guest.
+**Double bookings with Airbnb are still possible**, because Airbnb learns about a booking here only when it next reads our link, or a little later with the fast link. The Bookings page points out any clash. Someone then has to move or refund a guest.
 
 Guests get Stripe's receipt, and their booking page stays online.
 
