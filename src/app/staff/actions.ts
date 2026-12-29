@@ -404,9 +404,11 @@ export async function saveGroup(_: Result, form: FormData): Promise<Result> {
   if (can.length === 0) return no("Please tick at least one thing this group can do.");
   const db = getDb();
   const id = Id.safeParse(form.get("id"));
-  const saved = await writeGroup(db, id.success ? id.data : null, { name: name.data, can });
+  const simple = form.get("simple") === "on";
+  const group = { name: name.data, can, simple };
+  const saved = await writeGroup(db, id.success ? id.data : null, group);
   if (!saved) return no("There is another group with that name.");
-  await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}: ${can.join(", ")}`);
+  await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}${simple ? ", in simple mode" : ""}: ${can.join(", ")}`);
   if (!id.success) redirect(`/staff/groups?group=${saved}`);
   return yes("Saved. It counts from the next page they open.");
 }

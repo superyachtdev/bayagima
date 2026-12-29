@@ -1,0 +1,86 @@
+import Link from "next/link";
+import { leave } from "@/app/staff/actions";
+import { Icon, type IconName } from "@/components/staff/icon";
+import { SaveDeskList } from "@/components/staff/save-desk-list";
+import type { StaffMember } from "@/lib/staff";
+import { W } from "./words";
+
+/** What the simple screens are made of. */
+
+/** The line at the top. In simple mode it replaces the menu on every page. */
+export function EasyBar({ who }: { who: StaffMember }) {
+  return (
+    <header className="easybar">
+      {who.can.includes("bookings") && <SaveDeskList />}
+      <Link href="/staff/simple" className="as-button plain">
+        <Icon name="today" /> {W.home}
+      </Link>
+      <b>{who.name}</b>
+      {!who.simple && (
+        <Link href="/staff/today" className="as-button plain">
+          {W.normalView}
+        </Link>
+      )}
+      <form action={leave}>
+        <button className="plain">
+          <Icon name="leave" /> {W.signOut}
+        </button>
+      </form>
+    </header>
+  );
+}
+
+type PageProps = {
+  who: StaffMember;
+  /** Left out where the page ends with `Done`, which has its own. */
+  title?: string;
+  about?: string;
+  back?: string;
+  children: React.ReactNode;
+};
+
+export function EasyPage({ who, title, about, back, children }: PageProps) {
+  return (
+    <>
+      <EasyBar who={who} />
+      <main className="easy">
+        {back && (
+          <Link href={back} className="easy__back" prefetch={false}>
+            <Icon name="back" /> {W.back}
+          </Link>
+        )}
+        {title && <h1>{title}</h1>}
+        {about && <p>{about}</p>}
+        {children}
+      </main>
+    </>
+  );
+}
+
+type BigProps = {
+  href: string;
+  icon?: IconName;
+  name: string;
+  plain?: boolean;
+  children?: React.ReactNode;
+};
+
+/** A large button that opens another screen. */
+export const Big = ({ href, icon, name, plain, children }: BigProps) => (
+  <Link href={href} prefetch={false} className={plain ? "big big--plain" : "big"}>
+    {icon && <Icon name={icon} />}
+    <span>
+      <b>{name}</b>
+      {children && <small>{children}</small>}
+    </span>
+  </Link>
+);
+
+/** The end of a job: what happened, and what to do now. */
+export const Done = ({ title, children }: { title: string; children?: React.ReactNode }) => (
+  <div className="easy__done" role="status">
+    <Icon name="check" />
+    <h1>{title}</h1>
+    {children}
+  </div>
+);

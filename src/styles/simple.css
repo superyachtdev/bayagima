@@ -1,0 +1,355 @@
+/* Simple mode: large type, large buttons, one thing at a time. It builds on staff.css. */
+.adm:has(.easybar) {
+  --side: 0px;
+}
+.easybar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--edge);
+  background: #fff;
+}
+.easybar b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm .easybar button,
+.adm .easybar .as-button {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.adm main.easy {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px 20px 80px;
+  font-size: 18px;
+}
+.easy h1 {
+  font-size: 30px;
+}
+.easy h2 {
+  font-size: 21px;
+}
+.easy h3 {
+  font-size: 21px;
+}
+.easy > p {
+  margin-top: 6px;
+}
+.easy small {
+  font-size: 16px;
+}
+.adm .easy__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  margin: -10px 0 6px;
+  padding-right: 16px;
+}
+.adm .easy button,
+.adm .easy .as-button {
+  min-height: 60px;
+  padding: 12px 22px;
+  border-radius: 10px;
+  font-size: 19px;
+  white-space: normal;
+}
+.adm .easy button.small {
+  min-height: 48px;
+  padding: 8px 14px;
+  font-size: 16px;
+}
+.adm .easy form > fieldset > button,
+.adm .easy > .as-button {
+  width: 100%;
+  margin-top: 14px;
+}
+.adm .easy label {
+  margin: 18px 0;
+  font-size: 18px;
+}
+.adm .easy :is(input, select, textarea):not([type="checkbox"], [type="radio"]) {
+  min-height: 56px;
+  max-width: none;
+  padding: 12px 14px;
+  font-size: 19px;
+}
+.adm .easy .tick input {
+  width: 28px;
+  height: 28px;
+}
+.adm .easy .row {
+  display: block;
+}
+.adm .easy .card,
+.adm .easy article {
+  margin-top: 14px;
+}
+.adm .easy article > a.as-button {
+  margin-top: 12px;
+}
+.adm .easy .rooms article {
+  margin-top: 0;
+}
+.adm .easy .rooms {
+  margin-top: 12px;
+}
+.adm .easy summary {
+  padding: 14px 0;
+}
+.adm .easy .easy__more {
+  margin-top: 28px;
+  border-top: 1px solid var(--edge);
+}
+.adm .easy__more .list a {
+  display: block;
+  flex: 1;
+  padding: 6px 0;
+}
+.adm .easy .tabline {
+  margin: 14px 0;
+}
+.adm .easy .tabline a {
+  min-height: 52px;
+  padding: 13px 14px 11px;
+}
+.adm .easy .count button {
+  width: 60px;
+  padding: 0;
+  font-size: 28px;
+}
+.adm .easy .count output {
+  width: 48px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* ---------- the big buttons */
+.bigs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.adm main.easy .big {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 18px;
+  min-height: 104px;
+  padding: 18px 22px;
+  border: 1px solid #c9d1cc;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+}
+.adm main.easy .big:hover {
+  border-color: var(--brand);
+  background: var(--mist-2);
+  text-decoration: none;
+}
+.easy .big .icon {
+  width: 38px;
+  height: 38px;
+  color: var(--brand);
+}
+.easy .big b {
+  display: block;
+  font-size: 21px;
+  line-height: 1.25;
+}
+.easy .big small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.adm .easy .pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 68px;
+  margin: 0;
+  padding: 12px 18px;
+  border: 2px solid #c9d1cc;
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+}
+.adm .easy .pick:has(:checked) {
+  border-color: var(--brand);
+  background: var(--mist);
+}
+.adm .easy .pick input {
+  flex: none;
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.adm .easy legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+/* ---------- the parts of a job */
+.easy__turns {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 22px;
+}
+.adm .easy__turns :is(button, .as-button) {
+  width: 100%;
+}
+.adm .easy__turns form {
+  margin: 0;
+}
+.adm .easy__turns form > fieldset > button {
+  margin: 0;
+}
+.easy__turns--stay {
+  position: sticky;
+  bottom: 0;
+  flex-direction: row-reverse;
+  padding: 12px 0;
+  background: var(--page);
+}
+.adm .easy__turns--stay .plain {
+  width: auto;
+}
+.adm .easy .easy__guest h2 {
+  font-size: 27px;
+}
+.adm main .easy__sum {
+  font-size: 27px;
+  font-weight: 700;
+}
+.easy__done {
+  padding: 26px 0 6px;
+  text-align: center;
+}
+.easy__done .icon {
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 12px;
+  padding: 18px;
+  border-radius: 50%;
+  background: var(--booked);
+  color: #fff;
+  stroke-width: 2.4;
+}
+.adm main .easy__done p {
+  max-width: none;
+  margin-top: 8px;
+  font-size: 21px;
+}
+.adm .easy .easy__order li {
+  flex-wrap: nowrap;
+  font-size: 20px;
+}
+.easy__line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+.adm .easy .easy__line form > fieldset > button {
+  margin: 0;
+}
+
+/* ---------- new orders */
+.bell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border: 1px solid #e4c98e;
+  border-radius: 10px;
+  background: var(--warn-bg);
+}
+.adm main .bell--quiet {
+  border-color: #c5ddd0;
+  background: #eaf5ef;
+}
+.bell--rings {
+  position: sticky;
+  top: 72px;
+  z-index: 20;
+  border-color: transparent;
+  background: var(--bad);
+  color: #fff;
+  font-size: 24px;
+  animation: bell 1s ease-in-out infinite alternate;
+}
+.adm .bell--rings button,
+.adm .bell--rings button:hover:not(:disabled) {
+  min-width: 180px;
+  min-height: 60px;
+  background: #fff;
+  color: var(--bad);
+  font-size: 20px;
+}
+@keyframes bell {
+  to {
+    background: #d0432b;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bell--rings {
+    animation: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .easybar {
+    padding: 8px 12px;
+  }
+  .adm .easybar form button {
+    gap: 0;
+    font-size: 0;
+  }
+  .adm main.easy {
+    padding: 18px 14px 60px;
+  }
+  .easy h1 {
+    font-size: 26px;
+  }
+  .adm .easy .picks {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 900px) {
+  .adm:has(.easybar) .send {
+    bottom: 0;
+  }
+}
+@media print {
+  .easybar {
+    display: none;
+  }
+}

@@ -5,10 +5,11 @@ import { cancelItem, moveLines } from "../order-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head, Tabs } from "@/components/staff/head";
+import { OrderBell } from "@/components/staff/order-bell";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { readOrders, type OpenOrder, type OrderItem } from "@/lib/orders";
+import { readOrders, waitingKeys, type OpenOrder, type OrderItem } from "@/lib/orders";
 
 export const metadata: Metadata = { title: "Orders" };
 
@@ -59,6 +60,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
             here: place.kind === kind,
           }))}
         />
+        <OrderBell waiting={waitingKeys(open, kind)} />
         {mine.length === 0 && (
           <p className="card none">Nothing to do. New orders show up here by themselves.</p>
         )}
