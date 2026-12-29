@@ -91,7 +91,7 @@ export function PayForm({ publishableKey, clientSecret }: Props) {
         buttonHeight: 54,
         buttonTheme: { applePay: "black", googlePay: "black" },
         buttonType: { applePay: "book", googlePay: "book" },
-        layout: { maxColumns: 1, maxRows: 2, overflow: "never" },
+        layout: { maxColumns: 1, maxRows: 0, overflow: "never" },
         paymentMethodOrder: ["applePay", "googlePay"],
         paymentMethods: undefined,
       });
