@@ -8,6 +8,7 @@ import type {
 } from "@stripe/stripe-js";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { money } from "@/lib/rates";
 
 type Props = {
   publishableKey: string;
@@ -15,8 +16,6 @@ type Props = {
   clientSecret: string;
   /** Where the guest comes back to if their bank sends them to a page of its own. */
   page: string;
-  /** Such as "US$1,039". */
-  total: string;
 };
 
 type Actions = Extract<
@@ -50,13 +49,15 @@ const appearance: Appearance = {
 };
 
 /** The payment on our own page. Card numbers go from Stripe's fields straight to Stripe. */
-export function PayForm({ publishableKey, clientSecret, page, total }: Props) {
+export function PayForm({ publishableKey, clientSecret, page }: Props) {
   const wallets = useRef<HTMLDivElement>(null);
   const fields = useRef<HTMLDivElement>(null);
   /** The latest `pay`, for the wallet buttons that Stripe draws. */
   const payNow = useRef<(wallet?: StripeExpressCheckoutElementConfirmEvent) => void>(() => {});
   const [hasWallet, setHasWallet] = useState(false);
   const [actions, setActions] = useState<Actions | null>(null);
+  /** What Stripe will charge, such as "US$1,039". */
+  const [total, setTotal] = useState("");
   const [drawn, setDrawn] = useState(false);
   const [paying, setPaying] = useState(false);
   const [problem, setProblem] = useState("");
@@ -98,7 +99,12 @@ export function PayForm({ publishableKey, clientSecret, page, total }: Props) {
       element.mount(fields.current);
       const loaded = await checkout.loadActions();
       if (loaded.type === "error") throw new Error("No session");
-      if (!gone) setActions(loaded.actions);
+      if (gone) return;
+      // Stripe refuses every payment, by card or wallet, on a page that has not read all three of
+      // these to show its total. So the button must keep showing this one, not a total of ours.
+      const { total: sums, currency, minorUnitsAmountDivisor } = loaded.actions.getSession();
+      setTotal(money((sums.total.minorUnitsAmount * 100) / minorUnitsAmountDivisor, currency));
+      setActions(loaded.actions);
     }
     show().catch(() => {
       if (!gone) setProblem(NOT_LOADED);
@@ -124,7 +130,8 @@ export function PayForm({ publishableKey, clientSecret, page, total }: Props) {
         setPaying(false);
         return;
       }
-    } catch {
+    } catch (error) {
+      console.error("Stripe could not take the payment:", error);
       // It may have gone through. If it has, the page below turns into the booking.
       setProblem("We didn’t get an answer. If this page doesn’t change, please try again.");
       setPaying(false);
