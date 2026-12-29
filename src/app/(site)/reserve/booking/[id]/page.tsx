@@ -121,7 +121,7 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
             <section aria-label="Payment" className="pay__card">
               <h2>Payment</h2>
               {card ? (
-                <PayForm {...card} total={total} />
+                <PayForm {...card} />
               ) : (
                 <p role="alert">
                   If you’ve just paid, open this page again in a minute. If not, we can’t show the
