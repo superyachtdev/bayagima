@@ -34,6 +34,7 @@ The pages also open without a database. The calendar then says that nights are n
 | To change | Edit |
 | --- | --- |
 | Contact details, WhatsApp, Airbnb link and rating | `src/content/site.ts` |
+| Privacy policy and booking terms | `src/app/(site)/privacy/page.tsx` and `src/app/(site)/terms/page.tsx`, with the date at the top of each. Keep the policy true: change it when the site starts to collect something new or uses another company. The owner's legal name is `owner` in `src/content/site.ts` |
 | Rooms, places and "Good to know" | `src/content/villa.ts` |
 | Other wording | the page itself, in `src/app/` |
 | Colours, type and spacing | the variables at the top of `src/styles/site.css` |

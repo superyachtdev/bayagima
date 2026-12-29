@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { site } from "@/content/site";
 import logo from "@/photos/logo.png";
 
@@ -19,7 +20,11 @@ export function Footer() {
           Instagram
         </a>
       </div>
-      <small>© {site.name}</small>
+      <small>
+        © {site.name}
+        <Link href="/privacy">Privacy</Link>
+        <Link href="/terms">Terms</Link>
+      </small>
     </footer>
   );
 }

@@ -13,6 +13,11 @@ export const site = {
   /** The button at the bottom right and the link in the footer. Set to null to hide both. */
   whatsapp: "https://wa.me/94771058081" as string | null,
   instagram: "https://www.instagram.com/bayagima/",
+  /**
+   * The person or company behind Bayagima, as registered, for the privacy policy and the terms.
+   * Both pages leave the line out while this is null, and the law wants it there.
+   */
+  owner: null as { name: string; address: string } | null,
 };
 
 export const villa = {

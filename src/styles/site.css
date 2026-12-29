@@ -750,6 +750,47 @@ video[data-on] + .opening__whole {
   font-size: 13px;
   color: var(--muted);
 }
+.end small a {
+  display: inline-block;
+  margin-left: 20px;
+  padding: 9px 0;
+}
+.end small a:hover {
+  color: var(--brand);
+}
+
+/* privacy and terms */
+.legal > * {
+  max-width: 68ch;
+}
+.legal h2 {
+  margin: 48px 0 14px;
+  font-size: clamp(27px, 2.6vw, 36px);
+}
+.legal p {
+  margin: 14px 0;
+}
+.legal ul {
+  margin: 14px 0;
+  padding-left: 20px;
+  list-style: disc;
+  color: var(--copy);
+}
+.legal li {
+  margin: 8px 0;
+}
+.legal blockquote {
+  padding-left: 20px;
+  border-left: 2px solid var(--brand);
+}
+.legal p a,
+.legal li a,
+.buy .buy__agree a,
+.buy .note a,
+.soon .fine a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* villa */
 .tabs {
