@@ -2,10 +2,10 @@ import "server-only";
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/db";
 import { properties, ratePeriods, roomTypes } from "@/db/schema";
-import type { Day } from "./dates";
+import { addDays, type Block, type Day } from "./dates";
 import { HOTEL } from "./hotel";
 import { readSettings } from "./hotel-settings";
-import type { Rates } from "./rates";
+import { rateOf, type Rates } from "./rates";
 
 export type RoomType = typeof roomTypes.$inferSelect;
 
@@ -164,4 +164,21 @@ export async function markNights(db: Db, roomTypeId: string, mark: Mark): Promis
     ),
     ...[...rest, ...marked].map((period) => db.insert(ratePeriods).values(period)),
   ]);
+}
+
+/** Gives nights a price of their own. Each keeps the shortest stay it had. */
+export async function priceNights(
+  db: Db,
+  roomTypeId: string,
+  { start, end }: Block,
+  nightlyCents: number,
+): Promise<void> {
+  const { rates } = await readRoomType(db, roomTypeId);
+  for (let from = start; from < end; ) {
+    const { minNights } = rateOf(rates, from);
+    let until = addDays(from, 1);
+    while (until < end && rateOf(rates, until).minNights === minNights) until = addDays(until, 1);
+    await markNights(db, roomTypeId, { start: from, end: until, minNights, rate: "own", nightlyCents });
+    from = until;
+  }
 }

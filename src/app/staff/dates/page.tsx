@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { blockDates, readAirbnbNow, unblockDates } from "../actions";
+import { changeNights, readAirbnbNow, unblockDates } from "../actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -9,10 +9,11 @@ import { NightsCalendar } from "@/components/staff/nights-calendar";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { calendarFeeds } from "@/db/schema";
-import { AIRBNB_FEED, syncVillaCalendar } from "@/lib/availability";
+import { AIRBNB_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { describeStay } from "@/lib/bookings";
 import { todayInSriLanka } from "@/lib/dates";
 import { HOST_FEED, readHostSettings, SENT_FEED } from "@/lib/host-tools";
+import { readRoomType } from "@/lib/rate-store";
 import { OWNER_ID } from "@/lib/staff";
 import { readVillaNights } from "@/lib/villa";
 
@@ -34,10 +35,11 @@ export default async function DatesPage() {
   await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
 
   const today = todayInSriLanka();
-  const [taken, feeds, settings] = await Promise.all([
+  const [taken, feeds, settings, { rates }] = await Promise.all([
     readVillaNights(db, today),
     db.select().from(calendarFeeds),
     readHostSettings(db),
+    readRoomType(db, VILLA),
   ]);
   const airbnb = feeds.find((f) => f.id === AIRBNB_FEED);
   const host = (await headers()).get("host");
@@ -46,23 +48,26 @@ export default async function DatesPage() {
     <>
       <Bar who={who} here="/staff/dates" />
       <main>
-        <Head title="Villa dates" about="Nights guests can’t book, here and on Airbnb." />
+        <Head title="Villa dates" about="Which nights guests can book, and what they cost." />
 
         <div className="cols">
           <section className="card">
-            <h2>Block or unblock nights</h2>
+            <h2>Nights and prices</h2>
             <p>
-              Click the first night, then the last. Use it for family stays, repairs or phone
-              bookings. Guests can’t book blocked nights here or on Airbnb.
+              Click the first night, then the last. Guests can’t book blocked nights here or on
+              Airbnb. Prices are for our website only.
             </p>
             <p className="turns">
               <span className="key key--website">Our website</span>
               <span className="key key--airbnb">Airbnb</span>
               <span className="key key--ours">Blocked by us</span>
+              <span className="key key--price">Own price</span>
             </p>
-            <ResultForm action={blockDates} className="nights-form">
+            <ResultForm action={changeNights} className="nights-form">
               <NightsCalendar
                 today={today}
+                rates={rates}
+                canPrice={who.can.includes("villa-rates")}
                 taken={taken.map((t) => ({
                   startsOn: t.startsOn,
                   endsOn: t.endsOn,
