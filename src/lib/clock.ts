@@ -1,5 +1,6 @@
 import "server-only";
 import type { Db } from "@/db";
+import { mainAddress } from "./address.mjs";
 import { planStayEmails, sendWaiting } from "./booking-emails";
 import { todayInSriLanka } from "./dates";
 import { emailSettings } from "./email";
@@ -24,7 +25,7 @@ export const isFromTimer = (request: Request): boolean => {
  */
 export async function runClock(db: Db, openAt: string | null, now = new Date()): Promise<void> {
   const settings = await readSettings(db);
-  const url = process.env.SITE_URL || openAt || settings.url;
+  const url = mainAddress(process.env.SITE_URL) || openAt || settings.url;
   if (openAt && openAt !== settings.url) await saveSettings(db, { url: openAt });
 
   const email = emailSettings();
