@@ -38,7 +38,7 @@ The pages also open without a database. The calendar then says that nights are n
 | Other wording | the page itself, in `src/app/` |
 | Colours, type and spacing | the variables at the top of `src/styles/site.css` |
 | Photos | `src/photos/`. They all show the villa, so do not use them for the hotel |
-| Film on the home page | `public/film/`, with its first frames in `src/photos/film-*.webp`. A changed film needs a new name |
+| Film on the home page | `public/film/`, with its first frames in `src/photos/film-*.webp`. A changed film needs a new name. Each cut (`-wide`, `-tall`) has four files: `.mp4` and `-hevc.mp4` in full quality, `-light.mp4` (small, starts first; H.264 made with `-bf 0 -movflags +faststart`, because `src/lib/film-frames.ts` also draws it when a phone refuses to play video) and `.webp` (a moving picture, the last resort) |
 
 ## The Airbnb calendar
 

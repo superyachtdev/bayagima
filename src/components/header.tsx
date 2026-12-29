@@ -26,7 +26,7 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
-  // On the home page the header is see-through while the film is behind it, then turns white.
+  // On the home page the header is see-through while the film is behind it, then turns cream.
   const home = pathname === "/";
   const [past, setPast] = useState(false);
   useEffect(() => {

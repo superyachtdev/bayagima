@@ -10,8 +10,8 @@ export const site = {
   email: "contact@bayagima.com",
   url: "https://bayagima.com",
   phone: { label: "+94 77 105 8081", href: "tel:+94771058081" },
-  /** Set to "https://wa.me/94771058081" once that number is confirmed to be on WhatsApp. */
-  whatsapp: null as string | null,
+  /** The button at the bottom right and the link in the footer. Set to null to hide both. */
+  whatsapp: "https://wa.me/94771058081" as string | null,
   instagram: "https://www.instagram.com/bayagima/",
 };
 
