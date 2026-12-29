@@ -289,6 +289,8 @@ export const staffGroups = sqliteTable("staff_groups", {
   can: text({ mode: "json" }).$type<string[]>().notNull(),
   /** Shows the big, step-by-step screens under /staff/simple. */
   simple: integer({ mode: "boolean" }).notNull().default(false),
+  /** The largest discount code they can make, in percent. Null means no limit of their own. */
+  codeLimit: integer(),
 });
 
 /**

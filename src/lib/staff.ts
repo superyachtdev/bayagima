@@ -27,6 +27,8 @@ export type StaffMember = {
   can: Permission[];
   /** Their group works with the big, step-by-step screens. It changes nothing they may do. */
   simple: boolean;
+  /** The largest discount code they can make, in percent, or null for no limit of their own. */
+  codeLimit: number | null;
 };
 const member = {
   id: staff.id,
@@ -36,6 +38,7 @@ const member = {
   group: staffGroups.name,
   can: staffGroups.can,
   simple: staffGroups.simple,
+  codeLimit: staffGroups.codeLimit,
 };
 
 export const OWNER_ID = 1;
@@ -48,14 +51,25 @@ function withAccess(
     simple: boolean | null;
   },
 ): StaffMember {
-  if (row.id === OWNER_ID) return { ...row, group: "Owner", can: ALL_PERMISSIONS, simple: false };
+  if (row.id === OWNER_ID) {
+    return { ...row, group: "Owner", can: ALL_PERMISSIONS, simple: false, codeLimit: null };
+  }
   const can = complete(row.can ?? []);
   return { ...row, group: row.group ?? "No group", can, simple: row.simple ?? false };
 }
 
 /** Only for people and groups that can do no more than they can themselves. */
-export const mayManage = (who: StaffMember, can: readonly Permission[]) =>
-  who.id === OWNER_ID || can.every((p) => who.can.includes(p));
+export const mayManage = (who: StaffMember, other: Pick<Group, "can" | "codeLimit">) =>
+  who.id === OWNER_ID ||
+  (other.can.every((p) => who.can.includes(p)) &&
+    (!other.can.includes("discounts") || mayGiveCode(who, other.codeLimit ?? LARGEST_CODE)));
+
+/** No code takes off more than this, whoever makes it. */
+export const LARGEST_CODE = 90;
+
+/** Whether this person may make, change or bring back a code with this percentage. */
+export const mayGiveCode = (who: StaffMember, percent: number) =>
+  percent <= (who.codeLimit ?? LARGEST_CODE);
 
 export const SESSION_SECONDS = 14 * 24 * 60 * 60;
 const SHORTEST_OWNER_PASSWORD = 16;
@@ -232,7 +246,13 @@ export async function moveToGroup(db: Db, id: number, groupId: number): Promise<
 
 // ---------------------------------------------------------------- groups
 
-export type Group = { id: number; name: string; can: Permission[]; simple: boolean };
+export type Group = {
+  id: number;
+  name: string;
+  can: Permission[];
+  simple: boolean;
+  codeLimit: number | null;
+};
 
 export async function readGroups(db: Db): Promise<Group[]> {
   const groups = await db.select().from(staffGroups).orderBy(staffGroups.id);

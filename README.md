@@ -150,6 +150,7 @@ Everyone but the owner is in a group, and the group decides what they can see an
 - The permissions are listed in `src/lib/permissions.ts`, with how to add one.
 - Every page and action asks for its permission with `requireStaff` (`src/app/staff/session.ts`). Hiding a button is only for looks.
 - Someone who may make logins can only hand out groups, and change people, that can do no more than they can. Only the owner changes groups.
+- A group can have a **largest discount code**. Managers start at 10%. People in it can’t make, change or bring back a code above that, but they can stop one. The owner has no limit.
 
 ## Putting it online
 

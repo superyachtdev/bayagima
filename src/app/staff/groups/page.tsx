@@ -7,7 +7,7 @@ import { Head, Tabs } from "@/components/staff/head";
 import { PermissionList } from "@/components/staff/permission-list";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { listStaff, readGroups } from "@/lib/staff";
+import { LARGEST_CODE, listStaff, readGroups } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Groups" };
 
@@ -84,6 +84,16 @@ export default async function GroupsPage({ searchParams }: PageProps<"/staff/gro
                 </span>
               </label>
               <PermissionList start={group?.can ?? []} />
+              <label>
+                Largest discount code they can make, in percent. Leave it empty for no limit.
+                <input
+                  name="codeLimit"
+                  type="number"
+                  min={1}
+                  max={LARGEST_CODE}
+                  defaultValue={group?.codeLimit ?? ""}
+                />
+              </label>
               <button>{group ? "Save group" : "Make group"}</button>
             </ResultForm>
             {group && members.length === 0 && (

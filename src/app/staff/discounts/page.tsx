@@ -9,6 +9,7 @@ import { VILLA } from "@/lib/availability";
 import { todayInSriLanka } from "@/lib/dates";
 import { HOTEL } from "@/lib/hotel";
 import { readOffers, type Place } from "@/lib/offers";
+import { LARGEST_CODE, mayGiveCode, type StaffMember } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Discount codes" };
 
@@ -26,19 +27,31 @@ export default async function DiscountsPage() {
           title="Discount codes"
           about="A code takes a percentage off the nights on the website. Whoever has the code can use it. If the stay has another discount too, the guest gets the larger one, not both. The service fee is worked out after the discount."
         />
-        <Codes place={VILLA} title="The Villa" codes={villa} />
-        <Codes place={HOTEL} title="The Hotel" codes={hotel} />
+        {who.codeLimit && (
+          <p>
+            You can make codes of up to {who.codeLimit}%. The owner can make larger ones, and you
+            can stop those but not change them.
+          </p>
+        )}
+        <Codes who={who} place={VILLA} title="The Villa" codes={villa} />
+        <Codes who={who} place={HOTEL} title="The Hotel" codes={hotel} />
       </main>
     </>
   );
 }
 
-type CodesProps = { place: Place; title: string; codes: Awaited<ReturnType<typeof readOffers>> };
+type CodesProps = {
+  who: StaffMember;
+  place: Place;
+  title: string;
+  codes: Awaited<ReturnType<typeof readOffers>>;
+};
 
-function Codes({ place, title, codes }: CodesProps) {
+function Codes({ who, place, title, codes }: CodesProps) {
   const today = todayInSriLanka();
   const live = codes.filter((c) => c.active && (!c.until || c.until >= today));
   const over = codes.filter((c) => !live.includes(c));
+  const most = who.codeLimit ?? LARGEST_CODE;
   const here = <input type="hidden" name="place" value={place} />;
   return (
     <section className="card">
@@ -51,9 +64,14 @@ function Codes({ place, title, codes }: CodesProps) {
             Code, used {c.used} {c.used === 1 ? "time" : "times"}
             <input name="code" readOnly defaultValue={c.code} />
           </label>
-          <Fields percent={c.percent} until={c.until} />
+          <Fields
+            most={most}
+            percent={c.percent}
+            until={c.until}
+            fixed={!mayGiveCode(who, c.percent)}
+          />
           <div className="turns">
-            <button className="plain">Save</button>
+            {mayGiveCode(who, c.percent) && <button className="plain">Save</button>}
             <button className="plain" name="do" value="stop">
               Stop
             </button>
@@ -67,7 +85,7 @@ function Codes({ place, title, codes }: CodesProps) {
           Code, such as WELCOME10
           <input name="code" required minLength={3} maxLength={20} autoCapitalize="characters" />
         </label>
-        <Fields />
+        <Fields most={most} />
         <button>Add</button>
       </ResultForm>
       {over.length > 0 && (
@@ -81,16 +99,26 @@ function Codes({ place, title, codes }: CodesProps) {
   );
 }
 
-function Fields({ percent, until }: { percent?: number; until?: string | null }) {
+type FieldsProps = { most: number; percent?: number; until?: string | null; fixed?: boolean };
+
+function Fields({ most, percent, until, fixed }: FieldsProps) {
   return (
     <>
       <label>
         Percent off
-        <input name="percent" type="number" min={1} max={90} required defaultValue={percent} />
+        <input
+          name="percent"
+          type="number"
+          min={1}
+          max={most}
+          required
+          readOnly={fixed}
+          defaultValue={percent}
+        />
       </label>
       <label>
         Last day to book, if there is one
-        <input name="until" type="date" defaultValue={until ?? ""} />
+        <input name="until" type="date" readOnly={fixed} defaultValue={until ?? ""} />
       </label>
     </>
   );

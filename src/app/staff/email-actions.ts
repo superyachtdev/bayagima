@@ -12,6 +12,7 @@ import { emailSettings, sendEmail } from "@/lib/email";
 import { HOTEL } from "@/lib/hotel";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
 import { newsEmail, startMailing, stopMailing } from "@/lib/news";
+import { LARGEST_CODE, mayGiveCode } from "@/lib/staff";
 import { cleanCode, readOffer, saveOffer, stopOffer } from "@/lib/offers";
 import { siteUrl } from "@/lib/site-url";
 import { log } from "@/lib/staff";
@@ -75,7 +76,7 @@ export async function changeOffer(_: Result, form: FormData): Promise<Result> {
     .object({
       place: z.enum([VILLA, HOTEL]).default(HOTEL),
       code: text(40).transform(cleanCode).pipe(z.string().min(3).max(20)),
-      percent: z.coerce.number().int().min(1).max(90),
+      percent: z.coerce.number().int().min(1).max(LARGEST_CODE),
       until: z.literal("").or(z.iso.date()).default(""),
     })
     .safeParse(Object.fromEntries(form));
@@ -87,6 +88,9 @@ export async function changeOffer(_: Result, form: FormData): Promise<Result> {
     await stopOffer(db, place, code);
     await log(db, who, `Stopped the ${where} discount code ${code}`);
     return yes("Stopped. Stays booked with it keep their price.");
+  }
+  if (!mayGiveCode(who, percent)) {
+    return no(`Your group can make codes of up to ${who.codeLimit}%. Ask the owner for a larger one.`);
   }
   if (until && until < todayInSriLanka()) return no("That day has passed.");
   await saveOffer(db, place, { code, percent, until: until || null });
