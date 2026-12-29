@@ -1355,6 +1355,45 @@ figcaption {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Below the fixed header, when the page moves here after the dates are chosen. */
+.buy,
+.slip {
+  scroll-margin-top: 96px;
+}
+.code {
+  margin: 0 0 18px;
+  font-size: 15px;
+}
+.code summary,
+.code__off {
+  padding: 6px 0;
+  color: var(--brand);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.code summary {
+  list-style: none;
+}
+.code summary::-webkit-details-marker {
+  display: none;
+}
+.code__in {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  margin-top: 6px;
+}
+.buy .code__in input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.buy .code__in .go {
+  width: auto;
+  margin: 0;
+}
 .buy dl {
   margin: 14px 0 18px;
   font-size: 16px;

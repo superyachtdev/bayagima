@@ -25,6 +25,7 @@ import {
   type Services,
   type Stay,
 } from "@/lib/bookings";
+import { readOffers, saveOffer } from "@/lib/offers";
 import { markNights, readRoomType, savePlace, saveRoomType } from "@/lib/rate-store";
 import { quote, rateOf } from "@/lib/rates";
 import { addStaff, removeStaff, resetPassword, signIn, whoIs } from "@/lib/staff";
@@ -362,6 +363,19 @@ describe("rates", () => {
     expect(fake.charged(id)).toBe(308583);
     await saveRoomType(db, VILLA, { longStayNights: 7, longStayPercent: 0 });
     await plainPrices(db);
+  });
+
+  it("takes a villa code off the nights, but not a hotel code", async () => {
+    await saveOffer(db, "hotel", { code: "ROOMS", percent: 50, until: null });
+    await saveOffer(db, VILLA, { code: "FRIENDS", percent: 10, until: null });
+    const total = 280530;
+    expect(await refusal(stay(undefined, undefined, { offer: "ROOMS", total }))).toBe("price");
+    const id = await start(stay(undefined, undefined, { offer: "friends", total }));
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    expect(fake.charged(id)).toBe(total);
+    expect((await readBooking(db, id))?.offerCode).toBe("FRIENDS");
+    expect(await readOffers(db, VILLA)).toMatchObject([{ code: "FRIENDS", used: 1 }]);
   });
 
   it("adds the staff service fee as its own line, and Stripe asks for the same total", async () => {

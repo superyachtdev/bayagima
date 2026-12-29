@@ -13,6 +13,7 @@ import {
 import { site } from "@/content/site";
 import { formatDay, todayInSriLanka } from "./dates";
 import { sendEmail, type Email, type EmailSettings } from "./email";
+import { HOTEL } from "./hotel";
 import { readSettings } from "./hotel-settings";
 import { testMark, write } from "./letter";
 import { readOffer, type Offer } from "./offers";
@@ -252,7 +253,7 @@ export async function sendNews(
       .select()
       .from(newsList)
       .where(inArray(newsList.email, mine.map((m) => m.email))),
-    readOffer(db, mailing.offerCode, todayInSriLanka(now)),
+    readOffer(db, HOTEL, mailing.offerCode, todayInSriLanka(now)),
   ]);
   const results = await Promise.all(
     mine.map(async ({ email }) => {

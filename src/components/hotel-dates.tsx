@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
+import { bringUp } from "./bring-up";
 import { Counter, StayCalendar } from "./stay-calendar";
 import { formatDay, nightsBetween, type Block, type Day } from "@/lib/dates";
 import { countNights } from "@/lib/rates";
@@ -27,6 +29,7 @@ export function HotelDates({ today, firstArrival, full, maxGuests, chosen, code 
   const [adults, setAdults] = useState(chosen.adults);
   const [childCount, setChildCount] = useState(chosen.childCount);
   const [offer, setOffer] = useState(code);
+  const slip = useRef<HTMLElement>(null);
   const isFull = adults + childCount >= maxGuests;
   const long = (day: Day) => formatDay(day, { weekday: "long", day: "numeric", month: "long" });
 
@@ -58,13 +61,16 @@ export function HotelDates({ today, firstArrival, full, maxGuests, chosen, code 
           arrive={arrive}
           leave={leave}
           onChoose={(first, last) => {
-            setArrive(first);
-            setLeave(last);
+            flushSync(() => {
+              setArrive(first);
+              setLeave(last);
+            });
+            if (last) bringUp(slip.current);
           }}
         />
         {full.length > 0 && <p className="note">On crossed-out nights the hotel is full.</p>}
       </section>
-      <aside className="slip slip--low" aria-label="Your stay">
+      <aside className="slip slip--low" aria-label="Your stay" ref={slip}>
         <div className="slip__in">
           <h2>The Hotel</h2>
           <p className="slip__say" aria-live="polite">
@@ -79,7 +85,7 @@ export function HotelDates({ today, firstArrival, full, maxGuests, chosen, code 
             onChange={setChildCount}
           />
           <label className="slip__code">
-            Offer code, if you have one
+            Discount code, if you have one
             <input
               value={offer}
               maxLength={40}
