@@ -1,204 +1,308 @@
 /**
- * Plays a small film by drawing it picture by picture. Some phones and computers refuse to start
- * a video by themselves, most of all in low power mode. That rule is about <video>, so the home
- * page draws the same film on a canvas instead until the video is allowed to play.
+ * Plays the film by drawing it picture by picture. Some phones and computers refuse to start a
+ * video by themselves, most of all in low power mode. That rule is about <video>, so the home
+ * page draws the same film on a canvas instead. The pictures are the full-quality ones.
  *
- * Reads only the plain files we make for this: one H.264 track, a steady frame rate, no B-frames.
- * The README says how to make them.
+ * Reads only the files made by scripts/pack-film.py, in H.264.
  */
 
-type Film = {
+export type Track = {
   codec: string;
   description: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
-  /** Milliseconds each picture stays on screen. */
-  every: number;
-  pictures: { key: boolean; data: Uint8Array<ArrayBuffer> }[];
+};
+/** Times are in microseconds, as the decoder wants them. */
+export type Picture = {
+  key: boolean;
+  time: number;
+  data: Uint8Array<ArrayBuffer>;
 };
 
-export function readFilm(file: ArrayBuffer): Film {
-  const view = new DataView(file);
-  const u32 = (at: number) => view.getUint32(at);
+/** Takes the film in pieces of any size and gives out the pictures that are complete. */
+export class FilmReader {
+  track?: Track;
+  pictures: Picture[] = [];
+  /** When the last picture ends, in microseconds. */
+  length = 0;
 
-  /** Where the contents of a box start and end. The path goes from outer to inner box. */
-  function box(
-    path: string[],
-    from = 0,
-    to = file.byteLength,
-  ): [number, number] {
-    for (let at = from; at + 8 <= to;) {
-      const size = u32(at);
-      const name = String.fromCharCode(...new Uint8Array(file, at + 4, 4));
-      if (size < 8) break;
-      if (name === path[0]) {
-        const inside: [number, number] = [at + 8, at + size];
-        return path.length === 1 ? inside : box(path.slice(1), ...inside);
+  #rest = new Uint8Array(0);
+  #timescale = 1;
+  #next: { key: boolean; time: number; at: number; size: number }[] = [];
+
+  add(piece: Uint8Array) {
+    const all = new Uint8Array(this.#rest.length + piece.length);
+    all.set(this.#rest);
+    all.set(piece, this.#rest.length);
+    const view = new DataView(all.buffer);
+
+    let at = 0;
+    while (at + 8 <= all.length) {
+      const size = view.getUint32(at);
+      if (size < 8) throw new Error("Not a film");
+      if (at + size > all.length) break;
+      const name = nameAt(view, at);
+      if (name === "moov") this.#header(view, at + 8, at + size);
+      if (name === "moof") this.#list(view, at, at + size);
+      if (name === "mdat") {
+        // The list gives places counted from its own start; it was turned to this box's start.
+        for (const { key, time, at: from, size: length } of this.#next) {
+          const start = at + from;
+          this.pictures.push({
+            key,
+            time,
+            data: all.slice(start, start + length),
+          });
+        }
+        this.#next = [];
       }
       at += size;
     }
-    throw new Error(`No ${path[0]} in the film`);
+    this.#rest = all.slice(at);
   }
 
-  const media = box(["moov", "trak", "mdia"]);
-  const table = box(["minf", "stbl"], ...media);
-  const [header] = box(["mdhd"], ...media);
-  if (view.getUint8(header) !== 0) throw new Error("Unknown film header");
-  const timescale = u32(header + 12);
-  const [times] = box(["stts"], ...table);
-  const every = (u32(times + 12) / timescale) * 1000;
+  #header(view: DataView, from: number, to: number) {
+    const media = find(view, ["trak", "mdia"], from, to);
+    const [times] = find(view, ["mdhd"], ...media);
+    this.#timescale = view.getUint32(
+      times + (view.getUint8(times) === 1 ? 20 : 12),
+    );
+    // The description holds one avc1 entry: 78 bytes of its own, then the avcC box.
+    const [describe, end] = find(view, ["minf", "stbl", "stsd"], ...media);
+    const [entry, entryEnd] = find(view, ["avc1"], describe + 8, end);
+    const [config, configEnd] = find(view, ["avcC"], entry + 78, entryEnd);
+    const description = new Uint8Array(
+      view.buffer.slice(config, configEnd) as ArrayBuffer,
+    );
+    const hex = [...description.slice(1, 4)].map((n) =>
+      n.toString(16).padStart(2, "0"),
+    );
+    this.track = {
+      codec: `avc1.${hex.join("")}`,
+      description,
+      width: view.getUint16(entry + 24),
+      height: view.getUint16(entry + 26),
+    };
+  }
 
-  // The sample description holds one avc1 entry: 78 bytes of its own, then the avcC box.
-  const [describe] = box(["stsd"], ...table);
-  const [entry, entryEnd] = box(["avc1"], describe + 8, table[1]);
-  const width = view.getUint16(entry + 24);
-  const height = view.getUint16(entry + 26);
-  const [config, configEnd] = box(["avcC"], entry + 78, entryEnd);
-  const description = new Uint8Array(file, config, configEnd - config);
-  const codec =
-    "avc1." +
-    [...description.slice(1, 4)]
-      .map((n) => n.toString(16).padStart(2, "0"))
-      .join("");
+  #list(view: DataView, start: number, end: number) {
+    const part = find(view, ["traf"], start + 8, end);
 
-  const [keys] = box(["stss"], ...table);
-  const isKey = new Set(
-    Array.from({ length: u32(keys + 4) }, (_, i) => u32(keys + 8 + i * 4) - 1),
-  );
-  const [sizes] = box(["stsz"], ...table);
-  const [chunks] = box(["stco"], ...table);
-  const [runs] = box(["stsc"], ...table);
-  const pictures: Film["pictures"] = [];
-  const count = u32(sizes + 8);
-  let run = 0;
-  for (let chunk = 0; chunk < u32(chunks + 4); chunk++) {
-    // Each run says how many pictures its chunks hold, until the next run starts.
-    if (run + 1 < u32(runs + 4) && u32(runs + 8 + (run + 1) * 12) === chunk + 1)
-      run++;
-    let at = u32(chunks + 8 + chunk * 4);
-    for (
-      let n = u32(runs + 12 + run * 12);
-      n > 0 && pictures.length < count;
-      n--
-    ) {
-      const i = pictures.length;
-      const size = u32(sizes + 4) || u32(sizes + 12 + i * 4);
-      pictures.push({
-        key: isKey.has(i),
-        data: new Uint8Array(file, at, size),
+    // What holds for every picture in this part, unless its own row says otherwise.
+    let [at] = find(view, ["tfhd"], ...part);
+    const given = view.getUint32(at) & 0xffffff;
+    at += 8;
+    if (given & 0x1) at += 8;
+    if (given & 0x2) at += 4;
+    const usual = { duration: 0, size: 0, flags: 0 };
+    if (given & 0x8) usual.duration = view.getUint32((at += 4) - 4);
+    if (given & 0x10) usual.size = view.getUint32((at += 4) - 4);
+    if (given & 0x20) usual.flags = view.getUint32((at += 4) - 4);
+
+    const [clock] = find(view, ["tfdt"], ...part);
+    let time =
+      view.getUint8(clock) === 1
+        ? Number(view.getBigUint64(clock + 4))
+        : view.getUint32(clock + 4);
+
+    [at] = find(view, ["trun"], ...part);
+    const has = view.getUint32(at) & 0xffffff;
+    const count = view.getUint32(at + 4);
+    at += 8;
+    let place = view.getInt32(at) - (end - start);
+    at += 4;
+    const first = has & 0x4 ? view.getUint32((at += 4) - 4) : undefined;
+    for (let n = 0; n < count; n++) {
+      const duration =
+        has & 0x100 ? view.getUint32((at += 4) - 4) : usual.duration;
+      const size = has & 0x200 ? view.getUint32((at += 4) - 4) : usual.size;
+      const own = has & 0x400 ? view.getUint32((at += 4) - 4) : usual.flags;
+      const shift = has & 0x800 ? view.getInt32((at += 4) - 4) : 0;
+      const flags = n === 0 && first !== undefined ? first : own;
+      this.#next.push({
+        key: !(flags & 0x10000),
+        time: Math.round(((time + shift) / this.#timescale) * 1e6),
+        at: place,
+        size,
       });
-      at += size;
+      place += size;
+      time += duration;
     }
+    this.length = Math.round((time / this.#timescale) * 1e6);
   }
-  return { codec, description, width, height, every, pictures };
 }
 
-export type Drawing = { play(): void; pause(): void; close(): void };
+function nameAt(view: DataView, at: number) {
+  return String.fromCharCode(...[4, 5, 6, 7].map((n) => view.getUint8(at + n)));
+}
 
-/** Draws the film in a loop. `onFail` is called at most once, and nothing is drawn after it. */
-export function drawFilm(
-  canvas: HTMLCanvasElement,
-  file: ArrayBuffer,
-  { onStart, onFail }: { onStart: () => void; onFail: () => void },
-): Drawing {
-  let decoder: VideoDecoder | undefined;
-  let waiting: VideoFrame[] = [];
-  let playing = false;
-  let closed = false;
-  let next = 0;
-  let sent = 0;
-  let got = 0;
-  let drawn = 0;
-  let due = 0;
-  let timer = 0;
-  let firstTry = 0;
-
-  function close() {
-    closed = true;
-    cancelAnimationFrame(timer);
-    waiting.forEach((picture) => picture.close());
-    waiting = [];
-    if (decoder && decoder.state !== "closed") decoder.close();
+/** Where the contents of a box start and end. The path goes from outer to inner box. */
+function find(
+  view: DataView,
+  path: string[],
+  from: number,
+  to: number,
+): [number, number] {
+  for (let at = from; at + 8 <= to;) {
+    const size = view.getUint32(at);
+    if (size < 8) break;
+    if (nameAt(view, at) === path[0]) {
+      const inside: [number, number] = [at + 8, at + size];
+      return path.length === 1 ? inside : find(view, path.slice(1), ...inside);
+    }
+    at += size;
   }
-  function fail() {
-    if (closed) return;
-    close();
-    onFail();
-  }
+  throw new Error(`No ${path[0]} in the film`);
+}
 
-  let film: Film;
-  let paint: CanvasRenderingContext2D;
-  function open() {
-    film = readFilm(file);
-    canvas.width = film.width;
-    canvas.height = film.height;
-    paint = canvas.getContext("2d", { alpha: false })!;
-    decoder = new VideoDecoder({
-      output(picture) {
-        got++;
-        if (closed) picture.close();
-        else waiting.push(picture);
-      },
-      error: fail,
-    });
-    decoder.configure({
-      codec: film.codec,
-      description: film.description,
-      codedWidth: film.width,
-      codedHeight: film.height,
-      optimizeForLatency: true,
-    });
+/** Draws a film in a loop. After `onFail` nothing more is drawn. */
+export class FilmDrawing {
+  #canvas: HTMLCanvasElement;
+  #onStart: () => void;
+  #onFail: () => void;
+  #reader = new FilmReader();
+  #whole = false;
+  #decoder?: VideoDecoder;
+  #ready: VideoFrame[] = [];
+  #playing = false;
+  #closed = false;
+  #next = 0;
+  #loops = 0;
+  #sent = 0;
+  #got = 0;
+  #drawn = 0;
+  /** The moment on the page's clock, in microseconds, that is the start of the film. */
+  #start = NaN;
+  #timer = 0;
+  #since = 0;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    on: { start: () => void; fail: () => void },
+  ) {
+    this.#canvas = canvas;
+    this.#onStart = on.start;
+    this.#onFail = on.fail;
   }
 
-  function tick(now: number) {
-    if (closed || !playing) return;
-    timer = requestAnimationFrame(tick);
+  /** At least one picture has been drawn, and more can follow. */
+  get started() {
+    return this.#drawn > 0 && !this.#closed;
+  }
+
+  add(piece: Uint8Array) {
+    if (this.#closed) return;
     try {
-      // A few pictures ahead, so memory stays small.
-      while (waiting.length < 4 && sent - got < 12) {
-        const { key, data } = film.pictures[next];
-        const timestamp = Math.round(sent * film.every * 1000);
-        decoder!.decode(
-          new EncodedVideoChunk({
-            type: key ? "key" : "delta",
-            timestamp,
-            data,
-          }),
-        );
-        next = (next + 1) % film.pictures.length;
-        sent++;
-      }
-      if (!drawn) {
-        firstTry ||= now;
-        if (now - firstTry > 3000) return fail();
-      }
-      if (now < due || !waiting.length) return;
-      const picture = waiting.shift()!;
-      paint.drawImage(picture, 0, 0, canvas.width, canvas.height);
-      picture.close();
-      // Keep the rhythm, but don't rush to catch up after a pause.
-      due = Math.max(due + film.every, now - film.every);
-      if (++drawn === 1) onStart();
+      this.#reader.add(piece);
     } catch {
-      fail();
+      this.#fail();
     }
   }
 
-  return {
-    play() {
-      if (closed || playing) return;
-      try {
-        if (!decoder) open();
-      } catch {
-        return fail();
+  /** The whole film is here, so it can start again at the end. */
+  end() {
+    this.#whole = true;
+  }
+
+  play() {
+    if (this.#closed || this.#playing) return;
+    if (typeof VideoDecoder === "undefined") return this.#fail();
+    this.#playing = true;
+    this.#start = NaN;
+    this.#since = 0;
+    this.#timer = requestAnimationFrame(this.#tick);
+  }
+
+  pause() {
+    this.#playing = false;
+    cancelAnimationFrame(this.#timer);
+  }
+
+  close() {
+    this.pause();
+    this.#closed = true;
+    this.#ready.forEach((picture) => picture.close());
+    this.#ready = [];
+    if (this.#decoder && this.#decoder.state !== "closed")
+      this.#decoder.close();
+  }
+
+  #fail = () => {
+    if (this.#closed) return;
+    this.close();
+    this.#onFail();
+  };
+
+  #open({ codec, description, width, height }: Track) {
+    this.#canvas.width = width;
+    this.#canvas.height = height;
+    this.#decoder = new VideoDecoder({
+      output: (picture) => {
+        this.#got++;
+        if (this.#closed) picture.close();
+        else this.#ready.push(picture);
+      },
+      error: this.#fail,
+    });
+    this.#decoder.configure({
+      codec,
+      description,
+      codedWidth: width,
+      codedHeight: height,
+    });
+  }
+
+  /** Keeps a few pictures ready, and no more, because each one takes a lot of memory. */
+  #feed() {
+    const { pictures, length } = this.#reader;
+    while (this.#ready.length < 5 && this.#sent - this.#got < 14) {
+      if (this.#next === pictures.length) {
+        if (!this.#whole) return;
+        this.#next = 0;
+        this.#loops++;
       }
-      playing = true;
-      timer = requestAnimationFrame(tick);
-    },
-    pause() {
-      playing = false;
-      cancelAnimationFrame(timer);
-    },
-    close,
+      const { key, time, data } = pictures[this.#next++];
+      const timestamp = time + this.#loops * length;
+      this.#decoder!.decode(
+        new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp, data }),
+      );
+      this.#sent++;
+    }
+  }
+
+  #tick = (now: number) => {
+    if (this.#closed || !this.#playing) return;
+    this.#timer = requestAnimationFrame(this.#tick);
+    try {
+      if (!this.#decoder) {
+        if (!this.#reader.track || !this.#reader.pictures.length) return;
+        this.#open(this.#reader.track);
+      }
+      this.#feed();
+      this.#since ||= now;
+      if (!this.#drawn && now - this.#since > 4000) return this.#fail();
+      if (!this.#ready.length) return;
+
+      const clock = now * 1000;
+      // After a pause, or when the next pictures came late, go on from the picture we have.
+      const late =
+        clock - this.#start - this.#ready[this.#ready.length - 1].timestamp;
+      if (Number.isNaN(this.#start) || late > 250_000) {
+        this.#start = clock - this.#ready[0].timestamp;
+      }
+      const due = clock - this.#start;
+      if (this.#ready[0].timestamp > due) return;
+      // A screen that shows fewer pictures a second skips some, so the film keeps its speed.
+      while (this.#ready.length > 1 && this.#ready[1].timestamp <= due)
+        this.#ready.shift()!.close();
+      const picture = this.#ready.shift()!;
+      this.#canvas
+        .getContext("2d", { alpha: false })!
+        .drawImage(picture, 0, 0, this.#canvas.width, this.#canvas.height);
+      picture.close();
+      if (++this.#drawn === 1) this.#onStart();
+    } catch {
+      this.#fail();
+    }
   };
 }
