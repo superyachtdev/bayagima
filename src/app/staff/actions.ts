@@ -20,9 +20,11 @@ import { money } from "@/lib/rates";
 import {
   addStaff,
   log,
+  LONGEST_PASSWORD,
   removeStaff,
   resetPassword,
   SESSION_SECONDS,
+  SHORTEST_PASSWORD,
   signIn,
   signOut,
 } from "@/lib/staff";
@@ -263,6 +265,13 @@ export async function readAirbnbNow(): Promise<void> {
 
 export type LoginResult = Result | { ok: true; message: string; username: string; password: string };
 
+/** A password the manager typed. Empty means we make one up. */
+const Typed = z
+  .string()
+  .trim()
+  .refine((p) => !p || (p.length >= SHORTEST_PASSWORD && p.length <= LONGEST_PASSWORD));
+const BAD_LENGTH = `Use at least ${SHORTEST_PASSWORD} characters for the password, or leave it empty.`;
+
 export async function newLogin(_: LoginResult, form: FormData): Promise<LoginResult> {
   const who = await requireStaff("manager");
   const input = z
@@ -277,8 +286,10 @@ export async function newLogin(_: LoginResult, form: FormData): Promise<LoginRes
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Use only letters, numbers, dots and dashes in the username.");
+  const typed = Typed.safeParse(form.get("password") ?? "");
+  if (!typed.success) return no(BAD_LENGTH);
   const db = getDb();
-  const password = await addStaff(db, input.data);
+  const password = await addStaff(db, input.data, typed.data);
   if (!password) return no("That username is already in use.");
   const { name, username, role } = input.data;
   await log(db, who, `Made a ${role} login for ${name} (${username})`);
@@ -288,11 +299,13 @@ export async function newLogin(_: LoginResult, form: FormData): Promise<LoginRes
 
 export async function newPassword(_: LoginResult, form: FormData): Promise<LoginResult> {
   const who = await requireStaff("manager");
+  const typed = Typed.safeParse(form.get("password") ?? "");
+  if (!typed.success) return no(BAD_LENGTH);
   const db = getDb();
-  const password = await resetPassword(db, Id.parse(form.get("id")));
+  const password = await resetPassword(db, Id.parse(form.get("id")), typed.data);
   if (!password) return no("That login can’t be changed here.");
   const username = String(form.get("username") ?? "");
-  await log(db, who, `Made a new password for ${username}`);
+  await log(db, who, `Changed the password of ${username}`);
   return { ok: true, message: "The old password no longer works.", username, password };
 }
 
