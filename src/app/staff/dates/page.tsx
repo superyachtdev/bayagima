@@ -133,7 +133,8 @@ export default async function DatesPage() {
                     dateStyle: "medium",
                     timeStyle: "short",
                   })}
-                  , Sri Lanka time. Airbnb reads our dates about every three hours.
+                  , Sri Lanka time. We read Airbnb every five minutes. Airbnb reads our dates about
+                  every three hours.
                 </p>
               ) : (
                 <p className="bad">

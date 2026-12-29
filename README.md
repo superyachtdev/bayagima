@@ -44,13 +44,13 @@ The pages also open without a database. The calendar then says that nights are n
 
 Set `AIRBNB_ICAL_URL` to the villa's export link from Airbnb. **Treat it like a password**: anyone who has it can see when the villa is booked. Keep it in your host's settings, never in this repository.
 
-When someone opens the Reserve page and the last copy is more than ten minutes old, the site reads the link again (`src/lib/availability.ts`). If Airbnb cannot be read, or sends something incomplete, the last good copy stays. After a day without a good copy, the page tells guests that Airbnb has the final word. Only dates are stored, never guest details.
+A timer reads the link every five minutes (`triggers` in `wrangler.jsonc`), and once more just before a booking and a payment (`src/lib/availability.ts`). If Airbnb cannot be read, or sends something incomplete, the last good copy stays, and the timer tries every quarter of an hour until it works. A calendar that is suddenly empty only counts once Airbnb has sent it for an hour. After an hour without a good copy, guests cannot book here. Villa dates in the backend shows when it was last read, and what went wrong. After a day without a good copy, the page tells guests that Airbnb has the final word. Only dates are stored, never guest details.
 
 ### The link for Airbnb
 
 Airbnb asks for a calendar link in return. Give it the site's address followed by `/calendar/villa.ics`. It holds paid bookings and the nights blocked under Dates in the backend, never the ones that came from Airbnb.
 
-Airbnb reads the link about every three hours.
+Airbnb reads the link about every three hours, and nothing here can change that.
 
 ## Booking the villa here
 
