@@ -89,6 +89,11 @@ export const roomTypes = sqliteTable("room_types", {
   noticeDays: integer().notNull().default(1),
   /** The cancellation terms a guest agrees to. */
   terms: text().notNull().default(""),
+  /**
+   * Guests can cancel online until this many days before check-in, and get back what they paid
+   * less Stripe's fee. Empty while the terms say something else.
+   */
+  cancelDays: integer(),
   /** Whether guests can book and pay on this site. */
   bookable: integer({ mode: "boolean" }).notNull().default(false),
 });
@@ -170,7 +175,7 @@ export const ratePeriods = sqliteTable(
  * money later. `closed` is not a guest: we keep the room empty, and `note` says why. It is here so
  * that it uses the same lock on nights. The others no longer hold any nights:
  * `expired` was never paid, `clashed` lost its dates to Airbnb and was not charged, and
- * `cancelled` was called off by us. The price and the terms stay as the guest agreed to them.
+ * `cancelled` was called off by the guest or by us. The price and the terms stay as the guest agreed to them.
  */
 export const bookings = sqliteTable(
   "bookings",
@@ -201,6 +206,8 @@ export const bookings = sqliteTable(
     paidCents: integer().notNull().default(0),
     refundedCents: integer().notNull().default(0),
     terms: text().notNull(),
+    /** From the room type when they booked. Empty for bookings under other terms. */
+    cancelDays: integer(),
     /** How the total was made up when a guest booked it here. Empty for bookings that staff add. */
     priceLines: text({ mode: "json" }).$type<PriceLine[]>().notNull().default([]),
     stripeSession: text(),
@@ -225,7 +232,8 @@ export const bookings = sqliteTable(
 
 /**
  * Emails about a booking. `guest` and `us` tell that it was just paid, and are saved together with
- * the payment. `before` and `after` go to hotel guests around their stay. An email that could not
+ * the payment. `cancelled` and `cancelled-us` tell that the guest called it off online. `before`
+ * and `after` go to hotel guests around their stay. An email that could not
  * be sent waits here and is tried again.
  */
 export const bookingEmails = sqliteTable(
@@ -234,7 +242,7 @@ export const bookingEmails = sqliteTable(
     bookingId: text()
       .notNull()
       .references(() => bookings.id, { onDelete: "cascade" }),
-    kind: text({ enum: ["guest", "us", "before", "after"] }).notNull(),
+    kind: text({ enum: ["guest", "us", "before", "after", "cancelled", "cancelled-us"] }).notNull(),
     createdAt: time().notNull(),
     triedAt: time(),
     sentAt: time(),

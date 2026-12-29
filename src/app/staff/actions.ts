@@ -13,6 +13,7 @@ import { bookings, calendarBlocks } from "@/db/schema";
 import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { cancelBooking, describeStay, nameOf, readBooking } from "@/lib/bookings";
 import { formatDay } from "@/lib/dates";
+import { readCardFee } from "@/lib/guest-cancel";
 import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
 import { markNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
@@ -67,17 +68,34 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
   const input = z
     .object({
       id: z.uuid(),
-      refund: Money,
+      refund: z.union([z.literal("").transform(() => null), Money]),
+      everything: z.literal("on").optional(),
       by: z.enum(["cash", "bank transfer"]).default("cash"),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please enter the amount to refund, or 0.");
 
   const db = getDb();
-  const { id, refund, by } = input.data;
+  const { id, by } = input.data;
   let done: { byHand: number } | null;
   try {
     const stripe = getServices(db)?.stripe ?? null;
+    const before = await readBooking(db, id);
+    if (!before) return no("That booking no longer exists.");
+    let refund = input.data.refund;
+    if (input.data.everything) refund = before.paidCents;
+    else if (before.cancelDays !== null && before.stripePayment && refund !== 0) {
+      // These guests agreed that Stripe's fee is not refunded.
+      const fee = stripe && (await readCardFee(stripe, before.stripePayment));
+      if (!fee) return no("Stripe hasn’t told us its fee yet, so nothing was cancelled. Try again in an hour.");
+      const most = Math.max(before.paidCents - fee.feeCents, 0);
+      refund ??= most;
+      if (refund > most) {
+        const [kept, left] = [fee.feeCents, most].map((cents) => money(cents, before.currency));
+        return no(`Stripe keeps ${kept} of this payment, so the most is ${left}. If it is our fault, tick the box to refund everything.`);
+      }
+    }
+    if (refund === null) return no("Please enter the amount to refund, or 0.");
     done = await cancelBooking({ db, stripe }, id, refund, { who: who.name, method: by });
     if (!done) {
       return no(
@@ -209,11 +227,16 @@ export async function saveTerms(_: Result, form: FormData): Promise<Result> {
   if (!found) return no("That room type no longer exists.");
   const terms = String(form.get("terms") ?? "").trim();
   const bookable = form.get("bookable") === "on";
+  const days = z
+    .union([z.literal("").transform(() => null), z.coerce.number().int().min(1).max(365)])
+    .safeParse(String(form.get("cancelDays") ?? "").trim());
+  if (!days.success) return no("Please enter between 1 and 365 days, or leave the days empty.");
+  const cancelDays = days.data;
   if (terms.length > 2000) return no("Please keep the terms under 2,000 characters.");
   if (bookable && !terms) return no("Guests must agree to cancellation terms, so write them first.");
   const db = getDb();
   const { room } = found;
-  for (const type of await typesLike(db, room)) await saveRoomType(db, type, { terms, bookable });
+  for (const type of await typesLike(db, room)) await saveRoomType(db, type, { terms, bookable, cancelDays });
   const place = room.id === VILLA ? "villa" : "hotel";
   await log(db, who, `Saved the ${place}’s terms, with bookings on the website turned ${bookable ? "on" : "off"}`);
   return yes("Saved.");

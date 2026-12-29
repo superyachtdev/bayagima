@@ -6,10 +6,12 @@ import { getPlatformProxy } from "wrangler";
 import { openDb, type Db } from "@/db";
 import { bookingEmails, bookings, payments, roomTypes } from "@/db/schema";
 import { VILLA } from "@/lib/availability";
-import { readUnsent, sendWaiting } from "@/lib/booking-emails";
-import { cancelBooking, settle, startBooking, type Services, type Stay } from "@/lib/bookings";
+import { forGuest, readUnsent, sendWaiting } from "@/lib/booking-emails";
+import { cancelBooking, readBooking, settle, startBooking, type Services, type Stay } from "@/lib/bookings";
+import { guestCancels, readRefund } from "@/lib/guest-cancel";
 import { HOTEL } from "@/lib/hotel";
 import { saveRoomType } from "@/lib/rate-store";
+import { money } from "@/lib/rates";
 import { FakeStripe } from "./fake-stripe";
 import { plainPrices } from "./plain-prices";
 
@@ -37,7 +39,7 @@ afterAll(() => cloudflare.dispose());
 beforeEach(async () => {
   await db.delete(payments);
   await db.delete(bookings);
-  await saveRoomType(db, VILLA, { terms: "Full refund up to 30 days before.", bookable: true });
+  await saveRoomType(db, VILLA, { terms: "Full refund up to 30 days before.", cancelDays: null, bookable: true });
   fake = new FakeStripe();
   services = { db, stripe: fake as unknown as Stripe, airbnbUrl: "https://airbnb.example/1.ics" };
   sent = [];
@@ -139,6 +141,24 @@ describe("booking emails", () => {
     await send(4 * 24 * 60);
     expect(sent).toEqual([]);
     expect(await db.select().from(bookingEmails)).toHaveLength(4);
+  });
+
+  it("tells the guest and us when the guest cancels, and no longer confirms the stay", async () => {
+    await saveRoomType(db, VILLA, { cancelDays: 30 });
+    const id = await book();
+    const booking = (await readBooking(db, id))!;
+    expect(forGuest(booking, "The Villa", URL_HERE).text).toContain(
+      "You can cancel on your booking page until Monday, 4 January 2027.",
+    );
+    const { refundCents } = (await readRefund(services.stripe, booking))!;
+    await Promise.all([1, 2].map(() => guestCancels(services, id, refundCents, later(6))));
+    await send(7);
+    await send(60);
+    expect(sent.map((s) => s.email.to[0]).sort()).toEqual(["guest@example.com", "us@villa.example"]);
+    for (const { email } of sent) {
+      expect(email.subject).toContain("Cancelled");
+      expect(email.text).toContain(`Refunded: ${money(refundCents, "usd")}`);
+    }
   });
 
   it("keeps what guests type out of the page and the subject", async () => {

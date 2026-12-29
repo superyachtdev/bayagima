@@ -27,6 +27,15 @@ import { inTestMode } from "@/lib/stripe";
 
 export const metadata: Metadata = { title: "Villa bookings" };
 
+const EMAILS = {
+  guest: "Confirmation to",
+  us: "New booking notice to",
+  before: "Email before the stay to",
+  after: "Email after the stay to",
+  cancelled: "Cancellation to",
+  "cancelled-us": "Cancellation notice to",
+};
+
 export default async function BookingsPage() {
   const who = await requireStaff();
   const db = getDb();
@@ -117,7 +126,7 @@ export default async function BookingsPage() {
             <ul>
               {unsent.map((e) => (
                 <li key={e.reference + e.kind}>
-                  {e.kind === "guest" ? `Confirmation to ${e.email}` : "New booking notice to us"},
+                  {EMAILS[e.kind]} {e.kind.endsWith("us") ? "us" : e.email},
                   for {e.reference}. {e.error}
                 </li>
               ))}

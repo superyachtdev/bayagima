@@ -12,17 +12,25 @@ type Payment = {
   amount: number;
   amount_received: number;
   cancellation_reason: string | null;
-  latest_charge: { amount_refunded: number };
+  latest_charge: {
+    amount_refunded: number;
+    amount_captured: number;
+    /** In the currency of our bank account. */
+    balance_transaction: { amount: number; fee: number } | null;
+  };
 };
 
 /** The few parts of Stripe that bookings use, with the same rules about what can follow what. */
 export class FakeStripe {
   down = false;
+  /** Stripe can take a while to say what it kept. */
+  noFeeYet = false;
   captures = 0;
   refunded = 0;
   lastCheckout?: Stripe.Checkout.SessionCreateParams;
   /** Payments from before the days that are asked for. */
   olderPayments = new Set<string>();
+  private refundKeys = new Map<string, number>();
   private refundsMade: { id: string; payment_intent?: string }[] = [];
   private sessions = new Map<string, Session>();
   private totals = new Map<string, number>();
@@ -37,7 +45,7 @@ export class FakeStripe {
       amount: this.totals.get(session.id)!,
       amount_received: 0,
       cancellation_reason: null,
-      latest_charge: { amount_refunded: 0 },
+      latest_charge: { amount_refunded: 0, amount_captured: 0, balance_transaction: null },
     };
   }
 
@@ -97,6 +105,8 @@ export class FakeStripe {
         if (payment.status !== "requires_capture") throw new Error("Nothing to capture");
         payment.status = "succeeded";
         payment.amount_received = payment.amount;
+        payment.latest_charge.amount_captured = payment.amount;
+        payment.latest_charge.balance_transaction = this.noFeeYet ? null : { amount: 40839, fee: 1929 };
         this.captures++;
         return payment;
       }),
@@ -111,8 +121,15 @@ export class FakeStripe {
   };
 
   refunds = {
-    create: ({ payment_intent, amount }: Stripe.RefundCreateParams) =>
+    create: (
+      { payment_intent, amount }: Stripe.RefundCreateParams,
+      { idempotencyKey }: Stripe.RequestOptions = {},
+    ) =>
       this.answer(() => {
+        const before = idempotencyKey && this.refundKeys.get(idempotencyKey);
+        if (before && before !== amount) throw new Error("This key was used for another amount");
+        if (before) return { status: "succeeded" };
+        if (idempotencyKey) this.refundKeys.set(idempotencyKey, amount!);
         this.payment(payment_intent!).latest_charge.amount_refunded += amount!;
         this.refunded += amount!;
         this.refundsMade.push({ id: `re_${this.refundsMade.length}`, payment_intent });

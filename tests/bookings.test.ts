@@ -25,6 +25,7 @@ import {
   type Services,
   type Stay,
 } from "@/lib/bookings";
+import { canCancel, guestCancels, readRefund } from "@/lib/guest-cancel";
 import { readOffers, saveOffer } from "@/lib/offers";
 import { markNights, readRoomType, savePlace, saveRoomType } from "@/lib/rate-store";
 import { quote, rateOf } from "@/lib/rates";
@@ -66,6 +67,7 @@ beforeEach(async () => {
     minNights: 2,
     noticeDays: 1,
     terms: "Full refund up to 30 days before.",
+    cancelDays: null,
     bookable: true,
   });
   airbnb = [];
@@ -267,6 +269,65 @@ describe("cancelling", () => {
     expect(fake.refunded).toBe(100000);
     expect(await readBooking(db, id)).toMatchObject({ status: "cancelled", refundedCents: 100000 });
     expect(await nightsSold()).toEqual([]);
+  });
+});
+
+describe("a guest who cancels online", () => {
+  // 1929 of every 40839 that came in, on US$3,117, rounded up.
+  const FEE = Math.ceil((3 * 103900 * 1929) / 40839);
+  const REFUND = 3 * 103900 - FEE;
+  const paid = async (more = {}) => {
+    await saveRoomType(db, VILLA, { cancelDays: 30, ...more });
+    const id = await start();
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    return id;
+  };
+  const at = (day: string) => new Date(`${day}T06:00:00Z`);
+  const stripe = () => services.stripe;
+
+  it("gets back what they paid less Stripe's fee, once, however often they press", async () => {
+    const id = await paid();
+    const booking = (await readBooking(db, id))!;
+    expect(await readRefund(stripe(), booking)).toEqual({ feeCents: FEE, refundCents: REFUND });
+    const results = await Promise.all([1, 2, 3].map(() => guestCancels(services, id, REFUND, NOW)));
+    expect(results).toEqual(["done", "done", "done"]);
+    expect(await guestCancels(services, id, REFUND, NOW)).toBe("done");
+    expect(fake.refunded).toBe(REFUND);
+    expect(await readBooking(db, id)).toMatchObject({ status: "cancelled", refundedCents: REFUND });
+    expect(await nightsSold()).toEqual([]);
+  });
+
+  it("can do so until 30 days before check-in, by the date in Sri Lanka", async () => {
+    const id = await paid();
+    const booking = (await readBooking(db, id))!;
+    // The stay starts on 3 February.
+    expect(canCancel(booking, new Date("2027-01-04T18:29:00Z"))).toBe("yes");
+    expect(canCancel(booking, new Date("2027-01-04T18:31:00Z"))).toBe("late");
+    expect(await guestCancels(services, id, REFUND, at("2027-01-05"))).toBe("no");
+    expect(fake.refunded).toBe(0);
+    expect((await readBooking(db, id))!.status).toBe("confirmed");
+  });
+
+  it("cancels nothing when the amount is another one, or the fee is not known", async () => {
+    const id = await paid();
+    expect(await guestCancels(services, id, REFUND + 1, NOW)).toBe("changed");
+    expect(await guestCancels(services, id, NaN, NOW)).toBe("changed");
+    fake.noFeeYet = true;
+    const other = await start(stay("2027-02-10", "2027-02-13"));
+    fake.guestPays(other);
+    await settle(services, other, later(5));
+    expect(await guestCancels(services, other, 3 * 103900, NOW)).toBe("changed");
+    expect(fake.refunded).toBe(0);
+  });
+
+  it("has no button for bookings under other terms, even if the terms change later", async () => {
+    const id = await paid({ cancelDays: null });
+    await saveRoomType(db, VILLA, { cancelDays: 30 });
+    expect(canCancel((await readBooking(db, id))!, NOW)).toBe("no");
+    expect(await guestCancels(services, id, REFUND, NOW)).toBe("no");
+    // Staff can still give everything back.
+    expect(await cancelBooking(services, id, 3 * 103900)).toEqual({ byHand: 0 });
   });
 });
 

@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { chooseOtherDates, tellUs } from "../../actions";
+import { cancelStay, chooseOtherDates, tellUs } from "../../actions";
+import { CancelButton } from "@/components/cancel-button";
 import { PayForm } from "@/components/pay-form";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
 import { sendBookingEmails } from "@/lib/booking-emails";
 import { describePrice, describeStay, nameOf, readBooking, readClientSecret, settle } from "@/lib/bookings";
+import { cancelUntil, lastDayToCancel, longDay } from "@/lib/cancel-days";
+import { todayInSriLanka } from "@/lib/dates";
+import { canCancel, readRefund } from "@/lib/guest-cancel";
 import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
@@ -23,9 +27,20 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
+/** Why cancelling did not work, when `cancelStay` sends the guest back here. */
+const PROBLEMS: Record<string, string> = {
+  busy: "Too many tries in a short time. Your booking still stands. Please wait a minute and try again.",
+  changed: "The refund has changed, so nothing was cancelled yet. Please check it below.",
+  failed: "The refund didn’t go through, so your booking still stands. Please try again, or email or call us.",
+};
+
 /** Where a guest pays, and then sees that the stay is booked. */
-export default async function BookingPage({ params }: PageProps<"/reserve/booking/[id]">) {
+export default async function BookingPage({
+  params,
+  searchParams,
+}: PageProps<"/reserve/booking/[id]">) {
   const { id } = await params;
+  const { cancel } = await searchParams;
   const db = getDb();
   let booking = await readBooking(db, id);
   // A room we closed ourselves is not a booking.
@@ -42,7 +57,7 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
     }
   }
 
-  if (booking.status === "confirmed") await sendBookingEmails(db);
+  if (booking.status === "confirmed" || booking.status === "cancelled") await sendBookingEmails(db);
 
   let card: { publishableKey: string; clientSecret: string } | null = null;
   const key = publishableKey();
@@ -59,6 +74,16 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
   const isComing = booking.status === "confirmed" && !isVilla && !booking.arrivedAt;
   const news = isComing ? await readNews(db, booking.email) : null;
   const getsNews = !!news?.agreedAt && !news.stoppedAt;
+  const cancelling = canCancel(booking);
+  const wantsToCancel = cancelling === "yes" && typeof cancel === "string";
+  // Opening the page only shows the refund. Mail programs open links too.
+  const refund =
+    wantsToCancel && services
+      ? await readRefund(services.stripe, booking).catch((error) => {
+          console.error("Could not read a fee:", nameOf(error));
+          return null;
+        })
+      : null;
   const chooseAgain = (
     <Link href={isVilla ? "/reserve" : "/reserve/hotel"} className="go">
       Choose other dates
@@ -88,6 +113,72 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
             <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>{" "}
             or call {site.phone.label}. Please keep the link to this page.
           </p>
+          {cancelling !== "no" && (
+            <section id="cancel" className="booked__cancel">
+              <h2>Cancel this booking</h2>
+              {cancelling === "late" && (
+                <>
+                  <p>
+                    The last day to cancel here was {longDay(lastDayToCancel(booking)!)},{" "}
+                    {booking.cancelDays} days before check-in. If you can’t come, please email or call
+                    us.
+                  </p>
+                  <button className="go" disabled>
+                    Cancel my booking
+                  </button>
+                </>
+              )}
+              {cancelling === "yes" && !wantsToCancel && (
+                <>
+                  <p>
+                    You can cancel here until {longDay(lastDayToCancel(booking)!)}. We refund what you
+                    paid, less the card payment fee. You see the exact amount first.
+                  </p>
+                  <Link href="?cancel=ask#cancel" className="go" scroll={false} prefetch={false}>
+                    Cancel my booking
+                  </Link>
+                </>
+              )}
+              {wantsToCancel && (
+                <>
+                  {Object.hasOwn(PROBLEMS, cancel) && <p role="alert">{PROBLEMS[cancel]}</p>}
+                  {refund ? (
+                    <>
+                      <dl>
+                        <Fact name="You paid">{money(booking.paidCents, booking.currency)}</Fact>
+                        <Fact name="Card payment fee">
+                          {money(refund.feeCents, booking.currency)}, which Stripe charged us and does
+                          not give back
+                        </Fact>
+                        <Fact name="Your refund">
+                          <strong>{money(refund.refundCents, booking.currency)}</strong>
+                        </Fact>
+                      </dl>
+                      <p>
+                        The refund goes to the card you paid with. Once you cancel, other guests can
+                        book your dates.
+                      </p>
+                      <form action={cancelStay}>
+                        <input type="hidden" name="id" value={id} />
+                        <input type="hidden" name="refund" value={refund.refundCents} />
+                        <CancelButton>
+                          Cancel and refund {money(refund.refundCents, booking.currency)}
+                        </CancelButton>
+                        <Link href="?" className="ln" scroll={false}>
+                          Keep my booking
+                        </Link>
+                      </form>
+                    </>
+                  ) : (
+                    <p role="alert">
+                      We can’t work out your refund right now, so nothing was cancelled. Please try
+                      again in an hour, or email or call us.
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          )}
           {isComing && (
             <form action={tellUs} className="booked__tell">
               <h2>Before you arrive</h2>
@@ -149,6 +240,9 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
                 </div>
               </dl>
               {booking.terms && <p className="pay__terms">{booking.terms}</p>}
+              {booking.cancelDays !== null && (
+                <p className="pay__terms">{cancelUntil(booking, todayInSriLanka())}</p>
+              )}
               <p className="note">
                 We’re keeping these dates for you until{" "}
                 {booking.heldUntil.toLocaleString("en-GB", {

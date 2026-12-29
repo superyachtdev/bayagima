@@ -7,6 +7,7 @@ import { money } from "@/lib/rates";
 
 export function Cancel({ booking: b, today }: { booking: Booking; today: Day }) {
   const days = nightsBetween(today, b.startsOn);
+  const keepsFee = b.cancelDays !== null && !!b.stripePayment;
   return (
     <details className="fold">
       <summary>Cancel this booking</summary>
@@ -17,10 +18,23 @@ export function Cancel({ booking: b, today }: { booking: Booking; today: Day }) 
           {b.terms && ` The guest agreed to: “${b.terms}”`}
         </p>
         <input type="hidden" name="id" value={b.id} />
-        <label>
-          Refund, up to {money(b.paidCents, b.currency)}
-          <input name="refund" inputMode="decimal" required placeholder="0" />
-        </label>
+        {keepsFee ? (
+          <>
+            <label>
+              Refund. Leave it empty to give back everything but Stripe’s fee
+              <input name="refund" inputMode="decimal" />
+            </label>
+            <label className="tick">
+              <input type="checkbox" name="everything" />
+              It is our fault, so refund all {money(b.paidCents, b.currency)} and pay the fee ourselves
+            </label>
+          </>
+        ) : (
+          <label>
+            Refund, up to {money(b.paidCents, b.currency)}
+            <input name="refund" inputMode="decimal" required placeholder="0" />
+          </label>
+        )}
         {b.roomTypeId !== VILLA && b.paidCents > 0 && (
           <label>
             What was not paid on the website goes back
