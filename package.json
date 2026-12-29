@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.2",
+    "@stripe/stripe-js": "^10.5.1",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "react": "19.3.1",

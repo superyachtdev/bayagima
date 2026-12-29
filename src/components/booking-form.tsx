@@ -6,7 +6,7 @@ import { book, type BookState } from "@/app/(site)/reserve/actions";
 import { site } from "@/content/site";
 import type { Day } from "@/lib/dates";
 import type { Offer } from "@/lib/offer";
-import { countNights, money, type Quote } from "@/lib/rates";
+import { money, priceLines, type Quote } from "@/lib/rates";
 
 const PROBLEMS: Record<NonNullable<BookState["problem"]>, string> = {
   form: "Please check your details, and agree to the cancellation terms.",
@@ -34,7 +34,7 @@ type Props = {
   code?: string;
 };
 
-/** The price of the chosen stay, the guest's details, and the way to Stripe's payment page. */
+/** The price of the chosen stay, the guest's details, and the way to the payment page. */
 export function BookingForm({ room, arrive, leave, guests, offer, price, code }: Props) {
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
@@ -49,24 +49,16 @@ export function BookingForm({ room, arrive, leave, guests, offer, price, code }:
   return (
     <form action={action} className="buy">
       <dl>
-        {price.lines.map((line) => (
-          <div key={line.nightlyCents}>
-            <dt>
-              {countNights(line.nights)} at {money(line.nightlyCents, currency)}
-            </dt>
-            <dd>{money(line.nights * line.nightlyCents, currency)}</dd>
+        {priceLines(price, currency).map((line) => (
+          <div key={line.what}>
+            <dt>{line.what}</dt>
+            <dd>{money(line.cents, currency)}</dd>
           </div>
         ))}
         {price.percentOff > 0 && (
           <div>
             <dt>{price.isOffer ? `Offer ${code}` : "Longer stay"}</dt>
             <dd>{price.percentOff}% off, included</dd>
-          </div>
-        )}
-        {price.cleaningCents > 0 && (
-          <div>
-            <dt>Cleaning</dt>
-            <dd>{money(price.cleaningCents, currency)}</dd>
           </div>
         )}
         <div className="buy__total">
@@ -137,7 +129,7 @@ export function BookingForm({ room, arrive, leave, guests, offer, price, code }:
         {pending ? "One moment…" : "Continue to payment"}
       </button>
       <p className="note">
-        You’ll pay by card on Stripe’s secure page. Your booking is confirmed straight away.
+        Next you check everything and pay by card. Your booking is confirmed straight away.
       </p>
       {offer.testMode && <p className="note">Test mode: no real money is taken.</p>}
     </form>

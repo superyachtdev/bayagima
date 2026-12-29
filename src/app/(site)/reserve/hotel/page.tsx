@@ -159,7 +159,8 @@ async function Rooms({ stay, offer, today, roomId, discount }: RoomsProps) {
                   <p>
                     <b>{money(price.totalCents, roomOffer.rates.currency)}</b> for{" "}
                     {countNights(price.nights)}
-                    {price.percentOff > 0 && `, with ${price.percentOff}% off${price.isOffer ? "" : " for a longer stay"}`}
+                    {price.serviceCents > 0 && `, with the ${price.servicePercent}% service fee`}
+                    {price.percentOff > 0 && `, after ${price.percentOff}% off${price.isOffer ? "" : " for a longer stay"}`}
                   </p>
                   {chosen?.room.id === room.id ? (
                     <p>Chosen</p>

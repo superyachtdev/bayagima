@@ -57,6 +57,13 @@
       "when": 1798508657535,
       "tag": "0007_guest_care",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798510156532,
+      "tag": "0008_season_and_service",
+      "breakpoints": true
     }
   ]
 }

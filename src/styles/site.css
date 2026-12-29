@@ -1439,6 +1439,66 @@ figcaption {
   }
 }
 
+/* Paying on our own page */
+.pay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: clamp(32px, 6vw, 88px);
+  align-items: start;
+  margin-top: 36px;
+}
+.pay h2 {
+  font-size: 30px;
+}
+.pay__stay {
+  padding: 28px;
+  border-radius: 14px;
+  background: var(--mist-2);
+}
+.pay__stay p {
+  margin: 12px 0;
+}
+.booked .pay__stay dl {
+  margin: 18px 0;
+  font-variant-numeric: lining-nums;
+}
+.booked .pay__stay dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 0;
+}
+.booked .pay__stay .pay__total {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.pay__terms {
+  font-size: 15px;
+  white-space: pre-line;
+}
+.booked .pay__form {
+  display: block;
+  margin-top: 20px;
+}
+.pay__form .go {
+  width: 100%;
+  margin-top: 24px;
+}
+.pay__form [role="alert"] {
+  color: #8a2f22;
+}
+@media (max-width: 900px) {
+  .pay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* What it costs comes before the card. */
+  .pay__stay {
+    order: -1;
+    padding: 22px;
+  }
+}
+
 /* The hotel's rooms, once a guest has chosen dates */
 .slip--low {
   border-radius: 14px;

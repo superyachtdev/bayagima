@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { markRate, saveRates, saveTerms } from "../actions";
+import { markRate, saveRates, saveSeason, saveTerms } from "../actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { MonthDay } from "@/components/staff/month-day";
 import { RateCalendar } from "@/components/staff/rate-calendar";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
@@ -109,20 +110,51 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
               </label>
             </>
           )}
+          {isVilla && (
+            <label>
+              Staff service fee, % of the nights
+              <input
+                name="service"
+                type="number"
+                min={0}
+                max={30}
+                required
+                defaultValue={rates.servicePercent}
+              />
+            </label>
+          )}
           <button>Save prices</button>
         </ResultForm>
+        {!isVilla && (
+          <p>
+            Guests pay a {rates.servicePercent}% service charge on top of these prices, as its own
+            line. Change it under <Link href="/staff/settings">Settings</Link>.
+          </p>
+        )}
 
-        <h2>Peak and off-peak dates</h2>
+        <h2>Off-peak season</h2>
         <p>
-          Every night is off-peak until you mark it. Click the first and the last night, then press a
-          button.
+          The same every year, and the rest of the year is peak.
+          {!isVilla && " It counts for every hotel room type."}
+        </p>
+        <ResultForm key={`season-${room.id}`} action={saveSeason} className="row">
+          {thisRoom}
+          <MonthDay name="from" label="First night" value={rates.offPeak.from} />
+          <MonthDay name="until" label="Last night" value={rates.offPeak.until} />
+          <button>Save season</button>
+        </ResultForm>
+
+        <h2>Dates that are different</h2>
+        <p>
+          What you mark here comes before the season. Click the first and the last night, then press
+          a button. “Usual season” takes a mark off again.
         </p>
         <ResultForm key={`dates-${room.id}`} action={markRate}>
           {thisRoom}
           {!isVilla && (
             <label className="tick">
               <input type="checkbox" name="all" defaultChecked />
-              Mark peak and off-peak for every hotel room type together
+              Do this for every hotel room type together, apart from an own price
             </label>
           )}
           <RateCalendar today={todayInSriLanka()} rates={rates} />

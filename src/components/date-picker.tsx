@@ -7,7 +7,7 @@ import { airbnbStay, villa } from "@/content/site";
 import type { Availability } from "@/lib/availability";
 import { addDays, formatDay, nightsBetween, type Day } from "@/lib/dates";
 import type { Offer } from "@/lib/offer";
-import { countNights, money, quote } from "@/lib/rates";
+import { countNights, money, quote, type Rates } from "@/lib/rates";
 
 type Props = {
   today: Day;
@@ -16,6 +16,24 @@ type Props = {
   offer: Offer | null;
   children: ReactNode;
 };
+
+const dayOf = (monthDay: string) =>
+  formatDay(`2028-${monthDay}`, { day: "numeric", month: "long" });
+
+function describeRates(rates: Rates): string {
+  const say = (cents: number) => money(cents, rates.currency);
+  const { from, until } = rates.offPeak;
+  const nightly =
+    rates.offPeakCents === rates.peakCents
+      ? `${say(rates.offPeakCents)} a night`
+      : `${say(rates.offPeakCents)} a night from ${dayOf(from)} to ${dayOf(until)}, and ${say(rates.peakCents)} the rest of the year`;
+  return [
+    nightly,
+    rates.servicePercent > 0 ? `, plus a ${rates.servicePercent}% staff service fee` : "",
+    rates.periods.some((p) => p.rate === "own") ? ". Some dates have a different price" : "",
+    ".",
+  ].join("");
+}
 
 /** The villa's calendar and the guest's stay. `children` is the photo at the top of the stay. */
 export function DatePicker({ today, availability, offer, children }: Props) {
@@ -72,8 +90,7 @@ export function DatePicker({ today, availability, offer, children }: Props) {
           </p>
           {offer && !price && (
             <p className="slip__rate">
-              {money(offer.rates.nightlyCents, offer.rates.currency)} a night
-              {offer.rates.periods.length > 0 && ". Some dates have a different price"}
+              {describeRates(offer.rates)}
             </p>
           )}
           {offer && price && arrive && leave && (

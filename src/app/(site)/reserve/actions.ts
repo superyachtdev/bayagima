@@ -10,6 +10,7 @@ import { agree } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { withinLimit } from "@/lib/limits";
 import { siteUrl } from "@/lib/site-url";
+import { publishableKey } from "@/lib/stripe";
 import { VILLA } from "@/lib/availability";
 
 export type BookState = {
@@ -42,7 +43,7 @@ export async function book(_: BookState, form: FormData): Promise<BookState> {
     const { BOOKING_LIMIT } = getCloudflareContext().env;
     if (!(await withinLimit(BOOKING_LIMIT))) return { problem: "busy", typed };
     const services = getServices();
-    if (!services) return { problem: "closed", typed };
+    if (!services || !publishableKey()) return { problem: "closed", typed };
 
     const jar = await cookies();
     const earlier = jar.get(HOLD)?.value;
@@ -63,19 +64,6 @@ export async function book(_: BookState, form: FormData): Promise<BookState> {
   } catch (error) {
     console.error("Booking failed:", nameOf(error));
     return { problem: "failed", typed };
-  }
-  redirect(next);
-}
-
-/** Back to Stripe's page for a booking that is still waiting for payment. */
-export async function pay(form: FormData): Promise<void> {
-  const id = String(form.get("id") ?? "");
-  const services = getServices();
-  const booking = services && (await readBooking(services.db, id));
-  let next = pageOf(id);
-  if (booking?.status === "held" && booking.stripeSession) {
-    const session = await services!.stripe.checkout.sessions.retrieve(booking.stripeSession);
-    next = session.url ?? next;
   }
   redirect(next);
 }

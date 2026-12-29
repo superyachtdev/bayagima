@@ -2,7 +2,7 @@ import type Stripe from "stripe";
 
 type Session = {
   id: string;
-  url: string | null;
+  client_secret: string;
   status: "open" | "complete" | "expired";
   payment_intent: Payment | null;
 };
@@ -31,7 +31,6 @@ export class FakeStripe {
     const session = this.sessions.get(`cs_${booking}`)!;
     if (session.status !== "open") throw new Error("This page is closed");
     session.status = "complete";
-    session.url = null;
     session.payment_intent = {
       id: `pi_${booking}`,
       status: "requires_capture",
@@ -65,7 +64,7 @@ export class FakeStripe {
           const id = `cs_${params.client_reference_id}`;
           const session: Session = {
             id,
-            url: `https://stripe.example/${id}`,
+            client_secret: `${id}_secret`,
             status: "open",
             payment_intent: null,
           };
@@ -85,8 +84,7 @@ export class FakeStripe {
           const session = this.sessions.get(id)!;
           if (session.status !== "open") throw new Error("Only open pages can be closed");
           session.status = "expired";
-          session.url = null;
-          return session;
+                return session;
         }),
     },
   };

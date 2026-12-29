@@ -59,20 +59,27 @@ Guests are sent to Airbnb until all of this is done. The Bookings page of the ba
 1. In Cloudflare, open the Worker's Settings, then Variables and Secrets, and add these as secrets:
    - `OWNER_PASSWORD`: at least 16 characters. It is the password of the user `owner` at `/staff`.
    - `STRIPE_SECRET_KEY`: from Stripe, under Developers, API keys. Start with the test key.
+   - `STRIPE_PUBLISHABLE_KEY`: from the same page. It starts with `pk_`, and guests' browsers get to see it. It must be of the same mode, test or live, as the secret key.
 2. In Stripe, under Developers, Webhooks, add an endpoint with the site's address followed by `/stripe`. Choose the events `checkout.session.completed`, `checkout.session.expired` and `payment_intent.canceled`. Save its signing secret in Cloudflare as `STRIPE_WEBHOOK_SECRET`.
 3. In the backend, under Rates, check the prices and the cancellation terms, then turn on "Take bookings on the website".
 
-With the test key, pay with card number 4242 4242 4242 4242. For real payments, replace both Stripe secrets with the live ones. Live mode needs its own webhook endpoint.
+With the test key, pay with card number 4242 4242 4242 4242. For real payments, replace all three Stripe values with the live ones. Live mode needs its own webhook endpoint.
 
 ### How a booking works
 
 1. The site reads Airbnb again, then holds the nights for about half an hour. The database has one row for each night, so it cannot sell a night twice.
-2. The guest pays on Stripe's page. Stripe approves the card but does not charge it yet.
+2. The guest checks the price and pays on our own page (`src/components/pay-form.tsx`). Stripe draws the card fields in it, so card numbers never reach this site. Stripe approves the card but does not charge it yet.
 3. The site looks at Airbnb once more. If the nights are still free, it charges the card and confirms the booking. If not, it cancels the payment.
 
 **Double bookings with Airbnb are still possible**, because Airbnb learns about a booking here only when it next reads our link. The Bookings page points out any clash. Someone then has to move or refund a guest.
 
 Guests get Stripe's receipt, and their booking page stays online.
+
+### Prices
+
+Off-peak is 1 May to 16 November every year, and the rest is peak. Managers can change both dates under Rates, for the villa and the hotel apart. Nights that they mark by hand come before the season.
+
+The staff service fee is a percentage of the nights, after any discount, and has its own line before payment. For the villa it is under Rates. For the hotel it is the service charge under Settings, so that the invoice takes the same percentage out of the total again and nobody pays it twice. The invoice shows a little less than the guest saw, because part of the fee is VAT.
 
 ### Booking emails
 

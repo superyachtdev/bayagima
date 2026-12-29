@@ -15,6 +15,15 @@ export function getStripe(): Stripe | null {
   }));
 }
 
+/**
+ * The key that the guest's browser needs for the card fields, or null. Everyone can see it, so
+ * anything that is not a publishable key stays here. It must be of the same mode as the secret key.
+ */
+export function publishableKey(): string | null {
+  const key = process.env.STRIPE_PUBLISHABLE_KEY?.trim() ?? "";
+  return key.startsWith(inTestMode() ? "pk_test_" : "pk_live_") ? key : null;
+}
+
 /** With a test key, only Stripe's test cards work and no money moves. */
 export const inTestMode = () => /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? "");
 

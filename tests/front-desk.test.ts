@@ -71,6 +71,7 @@ import { cancelLine, moveOrder, placeOrder, readMenu, readOrders } from "@/lib/o
 import { saveRoomType } from "@/lib/rate-store";
 import { taxesInside } from "@/lib/taxes";
 import { FakeStripe } from "./fake-stripe";
+import { plainPrices } from "./plain-prices";
 
 const SUITE = "hotel-3";
 const ROOM = { roomTypeId: SUITE, unit: 1 };
@@ -97,6 +98,7 @@ beforeAll(async () => {
   cloudflare = await getPlatformProxy({ persist: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
+  await plainPrices(db);
   await db.update(properties).set({ opensOn: "2027-01-15" }).where(eq(properties.id, HOTEL));
   await saveRoomType(db, SUITE, { offPeakCents: 38000, minNights: 1, terms: "Pay.", bookable: true });
 }, 30_000);
@@ -161,7 +163,7 @@ const paidOnline = async () => {
       email: "guest@example.com",
       phone: "+61 400 000 000",
       note: "",
-      total: 3 * 38000,
+      total: 3 * 41800,
     },
     "https://hotel.example",
     at("2027-02-01"),
@@ -511,13 +513,13 @@ describe("closing the day", () => {
     const days = { start: "2027-02-01", end: "2027-02-02" };
     const compare = () => compareWithStripe(db, services.stripe, days);
     const id = await paidOnline();
-    expect(await db.select().from(payments)).toMatchObject([{ method: "stripe", cents: 114000 }]);
+    expect(await db.select().from(payments)).toMatchObject([{ method: "stripe", cents: 125400 }]);
     expect(await compare()).toEqual([]);
 
-    await db.update(payments).set({ cents: 113000 });
-    expect(await compare()).toMatchObject([{ oursCents: 113000, stripeCents: 114000 }]);
+    await db.update(payments).set({ cents: 124400 });
+    expect(await compare()).toMatchObject([{ oursCents: 124400, stripeCents: 125400 }]);
     await db.delete(payments);
-    expect(await compare()).toMatchObject([{ oursCents: 0, stripeCents: 114000 }]);
+    expect(await compare()).toMatchObject([{ oursCents: 0, stripeCents: 125400 }]);
     fake.down = true;
     await expect(compare()).rejects.toThrow();
     expect((await readBooking(db, id))?.status).toBe("confirmed");
@@ -529,11 +531,11 @@ describe("closing the day", () => {
     await services.stripe.refunds.create({ payment_intent: `pi_${id}`, amount: 4000 });
     const days = { start: "2027-02-10", end: "2027-02-10" };
     expect(await compareWithStripe(db, services.stripe, days)).toMatchObject([
-      { oursCents: 114000, stripeCents: 110000 },
+      { oursCents: 125400, stripeCents: 121400 },
     ]);
     // Cancelling counts what went back already.
-    expect(await cancelBooking(services, id, 114000)).toEqual({ byHand: 0 });
-    expect(fake.refunded).toBe(114000);
+    expect(await cancelBooking(services, id, 125400)).toEqual({ byHand: 0 });
+    expect(fake.refunded).toBe(125400);
     expect(await compareWithStripe(db, services.stripe, days)).toEqual([]);
   });
 });

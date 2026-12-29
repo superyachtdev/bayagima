@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { addDays, formatDay, monthAt, type Day } from "@/lib/dates";
-import { countNights, money, quote, type Rates } from "@/lib/rates";
+import { countNights, money, quote, rateOf, type Rates } from "@/lib/rates";
 
 const MONTHS_SHOWN = 3;
 const LAST_OFFSET = 21;
@@ -52,8 +52,7 @@ export function RateCalendar({ today, rates }: { today: Day; rates: Rates }) {
                 <i key={i} />
               ))}
               {month.days.map((day) => {
-                const period = rates.periods.find((p) => p.start <= day && day < p.end);
-                const cents = quote(rates, day, addDays(day, 1)).lines[0].nightlyCents;
+                const { rate, nightlyCents: cents } = rateOf(rates, day);
                 const chosen = first && until && first <= day && day <= until;
                 return (
                   <button
@@ -61,8 +60,8 @@ export function RateCalendar({ today, rates }: { today: Day; rates: Rates }) {
                     type="button"
                     disabled={day < today}
                     aria-pressed={!!chosen}
-                    aria-label={`${label(day)}, ${period?.rate === "own" ? "own price" : (period?.rate ?? "off-peak")}, ${money(cents, rates.currency)}`}
-                    className={period ? `is-${period.rate}` : undefined}
+                    aria-label={`${label(day)}, ${rate === "own" ? "own price" : rate}, ${money(cents, rates.currency)}`}
+                    className={rate === "off-peak" ? undefined : `is-${rate}`}
                     onClick={() => choose(day)}
                   >
                     {Number(day.slice(8))}
@@ -87,7 +86,7 @@ export function RateCalendar({ today, rates }: { today: Day; rates: Rates }) {
           </p>
           <div className="row">
             <label>
-              Shortest stay for guests arriving on these dates (not for off-peak)
+              Shortest stay for guests arriving on these dates
               <input
                 key={rates.minNights}
                 name="minNights"
@@ -99,7 +98,7 @@ export function RateCalendar({ today, rates }: { today: Day; rates: Rates }) {
               />
             </label>
             <label>
-              Own price, only for the last button
+              Own price, only for that button
               <input name="price" inputMode="decimal" />
             </label>
           </div>
@@ -112,6 +111,9 @@ export function RateCalendar({ today, rates }: { today: Day; rates: Rates }) {
             </button>
             <button name="rate" value="own">
               Own price
+            </button>
+            <button name="rate" value="season" className="plain">
+              Usual season
             </button>
           </div>
         </>

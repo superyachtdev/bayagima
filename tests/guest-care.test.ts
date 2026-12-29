@@ -60,6 +60,7 @@ import {
 import { readOffer, readOffers, saveOffer, stopOffer } from "@/lib/offers";
 import { saveRoomType } from "@/lib/rate-store";
 import { FakeStripe } from "./fake-stripe";
+import { plainPrices } from "./plain-prices";
 
 const SUITE = "hotel-3";
 const FIRST = "2027-02-03";
@@ -87,6 +88,7 @@ beforeAll(async () => {
   cloudflare = await getPlatformProxy({ persist: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
+  await plainPrices(db);
   await db.update(properties).set({ opensOn: "2027-01-15" }).where(eq(properties.id, HOTEL));
   await saveRoomType(db, SUITE, { offPeakCents: 38000, minNights: 1, terms: "Pay.", bookable: true });
 }, 30_000);
@@ -161,7 +163,7 @@ const online = (more: Partial<Stay> = {}) =>
       email: "web@example.com",
       phone: "+61 400 000 000",
       note: "",
-      total: 3 * 38000,
+      total: 3 * 41800,
       ...more,
     },
     URL_HERE,
@@ -278,12 +280,12 @@ describe("a guest’s data", () => {
 describe("offers", () => {
   it("lowers the price on the website, and Stripe asks for the same", async () => {
     await saveOffer(db, { code: "BACK10", percent: 10, until: "2027-01-31" });
-    expect(await online({ offer: "nonsense", total: 3 * 34200 })).toMatchObject({ reason: "price" });
-    const started = await online({ offer: " back10 ", total: 3 * 34200 });
+    expect(await online({ offer: "nonsense", total: 3 * 37620 })).toMatchObject({ reason: "price" });
+    const started = await online({ offer: " back10 ", total: 3 * 37620 });
     if (!started.ok) throw new Error(started.reason);
     fake.guestPays(started.id);
     await settle(services, started.id, at("2027-01-20"));
-    expect(fake.charged(started.id)).toBe(3 * 34200);
+    expect(fake.charged(started.id)).toBe(3 * 37620);
     expect(await readBooking(db, started.id)).toMatchObject({ offerCode: "BACK10", status: "confirmed" });
     expect(await readOffers(db)).toMatchObject([{ code: "BACK10", used: 1 }]);
   });
@@ -291,7 +293,7 @@ describe("offers", () => {
   it("gives the larger discount, not both, and ends in time", async () => {
     await saveOffer(db, { code: "BACK10", percent: 10, until: "2027-01-31" });
     await saveRoomType(db, SUITE, { longStayNights: 3, longStayPercent: 20 });
-    const started = await online({ offer: "BACK10", total: 3 * 30400 });
+    const started = await online({ offer: "BACK10", total: 3 * 33440 });
     expect(started.ok).toBe(true);
     if (started.ok) expect(await readBooking(db, started.id)).toMatchObject({ offerCode: "" });
     await saveRoomType(db, SUITE, { longStayNights: 0, longStayPercent: 0 });

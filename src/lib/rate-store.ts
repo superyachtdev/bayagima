@@ -1,15 +1,26 @@
 import "server-only";
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/db";
-import { ratePeriods, roomTypes } from "@/db/schema";
+import { properties, ratePeriods, roomTypes } from "@/db/schema";
 import type { Day } from "./dates";
+import { HOTEL } from "./hotel";
+import { readSettings } from "./hotel-settings";
 import type { Rates } from "./rates";
 
 export type RoomType = typeof roomTypes.$inferSelect;
 
+type Place = typeof properties.$inferSelect;
+
+/** The hotel's invoices take the service charge out of the total again, so both must be the same. */
+const servicePercentOf = async (db: Db, place: Place) =>
+  place.id === HOTEL ? (await readSettings(db)).service : place.servicePercent;
+
 export async function readRoomType(db: Db, id: string): Promise<{ room: RoomType; rates: Rates }> {
-  const [[room], periods] = await db.batch([
+  // Not one joined query: in a batch, D1 mixes up columns that have the same name in both tables.
+  const placeId = db.select({ id: roomTypes.propertyId }).from(roomTypes).where(eq(roomTypes.id, id));
+  const [[room], [place], periods] = await db.batch([
     db.select().from(roomTypes).where(eq(roomTypes.id, id)),
+    db.select().from(properties).where(inArray(properties.id, placeId)),
     db
       .select()
       .from(ratePeriods)
@@ -17,12 +28,13 @@ export async function readRoomType(db: Db, id: string): Promise<{ room: RoomType
       .orderBy(ratePeriods.startsOn),
   ]);
   if (!room) throw new Error("No such room type");
-  return { room, rates: ratesOf(room, periods) };
+  return { room, rates: ratesOf(room, place, await servicePercentOf(db, place), periods) };
 }
 
 /** Every room type of a place, with the cheapest first. */
 export async function readRoomTypes(db: Db, propertyId: string) {
-  const [types, periods] = await db.batch([
+  const [[place], types, periods] = await db.batch([
+    db.select().from(properties).where(eq(properties.id, propertyId)),
     db
       .select()
       .from(roomTypes)
@@ -35,10 +47,13 @@ export async function readRoomTypes(db: Db, propertyId: string) {
       .where(eq(roomTypes.propertyId, propertyId))
       .orderBy(ratePeriods.startsOn),
   ]);
+  const servicePercent = await servicePercentOf(db, place);
   return types.map((room) => ({
     room,
     rates: ratesOf(
       room,
+      place,
+      servicePercent,
       periods.map((p) => p.period).filter((p) => p.roomTypeId === room.id),
     ),
   }));
@@ -53,10 +68,18 @@ export async function typesLike(db: Db, room: RoomType): Promise<string[]> {
   return types.map((type) => type.id);
 }
 
-function ratesOf(room: RoomType, periods: (typeof ratePeriods.$inferSelect)[]): Rates {
+function ratesOf(
+  room: RoomType,
+  place: Place,
+  servicePercent: number,
+  periods: (typeof ratePeriods.$inferSelect)[],
+): Rates {
   return {
     currency: room.currency,
-    nightlyCents: room.offPeakCents,
+    offPeakCents: room.offPeakCents,
+    peakCents: room.peakCents,
+    offPeak: { from: place.offPeakFrom, until: place.offPeakUntil },
+    servicePercent,
     cleaningCents: room.cleaningCents,
     minNights: room.minNights,
     noticeDays: room.noticeDays,
@@ -68,7 +91,7 @@ function ratesOf(room: RoomType, periods: (typeof ratePeriods.$inferSelect)[]): 
       start: p.startsOn,
       end: p.endsOn,
       rate: p.rate,
-      nightlyCents: p.nightlyCents ?? room.peakCents,
+      nightlyCents: p.nightlyCents ?? (p.rate === "peak" ? room.peakCents : room.offPeakCents),
       minNights: p.minNights,
     })),
   };
@@ -80,9 +103,18 @@ export async function saveRoomType(db: Db, id: string, settings: RoomTypeSetting
   await db.update(roomTypes).set(settings).where(eq(roomTypes.id, id));
 }
 
-/** `off-peak` clears what the nights were marked as before. `end` is the morning after the last one. */
+/** For the season, and for the villa's service fee. */
+export async function savePlace(
+  db: Db,
+  id: string,
+  settings: Partial<Pick<Place, "offPeakFrom" | "offPeakUntil" | "servicePercent">>,
+): Promise<void> {
+  await db.update(properties).set(settings).where(eq(properties.id, id));
+}
+
+/** `season` takes off what the nights were marked as before. `end` is the morning after the last one. */
 export type Mark = { start: Day; end: Day; minNights: number } & (
-  | { rate: "off-peak" | "peak" }
+  | { rate: "season" | "off-peak" | "peak" }
   | { rate: "own"; nightlyCents: number }
 );
 
@@ -107,7 +139,7 @@ export async function markNights(db: Db, roomTypeId: string, mark: Mark): Promis
     ].filter((part) => part.startsOn < part.endsOn);
   });
   const marked =
-    mark.rate === "off-peak"
+    mark.rate === "season"
       ? []
       : [
           {

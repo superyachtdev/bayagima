@@ -18,7 +18,7 @@ import { paymentRow } from "./bills";
 import { emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
-import { countNights, money, quote, type Quote } from "./rates";
+import { countNights, money, priceLines, quote, type Quote } from "./rates";
 import { readOffer } from "./offers";
 import { readRoomType, type RoomType } from "./rate-store";
 
@@ -70,8 +70,8 @@ export type StartResult =
   | { ok: false; reason: "closed" | "dates" | "taken" | "price" | "unsure" };
 
 /**
- * Holds the nights and opens Stripe's payment page for them. `siteUrl` is where Stripe sends the
- * guest back to. Staff can sell a hotel room before the website does, for short or sudden stays
+ * Holds the nights and prepares the payment with Stripe. `payUrl` is our own page for it, which the
+ * guest sees again once they have paid. Staff can sell a hotel room before the website does, for short or sudden stays
  * too, and their guests get most of a day to pay.
  */
 export async function startBooking(
@@ -131,6 +131,7 @@ export async function startBooking(
     note: stay.note,
     currency: rates.currency,
     totalCents: price.totalCents,
+    priceLines: priceLines(price, rates.currency),
     terms: room.terms,
     offerCode: price.isOffer ? offer!.code : "",
     wantsNews: !isVilla && !!stay.news,
@@ -148,10 +149,9 @@ export async function startBooking(
       { idempotencyKey: `checkout-${id}` },
     );
     await db.update(bookings).set({ stripeSession: session.id }).where(eq(bookings.id, id));
-    if (!session.url) throw new Error("Stripe gave no payment page");
-    return { ok: true, id, payUrl: session.url };
+    return { ok: true, id, payUrl: pageOf(id, siteUrl) };
   } catch (error) {
-    // The guest never saw a payment page, so nobody can pay for these nights.
+    // The guest never saw the payment page, so nobody can pay for these nights.
     await finish(db, id, "expired");
     throw error;
   }
@@ -210,6 +210,8 @@ export async function saveBooking(
   return false;
 }
 
+const pageOf = (id: string, siteUrl: string) => new URL(`/reserve/booking/${id}`, siteUrl).href;
+
 function checkout(
   booking: Pick<Booking, "id" | "reference" | "startsOn" | "endsOn" | "email" | "currency">,
   room: RoomType,
@@ -223,16 +225,20 @@ function checkout(
     quantity,
     price_data: { currency: booking.currency, unit_amount, product_data: { name } },
   });
-  const page = new URL(`/reserve/booking/${booking.id}`, siteUrl).href;
   const dates = `${long(booking.startsOn)} to ${long(booking.endsOn)}`;
   return {
     mode: "payment",
+    // Our page shows the payment. Stripe only draws the card fields in it.
+    ui_mode: "elements",
     allowed_payment_method_types: ["card"],
     // Guests pay in the currency they saw, so refunds match to the cent.
     adaptive_pricing: { enabled: false },
     line_items: [
       ...price.lines.map((l) => line(`${room.name}, ${dates}, per night`, l.nightlyCents, l.nights)),
       ...(price.cleaningCents ? [line("Cleaning", price.cleaningCents, 1)] : []),
+      ...(price.serviceCents
+        ? [line(`Staff service fee (${price.servicePercent}%)`, price.serviceCents, 1)]
+        : []),
     ],
     customer_email: booking.email,
     client_reference_id: booking.id,
@@ -245,8 +251,7 @@ function checkout(
       metadata: { booking: booking.id },
     },
     expires_at: Math.floor(payUntil.getTime() / 1000),
-    success_url: page,
-    cancel_url: page,
+    return_url: pageOf(booking.id, siteUrl),
   };
 }
 
@@ -477,6 +482,13 @@ export async function refundCard(
 export async function readBooking(db: Db, id: string): Promise<Booking | undefined> {
   const [booking] = await db.select().from(bookings).where(eq(bookings.id, id));
   return booking;
+}
+
+/** What the guest's browser needs to pay. Null once the time to pay is over. */
+export async function readClientSecret({ stripe }: Services, booking: Booking) {
+  if (!booking.stripeSession) return null;
+  const session = await stripe.checkout.sessions.retrieve(booking.stripeSession);
+  return session.status === "open" ? session.client_secret : null;
 }
 
 /** Bookings here for nights that a guest has also reserved on Airbnb. */

@@ -25,10 +25,11 @@ import {
   type Services,
   type Stay,
 } from "@/lib/bookings";
-import { markNights, readRoomType, saveRoomType } from "@/lib/rate-store";
-import { quote } from "@/lib/rates";
+import { markNights, readRoomType, savePlace, saveRoomType } from "@/lib/rate-store";
+import { quote, rateOf } from "@/lib/rates";
 import { addStaff, removeStaff, resetPassword, signIn, whoIs } from "@/lib/staff";
 import { FakeStripe } from "./fake-stripe";
+import { plainPrices } from "./plain-prices";
 
 const NOW = new Date("2027-01-01T06:00:00Z");
 const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
@@ -46,6 +47,7 @@ beforeAll(async () => {
   cloudflare = await getPlatformProxy({ persist: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
+  await plainPrices(db);
 }, 30_000);
 afterAll(() => cloudflare.dispose());
 
@@ -114,7 +116,8 @@ describe("booking the villa", () => {
   it("holds the nights, charges the card and tells Airbnb", async () => {
     const id = await start();
     expect(fake.lastCheckout).toMatchObject({
-      success_url: `${SITE}/reserve/booking/${id}`,
+      ui_mode: "elements",
+      return_url: `${SITE}/reserve/booking/${id}`,
       payment_intent_data: { capture_method: "manual", receipt_email: "guest@example.com" },
       line_items: [{ quantity: 3, price_data: { currency: "usd", unit_amount: 103900 } }],
     });
@@ -280,6 +283,8 @@ describe("rates", () => {
         { nights: 1, nightlyCents: 150000 },
       ],
       cleaningCents: 5000,
+      servicePercent: 0,
+      serviceCents: 0,
       totalCents: 2 * 103900 + 150000 + 5000,
       minNights: 2,
       percentOff: 0,
@@ -288,7 +293,7 @@ describe("rates", () => {
     expect((await priceOf("2027-02-05", "2027-02-07")).minNights).toBe(5);
   });
 
-  it("marks over earlier marks, and off-peak clears them", async () => {
+  it("marks over earlier marks, and the usual season clears them", async () => {
     const mark = { minNights: 1 };
     await markNights(db, VILLA, { ...mark, start: "2027-02-01", end: "2027-02-11", rate: "peak" });
     await markNights(db, VILLA, {
@@ -298,12 +303,47 @@ describe("rates", () => {
       rate: "own",
       nightlyCents: 200000,
     });
-    await markNights(db, VILLA, { ...mark, start: "2027-02-08", end: "2027-02-20", rate: "off-peak" });
+    await markNights(db, VILLA, { ...mark, start: "2027-02-08", end: "2027-02-20", rate: "season" });
     expect((await readRoomType(db, VILLA)).rates.periods).toMatchObject([
       { start: "2027-02-01", end: "2027-02-04", nightlyCents: 150000 },
       { start: "2027-02-04", end: "2027-02-06", nightlyCents: 200000 },
       { start: "2027-02-06", end: "2027-02-08", nightlyCents: 150000 },
     ]);
+  });
+
+  it("follows the season every year, apart from nights marked by hand", async () => {
+    await savePlace(db, "villa", { offPeakFrom: "05-01", offPeakUntil: "11-16" });
+    const nightly = async (night: string) =>
+      rateOf((await readRoomType(db, VILLA)).rates, night).nightlyCents;
+    for (const year of [2027, 2028]) {
+      expect(await nightly(`${year}-04-30`)).toBe(150000);
+      expect(await nightly(`${year}-05-01`)).toBe(103900);
+      expect(await nightly(`${year}-11-16`)).toBe(103900);
+      expect(await nightly(`${year}-11-17`)).toBe(150000);
+      expect(await nightly(`${year}-01-01`)).toBe(150000);
+    }
+    await markNights(db, VILLA, { start: "2027-01-01", end: "2027-01-02", rate: "off-peak", minNights: 1 });
+    await markNights(db, VILLA, { start: "2027-06-01", end: "2027-06-02", rate: "peak", minNights: 1 });
+    expect(await nightly("2027-01-01")).toBe(103900);
+    expect(await nightly("2027-06-01")).toBe(150000);
+    await savePlace(db, "villa", { offPeakFrom: "11-01", offPeakUntil: "02-28" });
+    expect(await nightly("2027-12-31")).toBe(103900);
+    expect(await nightly("2027-07-01")).toBe(150000);
+    await plainPrices(db);
+  });
+
+  it("adds the staff service fee as its own line, and Stripe asks for the same total", async () => {
+    await savePlace(db, "villa", { servicePercent: 10 });
+    expect(await refusal(stay())).toBe("price");
+    const id = await start(stay(undefined, undefined, { total: 342870 }));
+    expect((await readBooking(db, id))?.priceLines).toEqual([
+      { what: "3 nights at US$1,039", cents: 311700 },
+      { what: "Staff service fee (10%)", cents: 31170 },
+    ]);
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    expect(fake.charged(id)).toBe(342870);
+    await plainPrices(db);
   });
 
   it("leaves the price of a booking alone when rates change", async () => {
