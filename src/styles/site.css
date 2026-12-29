@@ -4,6 +4,7 @@
   --ink: #141a17;
   --brand: #2b5145;
   --deep: #1f3b32;
+  --cream: #f6f1e6;
   --mist: #edefeb;
   --mist-2: #f4f5f2;
   --muted: #56605b;
@@ -102,7 +103,7 @@ main p {
   align-items: center;
   height: 88px;
   padding: 0 var(--gut);
-  background: #fff;
+  background: var(--cream);
   transition: background 0.35s;
 }
 /* Over the film: white on a soft shade that keeps the menu readable on bright shots. */
@@ -242,6 +243,39 @@ main p {
   color: var(--brand);
 }
 
+/* WhatsApp, always at the bottom right. Below the menu, above the page. */
+.chat {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 6px 22px rgba(20, 26, 23, 0.24);
+  transition:
+    background 0.3s,
+    opacity 0.25s,
+    visibility 0.25s;
+}
+.chat:hover {
+  background: var(--deep);
+}
+.chat svg {
+  width: 28px;
+  fill: currentColor;
+}
+.chat--away {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* opening */
 .open {
   padding-top: 104px;
@@ -275,10 +309,13 @@ main p {
   animation: none;
 }
 .opening--full img,
+.opening canvas,
 .opening video {
   object-position: 50% 60%;
 }
-.opening video {
+.opening canvas,
+.opening video,
+.opening .opening__moving {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -287,12 +324,12 @@ main p {
   opacity: 0;
   transition: opacity 0.6s;
 }
-.opening video[data-ready="true"] {
+.opening [data-on] {
   opacity: 1;
 }
 .opening__stop {
   position: absolute;
-  right: 16px;
+  left: 16px;
   bottom: 16px;
   display: grid;
   place-items: center;
