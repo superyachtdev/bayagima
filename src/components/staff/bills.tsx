@@ -29,7 +29,8 @@ type Props = {
 export const KINDS = {
   food: "Food",
   drinks: "Drinks",
-  transport: "Transport",
+  tours: "Tours",
+  transport: "Transfers",
   laundry: "Laundry",
   other: "Other",
 };

@@ -34,7 +34,7 @@ import { log } from "@/lib/staff";
 const text = (max: number) => z.string().trim().max(max).default("");
 const Name = text(120).pipe(z.string().min(1));
 const Bill = z.coerce.number().int().min(1).max(20);
-const Kind = z.enum(["food", "drinks", "transport", "laundry", "other"]);
+const Kind = z.enum(["food", "drinks", "tours", "transport", "laundry", "other"]);
 const LOCKED = "Nothing was changed. That bill has an invoice, so cancel the invoice first.";
 
 /** The booking a form is about, only if it is a hotel booking. */

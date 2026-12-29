@@ -68,7 +68,7 @@ const LIST = {
   emails: { area: "Rooms and sales", name: "Change emails and send news to guests" },
 
   "close-day": { area: "Money", name: "Close the day" },
-  reports: { area: "Money", name: "See reports and income" },
+  reports: { area: "Money", name: "See reports and income, hotel and villa" },
   register: { area: "Money", name: "See and download the guest register, with passport details" },
 
   "villa-bookings": { area: "The Villa", name: "See villa bookings" },

@@ -74,6 +74,8 @@ import {
 import { cancelLine, moveOrder, placeOrder, readMenu, readOrders } from "@/lib/orders";
 import { saveRoomType } from "@/lib/rate-store";
 import { taxesInside } from "@/lib/taxes";
+import { readIncome } from "@/lib/income";
+import { incomeAsCsv } from "@/lib/report-csv";
 import { FakeStripe } from "./fake-stripe";
 import { plainPrices } from "./plain-prices";
 
@@ -537,6 +539,58 @@ describe("closing the day", () => {
     const id = await booked();
     await pay(id, 100, 1, at("2027-01-30"));
     expect(await readOpenDays(db, "2027-02-05")).toEqual({ start: "2027-01-30", end: "2027-01-31" });
+  });
+
+  it("lists all income by category, and agrees with the reports", async () => {
+    const extra = (id: string, kind: "tours" | "transport" | "discount", cents: number, day: string) =>
+      addCharge(db, { bookingId: id, bill: 1, cents, kind, what: "x", who: "Desk" }, at(day));
+    const id = await arrived({ totalCents: 100000 });
+    await add(id, 5000);
+    await extra(id, "tours", 7001, FIRST);
+    await closeDays(db, one(FIRST), closing, settings, FIRST, NOW);
+    await extra(id, "transport", 9000, SECOND);
+    await extra(id, "discount", -333, SECOND);
+    const gone = await booked({ unit: 2, stay: { start: "2027-02-10", end: "2027-02-12" }, totalCents: 1000 });
+    await pay(gone, 1000, 1, at(SECOND));
+    await cancelBooking({ db, stripe: null }, gone, 300, undefined, at("2027-02-05"));
+    const [stay] = await db.select().from(bookings).where(eq(bookings.id, id));
+    // The villa from the last day of January, so that part of it falls outside the month.
+    await db.insert(bookings).values({
+      ...stay,
+      id: crypto.randomUUID(),
+      reference: "VILLA",
+      roomTypeId: "villa",
+      startsOn: "2027-01-31",
+      endsOn: "2027-02-03",
+      totalCents: 100000,
+      extrasCents: 0,
+    });
+
+    const today = "2027-02-08";
+    const month = { start: "2027-02-01", end: "2027-02-28" };
+    const rows = await readIncome(db, month, settings, today);
+    expect(rows.map((r) => r.end)).toHaveLength(8);
+    const { total } = await readMonth(db, "2027-02", settings, today);
+    const sum = (of: (r: (typeof rows)[number]) => number) => rows.reduce((all, r) => all + of(r), 0);
+    expect(sum(incomeOf)).toBe(incomeOf(total!));
+    expect(sum((r) => r.roomCents)).toBe(100000 + 700);
+    expect(sum((r) => r.taxes.vat)).toBe(total!.taxes.vat);
+    expect(sum((r) => r.taxes.service)).toBe(total!.taxes.service);
+    expect(sum((r) => r.villaCents)).toBe(100000 - 33333);
+    expect(rows.find((r) => r.end === "2027-02-05")?.roomCents).toBe(100000 - 66667 + 700);
+
+    // Two halves are as much as the whole, also when one starts in the middle of the open days.
+    const halves = [
+      ...(await readIncome(db, { start: "2027-02-01", end: SECOND }, settings, today)),
+      ...(await readIncome(db, { start: "2027-02-05", end: "2027-02-28" }, settings, today)),
+    ];
+    expect(halves).toEqual(rows);
+
+    const csv = incomeAsCsv(rows, "USD").trim().split("\r\n");
+    expect(csv[0]).toContain('"Hotel rooms","Food and beverages","Tours","Transfers"');
+    expect(csv.at(-1)).toContain(
+      '"Total","","USD",1007,50,70.01,90,0,0,-3.33,1213.68,666.67,1880.35,',
+    );
   });
 
   it("lists guests nobody checked in or out", async () => {

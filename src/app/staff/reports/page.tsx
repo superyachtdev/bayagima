@@ -48,6 +48,36 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
             </a>
           )}
         </Head>
+        <form className="card row" action="/staff/reports/income">
+          <h2>Income by category</h2>
+          <p>
+            For a spreadsheet: rooms, food and beverages, tours, transfers, laundry, other extras
+            and the villa. A stay counts on each night, not on the day it was paid.
+          </p>
+          <div className="row" key={month}>
+            <label>
+              First day
+              <input
+                name="from"
+                type="date"
+                required
+                max={today}
+                defaultValue={monthAt(`${month}-01`, 0).days[0]}
+              />
+            </label>
+            <label>
+              Last day
+              <input
+                name="to"
+                type="date"
+                required
+                max={today}
+                defaultValue={[monthAt(`${month}-01`, 0).days.at(-1)!, today].sort()[0]}
+              />
+            </label>
+            <button>Download CSV</button>
+          </div>
+        </form>
         {!total && <p className="card none">Nothing yet in this month.</p>}
         {total && (
           <>
