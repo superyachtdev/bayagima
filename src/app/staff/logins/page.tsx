@@ -7,7 +7,7 @@ import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { staffLog } from "@/db/schema";
-import { listStaff, OWNER_ID } from "@/lib/staff";
+import { listStaff, LONGEST_PASSWORD, OWNER_ID, SHORTEST_PASSWORD } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Logins" };
 
@@ -29,7 +29,7 @@ export default async function LoginsPage() {
           <div>
             <section className="card">
               <h2>New login</h2>
-              <p>We make up a strong password for you to pass on.</p>
+              <p>Type a password, or leave it empty and we make up a strong one.</p>
               <ResultForm action={newLogin} className="row">
                 <label>
                   Name
@@ -48,6 +48,7 @@ export default async function LoginsPage() {
                     <option value="manager">Manager: also rates, refunds, income and logins</option>
                   </select>
                 </label>
+                <Password />
                 <button>Make login</button>
               </ResultForm>
             </section>
@@ -66,11 +67,15 @@ export default async function LoginsPage() {
                       <span>Password set in Cloudflare</span>
                     ) : (
                       <div className="turns">
-                        <ResultForm action={newPassword}>
-                          <input type="hidden" name="id" value={p.id} />
-                          <input type="hidden" name="username" value={p.username} />
-                          <button className="plain">New password</button>
-                        </ResultForm>
+                        <details>
+                          <summary>Change password</summary>
+                          <ResultForm action={newPassword}>
+                            <input type="hidden" name="id" value={p.id} />
+                            <input type="hidden" name="username" value={p.username} />
+                            <Password />
+                            <button>Save password</button>
+                          </ResultForm>
+                        </details>
                         {p.id !== who.id && (
                           <form action={removeLogin}>
                             <input type="hidden" name="id" value={p.id} />
@@ -110,5 +115,23 @@ export default async function LoginsPage() {
         </div>
       </main>
     </>
+  );
+}
+
+/** Shown as it is typed, so the manager can pass it on. */
+function Password() {
+  return (
+    <label>
+      Password, at least {SHORTEST_PASSWORD} characters
+      <input
+        name="password"
+        minLength={SHORTEST_PASSWORD}
+        maxLength={LONGEST_PASSWORD}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder="Empty: we make one up"
+      />
+    </label>
   );
 }

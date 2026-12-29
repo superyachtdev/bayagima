@@ -1,13 +1,20 @@
 import "server-only";
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  pbkdf2Sync,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
 import { and, eq, gt, lt, ne } from "drizzle-orm";
 import type { Db } from "@/db";
 import { staff, staffLog, staffSessions } from "@/db/schema";
 
 /**
- * Sign-in for the backend. We make up every password, long and random, so a fast hash is enough:
- * there is nothing to guess. The slow kind made for passwords people choose would not fit in the
- * processing time that Cloudflare's free plan allows.
+ * Sign-in for the backend. A password we make up is long and random, so a fast hash is enough:
+ * there is nothing to guess. A password a manager types gets a salt and a slow hash, as slow as
+ * the processing time on Cloudflare's free plan allows.
  */
 export type StaffMember = Pick<
   typeof staff.$inferSelect,
@@ -18,6 +25,9 @@ const member = { id: staff.id, name: staff.name, username: staff.username, role:
 export const OWNER_ID = 1;
 export const SESSION_SECONDS = 14 * 24 * 60 * 60;
 const SHORTEST_OWNER_PASSWORD = 16;
+export const SHORTEST_PASSWORD = 10;
+export const LONGEST_PASSWORD = 100;
+const ROUNDS = 20_000;
 
 /** The owner's password from the settings, or null if it is missing or too short to be safe. */
 export function ownerPassword(): string | null {
@@ -26,6 +36,24 @@ export function ownerPassword(): string | null {
 }
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
+
+const slow = (password: string, salt: string, rounds: number) =>
+  pbkdf2Sync(password, Buffer.from(salt, "hex"), rounds, 32, "sha256");
+
+/** What we keep of a typed password: "pbkdf2$rounds$salt$hash". */
+function hashTyped(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  return `pbkdf2$${ROUNDS}$${salt}$${slow(password, salt, ROUNDS).toString("hex")}`;
+}
+
+function matches(password: string, kept: string | null): boolean {
+  if (!kept) return false;
+  const [kind, rounds, salt, hash] = kept.split("$");
+  const typed = kind === "pbkdf2";
+  const expected = Buffer.from(typed ? hash : kept, "hex");
+  const given = typed ? slow(password, salt, Number(rounds)) : sha256(password);
+  return expected.length === given.length && timingSafeEqual(expected, given);
+}
 
 /** Changing the owner's password signs everyone out, because the hash depends on it. */
 const sessionId = (token: string) =>
@@ -46,10 +74,9 @@ export async function signIn(
     .select()
     .from(staff)
     .where(and(eq(staff.username, username.trim().toLowerCase()), eq(staff.active, true)));
-  const expected =
-    person?.id === OWNER_ID ? sha256(owner) : Buffer.from(person?.passwordHash ?? "", "hex");
-  const given = sha256(password);
-  if (!person || expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  if (!person) return null;
+  const kept = person.id === OWNER_ID ? sha256(owner).toString("hex") : person.passwordHash;
+  if (!matches(password, kept)) return null;
 
   const token = randomBytes(32).toString("base64url");
   await db.batch([
@@ -97,22 +124,30 @@ function newPassword(): string {
 export const listStaff = (db: Db) =>
   db.select(member).from(staff).where(eq(staff.active, true)).orderBy(staff.id);
 
+/** The typed password, or one we make up when nothing was typed, and what to keep of it. */
+function choose(typed?: string): { password: string; passwordHash: string } {
+  if (typed) return { password: typed, passwordHash: hashTyped(typed) };
+  const password = newPassword();
+  return { password, passwordHash: sha256(password).toString("hex") };
+}
+
 /** Makes a login and returns its password, which is never shown again. Null if the name is taken. */
 export async function addStaff(
   db: Db,
   person: Pick<StaffMember, "name" | "username" | "role">,
+  typed?: string,
 ): Promise<string | null> {
-  const password = newPassword();
+  const { password, passwordHash } = choose(typed);
   const added = await db
     .insert(staff)
-    .values({ ...person, passwordHash: sha256(password).toString("hex") })
+    .values({ ...person, passwordHash })
     // A login that was removed can be given out again.
     .onConflictDoUpdate({
       target: staff.username,
       set: {
         name: person.name,
         role: person.role,
-        passwordHash: sha256(password).toString("hex"),
+        passwordHash,
         active: true,
       },
       setWhere: eq(staff.active, false),
@@ -122,12 +157,12 @@ export async function addStaff(
 }
 
 /** Gives someone a new password and signs them out. The owner's is changed in Cloudflare. */
-export async function resetPassword(db: Db, id: number): Promise<string | null> {
-  const password = newPassword();
+export async function resetPassword(db: Db, id: number, typed?: string): Promise<string | null> {
+  const { password, passwordHash } = choose(typed);
   const [changed] = await db.batch([
     db
       .update(staff)
-      .set({ passwordHash: sha256(password).toString("hex") })
+      .set({ passwordHash })
       .where(and(eq(staff.id, id), eq(staff.active, true), ne(staff.id, OWNER_ID)))
       .returning({ id: staff.id }),
     db.delete(staffSessions).where(and(eq(staffSessions.staffId, id), ne(staffSessions.staffId, OWNER_ID))),

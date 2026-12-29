@@ -111,7 +111,7 @@ Managers make codes under Discount codes in the backend, one list for the villa 
 
 ### Staff logins
 
-A manager makes logins in the backend, under Logins. The system makes up each password, because it stores them with a fast hash that is only safe for long random ones. Changing `OWNER_PASSWORD` signs everyone out.
+A manager makes logins in the backend, under Logins. They can type a password of at least 10 characters, or leave it empty and the system makes up a long random one. The made-up kind is safer: a typed password is stored with a salt and a slow hash, but only as slow as the free Cloudflare plan allows (`ROUNDS` in `src/lib/staff.ts`; raise it on the paid plan). Changing `OWNER_PASSWORD` signs everyone out.
 
 ## Putting it online
 

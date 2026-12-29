@@ -1,4 +1,4 @@
-import { gt } from "drizzle-orm";
+import { eq, gt } from "drizzle-orm";
 import { migrate } from "drizzle-orm/d1/migrator";
 import Stripe from "stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -440,5 +440,23 @@ describe("staff logins", () => {
     expect(await signIn(db, "test", changed!)).toBeNull();
     expect(await signIn(db, "test", "")).toBeNull();
     expect(await resetPassword(db, 1)).toBeNull();
+  });
+
+  it("takes a password the manager typed, and never keeps it readable", async () => {
+    const person = { name: "Test Person", username: "test", role: "staff" as const };
+    expect(await addStaff(db, person, "blue lagoon 7")).toBe("blue lagoon 7");
+    const [kept] = await db.select().from(staff).where(eq(staff.username, "test"));
+    expect(kept.passwordHash).toMatch(/^pbkdf2\$/);
+    expect(kept.passwordHash).not.toContain("lagoon");
+    expect(await signIn(db, "test", "blue lagoon 8")).toBeNull();
+    const token = await signIn(db, "test", "blue lagoon 7");
+    expect(await whoIs(db, token!)).toMatchObject({ username: "test" });
+
+    await resetPassword(db, kept.id, "green lagoon 9");
+    expect(await whoIs(db, token!)).toBeNull();
+    expect(await signIn(db, "test", "blue lagoon 7")).toBeNull();
+    expect(await signIn(db, "test", "green lagoon 9")).not.toBeNull();
+    const madeUp = await resetPassword(db, kept.id);
+    expect(await signIn(db, "test", madeUp!)).not.toBeNull();
   });
 });
