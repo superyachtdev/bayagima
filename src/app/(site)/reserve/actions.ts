@@ -79,6 +79,12 @@ export async function checkVillaCode(typed: string): Promise<CodeCheck> {
   return offer ? { code: offer.code, percent: offer.percent } : "wrong";
 }
 
+/** Puts what went wrong in the guest's browser in Cloudflare's log. */
+export async function notePaymentProblem(reason: string): Promise<void> {
+  if (!(await withinLimit(getCloudflareContext().env.CODE_LIMIT))) return;
+  console.error("Payment problem on the page:", JSON.stringify(String(reason).slice(0, 400)));
+}
+
 /** What a hotel guest tells us before they come, on their booking page. */
 export async function tellUs(form: FormData): Promise<void> {
   const id = String(form.get("id") ?? "");

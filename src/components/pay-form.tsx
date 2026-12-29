@@ -8,14 +8,13 @@ import type {
 } from "@stripe/stripe-js";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { notePaymentProblem } from "@/app/(site)/reserve/actions";
 import { money } from "@/lib/rates";
 
 type Props = {
   publishableKey: string;
   /** Lets this browser pay for this booking, and nothing else. */
   clientSecret: string;
-  /** Where the guest comes back to if their bank sends them to a page of its own. */
-  page: string;
 };
 
 type Actions = Extract<
@@ -48,8 +47,16 @@ const appearance: Appearance = {
   },
 };
 
+/** Stripe's own words for what went wrong, which also go in our log. They hold no card details. */
+function report(error: unknown): string {
+  const { name, message } = (error ?? {}) as { name?: string; message?: string };
+  const reason = [name, message].filter(Boolean).join(": ").slice(0, 400) || "no reason given";
+  void notePaymentProblem(reason).catch(() => {});
+  return reason;
+}
+
 /** The payment on our own page. Card numbers go from Stripe's fields straight to Stripe. */
-export function PayForm({ publishableKey, clientSecret, page }: Props) {
+export function PayForm({ publishableKey, clientSecret }: Props) {
   const wallets = useRef<HTMLDivElement>(null);
   const fields = useRef<HTMLDivElement>(null);
   /** The latest `pay`, for the wallet buttons that Stripe draws. */
@@ -61,6 +68,8 @@ export function PayForm({ publishableKey, clientSecret, page }: Props) {
   const [drawn, setDrawn] = useState(false);
   const [paying, setPaying] = useState(false);
   const [problem, setProblem] = useState("");
+  /** Shown small under the problem, so that whoever sees it can tell us. */
+  const [reason, setReason] = useState("");
   const router = useRouter();
 
   useEffect(() => {
@@ -95,10 +104,13 @@ export function PayForm({ publishableKey, clientSecret, page }: Props) {
       express.on("confirm", (event) => payNow.current(event));
       express.mount(wallets.current);
       element.on("ready", () => setDrawn(true));
-      element.on("loaderror", () => setProblem(NOT_LOADED));
+      element.on("loaderror", ({ error }) => {
+        setProblem(NOT_LOADED);
+        setReason(report(error));
+      });
       element.mount(fields.current);
       const loaded = await checkout.loadActions();
-      if (loaded.type === "error") throw new Error("No session");
+      if (loaded.type === "error") throw new Error(loaded.error.message);
       if (gone) return;
       // Stripe refuses every payment, by card or wallet, on a page that has not read all three of
       // these to show its total. So the button must keep showing this one, not a total of ours.
@@ -106,8 +118,10 @@ export function PayForm({ publishableKey, clientSecret, page }: Props) {
       setTotal(money((sums.total.minorUnitsAmount * 100) / minorUnitsAmountDivisor, currency));
       setActions(loaded.actions);
     }
-    show().catch(() => {
-      if (!gone) setProblem(NOT_LOADED);
+    show().catch((error) => {
+      if (gone) return;
+      setProblem(NOT_LOADED);
+      setReason(report(error));
     });
     return () => {
       gone = true;
@@ -116,24 +130,30 @@ export function PayForm({ publishableKey, clientSecret, page }: Props) {
   }, [publishableKey, clientSecret]);
 
   async function pay(wallet?: StripeExpressCheckoutElementConfirmEvent) {
-    if (!actions || paying) return;
+    if (!actions || paying) {
+      wallet?.paymentFailed({ reason: "fail" });
+      return;
+    }
     setPaying(true);
     setProblem("");
+    setReason("");
     try {
       const result = await actions.confirm({
+        // A bank with a page of its own sends the guest back to the session's return_url.
         redirect: "if_required",
-        returnUrl: page,
         expressCheckoutConfirmEvent: wallet,
       });
       if (result.type === "error") {
         setProblem(result.error.message);
+        report(result.error);
         setPaying(false);
         return;
       }
     } catch (error) {
-      console.error("Stripe could not take the payment:", error);
+      wallet?.paymentFailed({ reason: "fail" });
       // It may have gone through. If it has, the page below turns into the booking.
-      setProblem("We didn’t get an answer. If this page doesn’t change, please try again.");
+      setProblem("The payment didn’t finish. If this page doesn’t change, please try again.");
+      setReason(report(error));
       setPaying(false);
     }
     // The server now charges the card and shows the booking.
@@ -158,6 +178,7 @@ export function PayForm({ publishableKey, clientSecret, page }: Props) {
       {hasWallet && <p className="pay__or">or pay by card</p>}
       <div ref={fields} />
       {problem && <p role="alert">{problem}</p>}
+      {reason && <p className="note">What Stripe said: {reason}</p>}
       <button className="go" disabled={!ready || paying}>
         {paying ? "One moment…" : `Pay ${total}`}
       </button>
