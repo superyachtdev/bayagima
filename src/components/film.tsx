@@ -3,6 +3,7 @@
 import { getImageProps, type StaticImageData } from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { FilmDrawing } from "@/lib/film-frames";
+import { FILM_LOADED } from "./load-ahead";
 import { canStart, load, streamTo, type Stream } from "@/lib/film-stream";
 
 /** Phones and upright tablets get an upright cut of the film, everything else the wide one. */
@@ -136,6 +137,7 @@ export function Film({ film, wide, tall, alt }: Props) {
       enough = complete = true;
       live?.end();
       drawing?.end();
+      window.dispatchEvent(new Event(FILM_LOADED));
       const url = URL.createObjectURL(new Blob(pieces, { type: "video/mp4" }));
       urls.push(url);
       full!.src = url;

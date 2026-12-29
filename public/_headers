@@ -8,3 +8,7 @@
 # Browsers keep these for a year, so a changed film needs a new name (villa-3).
 /film/*
   Cache-Control: public,max-age=31536000,immutable
+
+# Their addresses end in ?v=…, which changes when a photo does.
+/photos/*
+  Cache-Control: public,max-age=31536000,immutable

@@ -39,6 +39,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# made by scripts/make-photos.mjs
+/public/photos/
+
 # cloudflare
 /.open-next/
 /.wrangler/

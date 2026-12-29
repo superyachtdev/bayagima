@@ -37,7 +37,7 @@ The pages also open without a database. The calendar then says that nights are n
 | Rooms, places and "Good to know" | `src/content/villa.ts` |
 | Other wording | the page itself, in `src/app/` |
 | Colours, type and spacing | the variables at the top of `src/styles/site.css` |
-| Photos | `src/photos/`. They all show the villa, so do not use them for the hotel |
+| Photos | `src/photos/`. `scripts/make-photos.mjs` makes them ready in every size before a build, so the site never has to resize one for a visitor. They all show the villa, so do not use them for the hotel |
 | Film on the home page | `public/film/`, with its first frames in `src/photos/film-*.webp`. A changed film needs a new name. Each cut (`-wide`, `-tall`) has two files in full quality, `-hevc.mp4` and `.mp4` (H.264). Pack each one with `scripts/pack-film.py`, so it can start while it loads |
 
 ## The Airbnb calendar
