@@ -1184,7 +1184,20 @@
 
 /* The villa's nights. A guest's nights can't be clicked, but stay easy to read. */
 .adm .nights button {
-  min-height: 38px;
+  min-height: 46px;
+}
+.adm .nights small {
+  letter-spacing: -0.02em;
+}
+.adm .nights .is-own-price {
+  font-weight: 700;
+}
+.adm .nights button:not([aria-pressed="true"]) .is-own-price,
+.key--price {
+  color: #24539b;
+}
+.key--price {
+  font-weight: 700;
 }
 .adm .nights button:disabled {
   opacity: 1;
@@ -1245,8 +1258,12 @@
 .nights__do b {
   flex: 1 1 200px;
 }
-.adm .nights__do button {
+.adm .nights__do button,
+.adm .nights__do label {
   margin: 0;
+}
+.adm .nights__do input {
+  width: 130px;
 }
 
 /* ---------- housekeeping, repairs and orders, mostly on a phone */

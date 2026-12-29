@@ -27,7 +27,7 @@ import {
 } from "@/lib/bookings";
 import { canCancel, guestCancels, readRefund } from "@/lib/guest-cancel";
 import { readOffers, saveOffer } from "@/lib/offers";
-import { markNights, readRoomType, savePlace, saveRoomType } from "@/lib/rate-store";
+import { markNights, priceNights, readRoomType, savePlace, saveRoomType } from "@/lib/rate-store";
 import { quote, rateOf } from "@/lib/rates";
 import { ALL_PERMISSIONS, complete } from "@/lib/permissions";
 import {
@@ -407,6 +407,16 @@ describe("rates", () => {
       { start: "2027-02-01", end: "2027-02-04", nightlyCents: 150000 },
       { start: "2027-02-04", end: "2027-02-06", nightlyCents: 200000 },
       { start: "2027-02-06", end: "2027-02-08", nightlyCents: 150000 },
+    ]);
+  });
+
+  it("gives nights their own price and keeps each one's shortest stay", async () => {
+    await markNights(db, VILLA, { start: "2027-02-05", end: "2027-02-10", rate: "peak", minNights: 5 });
+    await priceNights(db, VILLA, { start: "2027-02-03", end: "2027-02-07" }, 120000);
+    expect((await readRoomType(db, VILLA)).rates.periods).toMatchObject([
+      { start: "2027-02-03", end: "2027-02-05", rate: "own", nightlyCents: 120000, minNights: 2 },
+      { start: "2027-02-05", end: "2027-02-07", rate: "own", nightlyCents: 120000, minNights: 5 },
+      { start: "2027-02-07", end: "2027-02-10", rate: "peak", minNights: 5 },
     ]);
   });
 

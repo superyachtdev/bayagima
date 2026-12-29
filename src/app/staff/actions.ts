@@ -25,7 +25,7 @@ import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
 import { siteUrl } from "@/lib/site-url";
 import { complete } from "@/lib/permissions";
-import { markNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
+import { markNights, priceNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
 import { readRefundState } from "@/lib/refunds";
 import {
@@ -305,6 +305,30 @@ export async function blockDates(_: Result, form: FormData): Promise<Result> {
       ? `${done}. Airbnb should show it in a minute or two.`
       : `${done}. Airbnb picks it up within about three hours.`,
   );
+}
+
+/** The calendar on Villa dates sends its chosen nights here, whichever button was pressed. */
+export async function changeNights(previous: Result, form: FormData): Promise<Result> {
+  const what = form.get("do");
+  if (what !== "price" && what !== "usual") return blockDates(previous, form);
+  const who = await requireStaff("villa-rates");
+  const period = Period.safeParse(Object.fromEntries(form));
+  if (!period.success) return no("Please choose the first and the last night.");
+  const { start, end } = period.data;
+  const dates = describeStay({ startsOn: start, endsOn: end });
+  const db = getDb();
+  const { room } = await readRoomType(db, VILLA);
+  if (what === "usual") {
+    await markNights(db, VILLA, { ...period.data, rate: "season", minNights: room.minNights });
+    await log(db, who, `Marked ${dates} as the usual season for ${room.name}`);
+    return yes("Back to the usual price on our website.");
+  }
+  const price = Price.safeParse(form.get("price"));
+  if (!price.success) return no("Please enter the price for one night.");
+  await priceNights(db, VILLA, period.data, price.data);
+  const label = money(price.data, room.currency);
+  await log(db, who, `Marked ${dates} as ${label} for ${room.name}`);
+  return yes(`Now ${label} a night on our website. Airbnb keeps its own price.`);
 }
 
 export async function unblockDates(form: FormData): Promise<void> {
