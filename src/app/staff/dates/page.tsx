@@ -5,19 +5,18 @@ import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { HostTools, when } from "@/components/staff/host-tools";
+import { NightsCalendar } from "@/components/staff/nights-calendar";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { calendarFeeds } from "@/db/schema";
 import { AIRBNB_FEED, syncVillaCalendar } from "@/lib/availability";
 import { describeStay } from "@/lib/bookings";
-import { monthAt, todayInSriLanka } from "@/lib/dates";
+import { todayInSriLanka } from "@/lib/dates";
 import { HOST_FEED, readHostSettings, SENT_FEED } from "@/lib/host-tools";
 import { OWNER_ID } from "@/lib/staff";
 import { readVillaNights } from "@/lib/villa";
 
 export const metadata: Metadata = { title: "Villa dates" };
-
-const MONTHS = 6;
 
 type Taken = Awaited<ReturnType<typeof readVillaNights>>[number];
 const whyTaken = ({ kind, reserved, booking }: Taken) =>
@@ -41,7 +40,6 @@ export default async function DatesPage() {
     readHostSettings(db),
   ]);
   const airbnb = feeds.find((f) => f.id === AIRBNB_FEED);
-  const months = Array.from({ length: MONTHS }, (_, i) => monthAt(today, i));
   const host = (await headers()).get("host");
 
   return (
@@ -52,41 +50,28 @@ export default async function DatesPage() {
 
         <div className="cols">
           <section className="card">
-            <h2>Nights that are taken</h2>
+            <h2>Block or unblock nights</h2>
+            <p>
+              Click the first night, then the last. Use it for family stays, repairs or phone
+              bookings. Guests can’t book blocked nights here or on Airbnb.
+            </p>
             <p className="turns">
               <span className="key key--website">Our website</span>
               <span className="key key--airbnb">Airbnb</span>
               <span className="key key--ours">Blocked by us</span>
             </p>
-            <div className="cal nights">
-              {months.map((month) => (
-                <div key={month.name}>
-                  <h3>{month.name}</h3>
-                  <div className="cal__grid">
-                    {Array.from({ length: month.blanks }, (_, i) => (
-                      <i key={i} />
-                    ))}
-                    {month.days.map((day) => {
-                      const by = taken.find((t) => t.startsOn <= day && day < t.endsOn);
-                      const look = [
-                        day < today && "is-past",
-                        day === today && "is-today",
-                        by && `is-${by.kind}`,
-                      ].filter(Boolean);
-                      return (
-                        <span
-                          key={day}
-                          className={look.join(" ") || undefined}
-                          title={by && whyTaken(by)}
-                        >
-                          {Number(day.slice(8))}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ResultForm action={blockDates} className="nights-form">
+              <NightsCalendar
+                today={today}
+                taken={taken.map((t) => ({
+                  startsOn: t.startsOn,
+                  endsOn: t.endsOn,
+                  kind: t.kind,
+                  why: whyTaken(t),
+                }))}
+              />
+            </ResultForm>
+            <h3>Nights that are taken</h3>
             {taken.length === 0 && <p>None.</p>}
             <ul className="list">
               {taken.map((t) => (
@@ -109,30 +94,12 @@ export default async function DatesPage() {
 
           <div>
             <section className="card">
-              <h2>Block dates</h2>
-              <p>
-                For family stays, repairs or phone bookings. Guests can’t book these nights here or
-                on Airbnb.
-              </p>
-              <ResultForm action={blockDates} className="row">
-                <label>
-                  First night
-                  <input name="first" type="date" min={today} required />
-                </label>
-                <label>
-                  Last night
-                  <input name="last" type="date" min={today} required />
-                </label>
-                <button>Block</button>
-              </ResultForm>
-            </section>
-
-            <section className="card">
               <h2>Airbnb</h2>
               {airbnb?.lastSuccessAt ? (
                 <p>
                   Last read {when(airbnb.lastSuccessAt)}, Sri Lanka time. We read Airbnb every five
-                  minutes.{!settings.on && " Airbnb reads our dates about every three hours."}
+                  minutes.
+                  {!settings.on && " Airbnb reads our dates about every three hours."}
                 </p>
               ) : (
                 <p className="bad">

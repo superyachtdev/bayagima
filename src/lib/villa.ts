@@ -1,9 +1,9 @@
 import "server-only";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookings, calendarBlocks } from "@/db/schema";
 import { AIRBNB_FEED, isEcho, OWN_FEED, VILLA } from "./availability";
-import type { Day } from "./dates";
+import type { Block, Day } from "./dates";
 import { HOST_FEED, isHostOn } from "./host-tools";
 
 /** Nights the villa is taken from today on, and by whom: our website, Airbnb or ourselves. */
@@ -51,4 +51,56 @@ export async function readVillaNights(db: Db, today: Day) {
       booking,
     })),
   ].sort((a, b) => (a.startsOn < b.startsOn ? -1 : 1));
+}
+
+/**
+ * Blocks these nights, or opens the ones we blocked. Nights around them stay as they are. What a
+ * guest has booked is never in here, so it cannot be opened.
+ */
+export async function setOwnNights(db: Db, { start, end }: Block, blocked: boolean): Promise<void> {
+  const touched = await db
+    .select()
+    .from(calendarBlocks)
+    .where(
+      and(
+        eq(calendarBlocks.feedId, OWN_FEED),
+        lt(calendarBlocks.startsOn, end),
+        gt(calendarBlocks.endsOn, start),
+      ),
+    );
+  // A block that sticks out on either side keeps that part.
+  const rest = touched
+    .flatMap((b) => [
+      { startsOn: b.startsOn, endsOn: start },
+      { startsOn: end, endsOn: b.endsOn },
+    ])
+    .filter((part) => part.startsOn < part.endsOn);
+  await db.batch([
+    db.delete(calendarBlocks).where(
+      inArray(
+        calendarBlocks.id,
+        touched.map((b) => b.id),
+      ),
+    ),
+    ...[...rest, ...(blocked ? [{ startsOn: start, endsOn: end }] : [])].map((part) =>
+      db.insert(calendarBlocks).values({ feedId: OWN_FEED, ...part }),
+    ),
+  ]);
+}
+
+/** Whether a guest has booked any of these nights on Airbnb. */
+export async function isSoldOnAirbnb(db: Db, { start, end }: Block): Promise<boolean> {
+  const [sold] = await db
+    .select({ id: calendarBlocks.id })
+    .from(calendarBlocks)
+    .where(
+      and(
+        inArray(calendarBlocks.feedId, [AIRBNB_FEED, HOST_FEED]),
+        eq(calendarBlocks.reserved, true),
+        lt(calendarBlocks.startsOn, end),
+        gt(calendarBlocks.endsOn, start),
+      ),
+    )
+    .limit(1);
+  return !!sold;
 }

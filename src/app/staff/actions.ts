@@ -46,6 +46,7 @@ import {
   writeGroup,
   type StaffMember,
 } from "@/lib/staff";
+import { isSoldOnAirbnb, setOwnNights } from "@/lib/villa";
 
 // ---------------------------------------------------------------- signing in
 
@@ -276,25 +277,32 @@ export async function blockDates(_: Result, form: FormData): Promise<Result> {
   if (!period.success) return no("Please choose the first and the last night.");
   const { start, end } = period.data;
   const db = getDb();
-  const [sold] = await db
-    .select({ reference: bookings.reference })
-    .from(bookings)
-    .where(
-      and(
-        eq(bookings.roomTypeId, VILLA),
-        inArray(bookings.status, ["held", "confirmed"]),
-        lt(bookings.startsOn, end),
-        gt(bookings.endsOn, start),
-      ),
-    );
-  if (sold) return no(`Booking ${sold.reference} is on some of those nights.`);
-  await db.insert(calendarBlocks).values({ feedId: OWN_FEED, startsOn: start, endsOn: end });
+  const open = form.get("do") === "open";
+  if (!open) {
+    const [sold] = await db
+      .select({ reference: bookings.reference })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.roomTypeId, VILLA),
+          inArray(bookings.status, ["held", "confirmed"]),
+          lt(bookings.startsOn, end),
+          gt(bookings.endsOn, start),
+        ),
+      );
+    if (sold) return no(`Booking ${sold.reference} is on some of those nights.`);
+    if (await isSoldOnAirbnb(db, period.data)) {
+      return no("A guest has booked some of those nights on Airbnb.");
+    }
+  }
+  await setOwnNights(db, period.data, !open);
   await tellHostTools(db);
-  await log(db, who, `Blocked ${describeStay({ startsOn: start, endsOn: end })}`);
+  const done = open ? "Unblocked" : "Blocked";
+  await log(db, who, `${done} ${describeStay({ startsOn: start, endsOn: end })}`);
   return yes(
     (await isHostOn(db))
-      ? "Blocked. Airbnb should show it in a minute or two."
-      : "Blocked. Airbnb picks it up within about three hours.",
+      ? `${done}. Airbnb should show it in a minute or two.`
+      : `${done}. Airbnb picks it up within about three hours.`,
   );
 }
 

@@ -1182,33 +1182,71 @@
   color: #fff;
 }
 
-/* The villa's nights, only to look at. */
-.nights span {
-  display: grid;
-  place-items: center;
-  min-height: 34px;
-  border-radius: 6px;
-  background: var(--mist-2);
+/* The villa's nights. A guest's nights can't be clicked, but stay easy to read. */
+.adm .nights button {
+  min-height: 38px;
 }
-.nights .is-past {
+.adm .nights button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.adm .nights .is-past {
   color: #98a19c;
 }
-.nights .is-website,
+.adm .nights .is-website,
 .key--website {
   background: var(--booked);
   color: #fff;
 }
-.nights .is-airbnb,
+.adm .nights .is-airbnb,
 .key--airbnb {
   background: #f3dcb8;
 }
-.nights .is-ours,
+.adm .nights .is-ours:not([aria-pressed="true"]),
 .key--ours {
   background: #ccd3cf;
 }
-.nights .is-today {
+.adm .nights .is-today {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
+}
+.nights__do {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: #fff;
+}
+/* How it went stays in sight too, wherever the clicked nights are. */
+.nights-form > div {
+  position: sticky;
+  bottom: 12px;
+}
+.nights-form:has(.nights__do) > .good {
+  display: none;
+}
+.nights-form:has(> .bad) .nights__do {
+  bottom: 90px;
+}
+@media (max-width: 900px) {
+  .nights__do,
+  .nights-form > div {
+    bottom: 76px;
+  }
+  .nights-form:has(> .bad) .nights__do {
+    bottom: 160px;
+  }
+}
+.nights__do b {
+  flex: 1 1 200px;
+}
+.adm .nights__do button {
+  margin: 0;
 }
 
 /* ---------- housekeeping, repairs and orders, mostly on a phone */
