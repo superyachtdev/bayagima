@@ -191,6 +191,11 @@ export const bookings = sqliteTable(
     status: text({ enum: ["held", "confirmed", "closed", "expired", "clashed", "cancelled"] }).notNull(),
     startsOn: text().notNull(),
     endsOn: text().notNull(),
+    /**
+     * The guest leaves on the day they arrive. The booking still holds and pays for that one
+     * night, so `endsOn` is the next morning. Use `leavesOn` for the day they go.
+     */
+    sameDay: integer({ mode: "boolean" }).notNull().default(false),
     adults: integer().notNull(),
     children: integer().notNull(),
     name: text().notNull(),

@@ -8,7 +8,7 @@ import { Head } from "@/components/staff/head";
 import { ReportTables } from "@/components/staff/report";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { addDays, formatDay, todayInSriLanka, type Day } from "@/lib/dates";
+import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { cashIn, readClosing, readOpenDays } from "@/lib/day-close";
 import { readSettings } from "@/lib/hotel-settings";
 import { getServices } from "@/lib/offer";
@@ -102,7 +102,7 @@ export default async function ClosePage({ searchParams }: PageProps<"/staff/clos
                     <li key={b.id}>
                       <Link href={`/staff/bookings/${b.id}`}>{b.name}</Link>{" "}
                       {b.arrivedAt
-                        ? `should have left on ${say(b.endsOn)}`
+                        ? `should have left on ${say(leavesOn(b))}`
                         : `should have arrived on ${say(b.startsOn)}`}
                     </li>
                   ))}

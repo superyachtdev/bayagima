@@ -19,6 +19,10 @@ export function formatDay(day: Day, options: Intl.DateTimeFormatOptions): string
   return new Date(day).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
 }
 
+/** The day a guest goes. Only staff can add a guest who leaves on the day they arrive. */
+export const leavesOn = (b: { startsOn: Day; endsOn: Day; sameDay?: boolean }): Day =>
+  b.sameDay ? b.startsOn : b.endsOn;
+
 /** Today at the villa, wherever the server or the guest is. */
 export function todayInSriLanka(now = new Date()): Day {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" }).format(now);

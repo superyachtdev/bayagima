@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db";
 import { billNames, bookings, charges, dayCloses, extras, invoices, payments, roomTypes } from "@/db/schema";
-import { formatDay, todayInSriLanka, type Day } from "./dates";
+import { formatDay, todayInSriLanka, type Day, leavesOn } from "./dates";
 import { HOTEL } from "./hotel";
 import type { HotelSettings } from "./hotel-settings";
 import { taxesInside, type TaxParts } from "./taxes";
@@ -277,7 +277,7 @@ export async function makeInvoice(
     address: bill.address,
     taxNumber: bill.taxNumber,
     reference: booking.reference,
-    suppliedOn: booking.endsOn < day ? booking.endsOn : day,
+    suppliedOn: leavesOn(booking) < day ? leavesOn(booking) : day,
     lines: [
       ...(bill.roomCents ? [{ what: roomLine, cents: bill.roomCents }] : []),
       ...bill.charges.filter((c) => !gone.has(c.id)).map(({ what, cents }) => ({ what, cents })),

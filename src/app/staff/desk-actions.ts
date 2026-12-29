@@ -19,14 +19,14 @@ import {
   takePayment,
 } from "@/lib/bills";
 import { nameOf, refundCard } from "@/lib/bookings";
-import { formatDay, nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { formatDay, todayInSriLanka } from "@/lib/dates";
 import { checkIn, checkOut, readStay, undoDesk, type Person } from "@/lib/front-desk";
 import { emailSettings, sendEmail } from "@/lib/email";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
 import { invoiceEmail } from "@/lib/invoice-email";
 import { readRoomsToday } from "@/lib/housekeeping";
 import { getServices } from "@/lib/offer";
-import { countNights, money } from "@/lib/rates";
+import { money, stayLength } from "@/lib/rates";
 import { log } from "@/lib/staff";
 
 /** What the front desk does with a booking, its bills and its invoices. */
@@ -298,9 +298,8 @@ export async function issueInvoice(_: Result, form: FormData): Promise<Result> {
   if (!bill || bill.totalCents <= 0) return no("There is nothing on that bill.");
   if (rupees !== settings.rupees) await saveSettings(db, { rupees });
   const { booking, room, type } = stay;
-  const nights = countNights(nightsBetween(booking.startsOn, booking.endsOn));
   const day = (d: string) => formatDay(d, { day: "numeric", month: "short", year: "numeric" });
-  const line = `${room?.name ?? type.name}, ${nights}, ${day(booking.startsOn)} to ${day(booking.endsOn)}`;
+  const line = `${room?.name ?? type.name}, ${stayLength(booking)}, ${booking.sameDay ? day(booking.startsOn) : `${day(booking.startsOn)} to ${day(booking.endsOn)}`}`;
   const made = await makeInvoice(db, booking, bill, line, { ...settings, rupees }, who.name);
   if (!made) return no("The bill has just changed. Please look at it again.");
   await log(db, who, `Made invoice ${made.serial} for ${booking.reference}`);

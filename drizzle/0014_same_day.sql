@@ -1,0 +1,1 @@
+ALTER TABLE `bookings` ADD `same_day` integer DEFAULT false NOT NULL;

@@ -1,13 +1,13 @@
 import "server-only";
 import type { Db } from "@/db";
 import { owedOf, readExtras } from "./bills";
-import { addDays, formatDay, nightsBetween, todayInSriLanka, type Day } from "./dates";
+import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "./dates";
 import { guestsInHouse, readDay, specialDays, staysBetween, type StayInRoom } from "./front-desk";
 import { HOTEL } from "./hotel";
 import type { HotelSettings } from "./hotel-settings";
 import { readRoomsToday } from "./housekeeping";
 import { readRoomTypes } from "./rate-store";
-import { countNights, money, quote } from "./rates";
+import { money, quote, stayLength } from "./rates";
 
 /** How far ahead the list looks for arrivals. */
 const DAYS = 4;
@@ -138,7 +138,7 @@ ${OFFLINE_MARK}
       `<b>${escape(s.room.name)}</b>`,
       who(s),
       guests(s),
-      short(s.booking.endsOn),
+      short(leavesOn(s.booking)),
       toPay(s),
       know(s),
     ]),
@@ -155,7 +155,7 @@ ${OFFLINE_MARK}
       `<b>${escape(s.room.name)}</b><br>${escape(s.type)}`,
       who(s),
       guests(s),
-      `${countNights(nightsBetween(s.booking.startsOn, s.booking.endsOn))}, to ${short(s.booking.endsOn)}`,
+      `${stayLength(s.booking)}, to ${short(leavesOn(s.booking))}`,
       toPay(s),
       know(s),
     ]),
@@ -187,7 +187,7 @@ ${
   list.leftOwing.length > 0
     ? `<h2>Left with an open bill</h2>${table(
         ["Guest", "Left on", "To pay"],
-        list.leftOwing.map((s) => [who(s), short(s.booking.endsOn), toPay(s)]),
+        list.leftOwing.map((s) => [who(s), short(leavesOn(s.booking)), toPay(s)]),
         "",
       )}`
     : ""

@@ -14,7 +14,7 @@ import { Cleaning, State } from "@/components/staff/state";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
 import { runClock } from "@/lib/clock";
-import { addDays, formatDay, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
+import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import {
   countNightsSold,
   findBookings,
@@ -23,7 +23,7 @@ import {
   type StayInRoom,
 } from "@/lib/front-desk";
 import { readRoomsToday, type RoomToday } from "@/lib/housekeeping";
-import { countNights, money } from "@/lib/rates";
+import { money, stayLength } from "@/lib/rates";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Today" };
@@ -208,8 +208,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
                       </Link>
                       <br />
                       <small>
-                        {formatDay(b.startsOn, { day: "numeric", month: "short" })},{" "}
-                        {countNights(nightsBetween(b.startsOn, b.endsOn))}, {type}
+                        {formatDay(b.startsOn, { day: "numeric", month: "short" })}, {stayLength(b)}
+                        , {type}
                       </small>
                     </span>
                     <State of={b} />
@@ -305,12 +305,11 @@ function Stays({ list, stays, rooms, isToday, mayCheckIn }: StaysProps) {
                 </td>
                 <td data-name="Stay">
                   <span className="nowrap">
-                    {short(b.startsOn)} to {short(b.endsOn)}
+                    {short(b.startsOn)} to {short(leavesOn(b))}
                   </span>
                   <small>
                     {" "}
-                    {countNights(nightsBetween(b.startsOn, b.endsOn))}, {people}{" "}
-                    {people === 1 ? "guest" : "guests"}
+                    {stayLength(b)}, {people} {people === 1 ? "guest" : "guests"}
                   </small>
                 </td>
                 <td>

@@ -32,9 +32,9 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
   const wanted = one.parse(query.room);
   const guestId = one.parse(query.guest);
   const guest = guestId ? (await readGuest(db, guestId))?.guest : undefined;
-  const nights = arrive && leave ? nightsBetween(arrive, leave) : 0;
+  const nights = arrive && leave ? nightsBetween(arrive, leave) : -1;
   const ready =
-    arrive && leave && arrive >= earliest && leave >= today && nights > 0 && nights <= 90;
+    arrive && leave && arrive >= earliest && leave >= today && nights >= 0 && nights <= 90;
 
   return (
     <>
@@ -75,6 +75,12 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
             can have arrived up to {ENTER_LATE} days ago.
           </p>
         )}
+        {ready && nights === 0 && (
+          <p>
+            They leave on the day they arrive. It costs one night, and the room stays taken until
+            the next morning.
+          </p>
+        )}
         {ready && arrive < today && (
           <p>This guest arrived earlier. Add the booking, then check them in as usual.</p>
         )}
@@ -102,19 +108,21 @@ type DetailsProps = {
 };
 
 async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps) {
+  const sameDay = arrive === leave;
+  const until = sameDay ? addDays(arrive, 1) : leave;
   const db = getDb();
   const [{ types }, rates] = await Promise.all([readHotel(db), readRoomTypes(db, HOTEL)]);
   const free = await freeUnitsByType(
     db,
     types.map((type) => type.id),
     arrive,
-    leave,
+    until,
   );
   const choices = types.flatMap((type) => {
     const units = free.get(type.id) ?? [];
     const found = rates.find((r) => r.room.id === type.id);
     if (units.length === 0 || !found) return [];
-    const price = quote(found.rates, arrive, leave);
+    const price = quote(found.rates, arrive, until);
     return [{ type, units, price: money(price.totalCents, type.currency) }];
   });
   if (choices.length === 0) return <p className="bad">No room is free for all of those nights.</p>;
@@ -123,7 +131,7 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
   const taken = wanted && !values.includes(wanted);
   return (
     <section className="card">
-      <h2>{describeStay({ startsOn: arrive, endsOn: leave })}</h2>
+      <h2>{describeStay({ startsOn: arrive, endsOn: until, sameDay })}</h2>
       {taken && <p className="bad">The room you clicked is not free for all of those nights.</p>}
       <ResultForm action={newBooking}>
         <input type="hidden" name="arrive" value={arrive} />
@@ -184,7 +192,7 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
             Payment
             <select name="pay" defaultValue="later">
               <option value="later">Book now, take the money later</option>
-              <option value="link" disabled={!getStripe()}>
+              <option value="link" disabled={sameDay || !getStripe()}>
                 Send a payment link, keep the room for a day
               </option>
             </select>

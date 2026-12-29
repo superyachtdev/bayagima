@@ -99,6 +99,13 @@
       "when": 1798543650449,
       "tag": "0013_simple_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798580720907,
+      "tag": "0014_same_day",
+      "breakpoints": true
     }
   ]
 }

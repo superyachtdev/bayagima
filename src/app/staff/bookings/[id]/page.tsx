@@ -18,13 +18,13 @@ import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
 import type { Booking } from "@/lib/bookings";
-import { formatDay, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
+import { formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday } from "@/lib/housekeeping";
 import type { Permission } from "@/lib/permissions";
-import { countNights, money } from "@/lib/rates";
+import { money, stayLength } from "@/lib/rates";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Booking" };
@@ -79,9 +79,8 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
             {formatDay(b.startsOn, { weekday: "long" })}
             {b.arrivalTime && `, ${b.arrivalTime}`}
           </Tile>
-          <Tile name="Leaves" value={date(b.endsOn)}>
-            {formatDay(b.endsOn, { weekday: "long" })},{" "}
-            {countNights(nightsBetween(b.startsOn, b.endsOn))}
+          <Tile name="Leaves" value={date(leavesOn(b))}>
+            {formatDay(leavesOn(b), { weekday: "long" })}, {stayLength(b)}
           </Tile>
           <Tile name="Room" value={room?.name ?? "None"}>
             {type.name}
@@ -234,7 +233,7 @@ function Change({ booking: b, room, hotel, mayAgree }: ChangeProps) {
     <ResultForm action={moveBooking} className="row">
       <input type="hidden" name="id" value={b.id} />
       {/* The key starts the fields afresh once the booking has changed. */}
-      <Fragment key={[b.startsOn, b.endsOn, room.id, b.totalCents].join()}>
+      <Fragment key={[b.startsOn, leavesOn(b), room.id, b.totalCents].join()}>
         <label>
           {b.status === "closed" ? "From" : "Arrives"}
           <input
@@ -247,7 +246,7 @@ function Change({ booking: b, room, hotel, mayAgree }: ChangeProps) {
         </label>
         <label>
           {b.status === "closed" ? "Open again on" : "Leaves"}
-          <input name="leave" type="date" required defaultValue={b.endsOn} />
+          <input name="leave" type="date" required defaultValue={leavesOn(b)} />
         </label>
         <label>
           Room

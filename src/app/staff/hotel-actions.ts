@@ -25,8 +25,12 @@ const Email = text(254)
   .refine((value) => value === "" || z.email().safeParse(value).success);
 const Dates = z
   .object({ arrive: z.iso.date(), leave: z.iso.date() })
-  .refine((d) => d.arrive < d.leave && nightsBetween(d.arrive, d.leave) <= 90)
-  .transform((d) => ({ start: d.arrive, end: d.leave }));
+  .refine((d) => d.arrive <= d.leave && nightsBetween(d.arrive, d.leave) <= 90)
+  // Someone who leaves on the same day still takes the room for that night.
+  .transform(({ arrive, leave }) => {
+    const sameDay = arrive === leave;
+    return { stay: { start: arrive, end: sameDay ? addDays(arrive, 1) : leave }, leave, sameDay };
+  });
 /** A choice in the list of rooms: "hotel-1:2" is one room, and "hotel-1:" is any of that type. */
 const RoomChoice = z
   .string()
@@ -68,9 +72,9 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
     .safeParse(fields);
   if (!input.success) return no("Please check the guest’s name and email, and the price.");
   const { room: choice, pay, agreed, guest, ...person } = input.data;
-  const stay = dates.data;
+  const { stay, leave, sameDay } = dates.data;
   const today = todayInSriLanka();
-  if (stay.end < today || stay.start < addDays(today, pay === "link" ? 0 : -ENTER_LATE)) {
+  if (leave < today || stay.start < addDays(today, pay === "link" ? 0 : -ENTER_LATE)) {
     return no("Those dates have passed.");
   }
   const found = await hotelType(choice.roomTypeId);
@@ -85,6 +89,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
   const price = quote(rates, stay.start, stay.end);
   let id: string | null = null;
   if (pay === "link") {
+    if (sameDay) return no("A payment link needs at least one night. Take the money at the desk.");
     if (agreed !== "") return no("A payment link is always for the normal price.");
     if (!person.email || person.phone.length < 5) {
       return no("A payment link needs the guest’s email and phone number.");
@@ -127,6 +132,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       roomTypeId: room.id,
       unit: choice.unit,
       stay,
+      sameDay,
       currency: rates.currency,
       totalCents: agreed === "" ? price.totalCents : agreed,
       terms: room.terms,
@@ -166,13 +172,15 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
   if (!who.can.includes(isClosed ? "close-rooms" : "book")) {
     return no("Your login can’t change this.");
   }
+  const { stay, sameDay } = dates.data;
+  if (isClosed && sameDay) return no("Please close the room for at least one night.");
   if (booking.adults + booking.children > found.room.maxGuests) {
     return no(`${found.room.name} sleeps ${found.room.maxGuests} at most.`);
   }
 
   let totalCents = booking.totalCents;
   if (booking.status === "confirmed" && price === "normal") {
-    totalCents = quote(found.rates, dates.data.start, dates.data.end).totalCents;
+    totalCents = quote(found.rates, stay.start, stay.end).totalCents;
   } else if (booking.status === "confirmed" && price === "agreed") {
     if (!who.can.includes("agree-price")) return no(NO_PRICE);
     if (agreed === "") return no("Please enter the agreed total.");
@@ -180,10 +188,10 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
   }
   const room = { roomTypeId: choice.roomTypeId, unit: choice.unit };
   const { arrivedAt, startsOn } = booking;
-  if (arrivedAt && dates.data.start !== startsOn) {
+  if (arrivedAt && stay.start !== startsOn) {
     return no("The guest has checked in, so the day of arrival stays as it is.");
   }
-  if (!(await moveStay(db, id, { room, stay: dates.data, totalCents }, todayInSriLanka()))) {
+  if (!(await moveStay(db, id, { room, stay, sameDay, totalCents }, todayInSriLanka()))) {
     return no(
       totalCents === booking.totalCents
         ? "That room is not free on all of those nights, so nothing was changed."

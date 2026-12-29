@@ -7,14 +7,14 @@ import { site } from "@/content/site";
 import { VILLA } from "./availability";
 import { owedOf } from "./bills";
 import { cancelUntil, longDay } from "./cancel-days";
-import { addDays, formatDay, nightsBetween, todayInSriLanka, type Day } from "./dates";
+import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "./dates";
 import { emailSettings, sendEmail, type Email, type EmailSettings } from "./email";
 import { HOTEL } from "./hotel";
 import { readSettings, type HotelSettings } from "./hotel-settings";
 import { oneLine, testMark, write, type Letter } from "./letter";
 import { activeKeys } from "./news";
 import { readOffer, type Offer } from "./offers";
-import { countNights, money } from "./rates";
+import { money, stayLength } from "./rates";
 import { siteUrl } from "./site-url";
 
 const MINUTE = 60_000;
@@ -191,8 +191,8 @@ const short = (day: Day) => formatDay(day, { day: "numeric", month: "short", yea
 function stayFacts(b: Booking, isVilla: boolean): [string, string][] {
   return [
     ["Arrive", longDay(b.startsOn)],
-    ["Leave", longDay(b.endsOn)],
-    ["Stay", countNights(nightsBetween(b.startsOn, b.endsOn))],
+    ["Leave", longDay(leavesOn(b))],
+    ["Stay", stayLength(b)],
     ...(isVilla ? [] : ([["Guests", String(b.adults + b.children)]] as [string, string][])),
   ];
 }
@@ -367,6 +367,7 @@ export async function sampleEmails(
     status: "confirmed",
     startsOn: addDays(today, hotel.beforeDays),
     endsOn: addDays(today, hotel.beforeDays + 3),
+    sameDay: false,
     adults: 2,
     children: 0,
     name: "Example Guest",

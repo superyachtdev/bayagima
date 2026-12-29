@@ -10,7 +10,7 @@ import { W } from "@/components/simple/words";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
-import { todayInSriLanka } from "@/lib/dates";
+import { todayInSriLanka, leavesOn } from "@/lib/dates";
 import { readStay } from "@/lib/front-desk";
 import { money } from "@/lib/rates";
 
@@ -183,7 +183,7 @@ export default async function LeavePage({
         <p>{room.name}</p>
         <p>{about(stay)}</p>
       </div>
-      {today < b.endsOn && <p className="bad">{W.earlyWarning(longDay(b.endsOn))}</p>}
+      {today < leavesOn(b) && <p className="bad">{W.earlyWarning(longDay(leavesOn(b)))}</p>}
       <Link href={`${here}?step=bill`} className="as-button">
         {W.yesRight}
       </Link>

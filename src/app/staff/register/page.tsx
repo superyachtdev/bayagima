@@ -6,7 +6,7 @@ import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { PrintButton } from "@/components/staff/print-button";
 import { getDb } from "@/db";
-import { addDays, formatDay, todayInSriLanka, type Day } from "@/lib/dates";
+import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { readRegister } from "@/lib/front-desk";
 
 export const metadata: Metadata = { title: "Guest register" };
@@ -80,7 +80,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/staff/r
                         <td>{p.passport}</td>
                         <td>{p.bornOn && date(p.bornOn)}</td>
                         <td>{date(b.startsOn)}</td>
-                        <td>{b.leftAt ? date(b.endsOn) : "Still here"}</td>
+                        <td>{b.leftAt ? date(leavesOn(b)) : "Still here"}</td>
                       </tr>
                     ))}
                   </tbody>
