@@ -265,15 +265,24 @@ export const bookingNights = sqliteTable(
 );
 
 /**
- * People who can sign in to the backend. Managers can also change rates, refund guests, see income
- * and hand out logins. Housekeeping only sees which rooms to clean and what to repair, and
- * `service` only the food and drink orders. The first one, `owner`, has no hash here: its password is the OWNER_PASSWORD secret.
+ * What each group of staff can do, as names from `src/lib/permissions.ts`. Four come ready-made in
+ * migration 0011, and the owner can change them and add more.
+ */
+export const staffGroups = sqliteTable("staff_groups", {
+  id: integer().primaryKey(),
+  name: text().notNull().unique(),
+  can: text({ mode: "json" }).$type<string[]>().notNull(),
+});
+
+/**
+ * People who can sign in to the backend. The first one, `owner`, can do everything and is in no
+ * group. It has no hash here: its password is the OWNER_PASSWORD secret.
  */
 export const staff = sqliteTable("staff", {
   id: integer().primaryKey(),
   name: text().notNull(),
   username: text().notNull().unique(),
-  role: text({ enum: ["manager", "staff", "housekeeping", "service"] }).notNull(),
+  groupId: integer().references(() => staffGroups.id, { onDelete: "set null" }),
   passwordHash: text(),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });

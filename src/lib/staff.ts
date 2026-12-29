@@ -7,22 +7,48 @@ import {
   randomInt,
   timingSafeEqual,
 } from "node:crypto";
-import { and, eq, gt, lt, ne } from "drizzle-orm";
+import { and, eq, gt, lt, ne, notExists } from "drizzle-orm";
 import type { Db } from "@/db";
-import { staff, staffLog, staffSessions } from "@/db/schema";
+import { staff, staffGroups, staffLog, staffSessions } from "@/db/schema";
+import { ALL_PERMISSIONS, complete, type Permission } from "@/lib/permissions";
 
 /**
  * Sign-in for the backend. A password we make up is long and random, so a fast hash is enough:
  * there is nothing to guess. A password a manager types gets a salt and a slow hash, as slow as
  * the processing time on Cloudflare's free plan allows.
  */
-export type StaffMember = Pick<
-  typeof staff.$inferSelect,
-  "id" | "name" | "username" | "role"
->;
-const member = { id: staff.id, name: staff.name, username: staff.username, role: staff.role };
+export type StaffMember = {
+  id: number;
+  name: string;
+  username: string;
+  groupId: number | null;
+  /** The name of their group. */
+  group: string;
+  can: Permission[];
+};
+const member = {
+  id: staff.id,
+  name: staff.name,
+  username: staff.username,
+  groupId: staff.groupId,
+  group: staffGroups.name,
+  can: staffGroups.can,
+};
 
 export const OWNER_ID = 1;
+
+/** The owner can do everything and is in no group. Anyone else without a group can do nothing. */
+function withAccess(
+  row: Omit<StaffMember, "group" | "can"> & { group: string | null; can: string[] | null },
+): StaffMember {
+  if (row.id === OWNER_ID) return { ...row, group: "Owner", can: ALL_PERMISSIONS };
+  return { ...row, group: row.group ?? "No group", can: complete(row.can ?? []) };
+}
+
+/** Only for people and groups that can do no more than they can themselves. */
+export const mayManage = (who: StaffMember, can: readonly Permission[]) =>
+  who.id === OWNER_ID || can.every((p) => who.can.includes(p));
+
 export const SESSION_SECONDS = 14 * 24 * 60 * 60;
 const SHORTEST_OWNER_PASSWORD = 16;
 export const SHORTEST_PASSWORD = 10;
@@ -100,6 +126,7 @@ export async function whoIs(
     .select(member)
     .from(staffSessions)
     .innerJoin(staff, eq(staff.id, staffSessions.staffId))
+    .leftJoin(staffGroups, eq(staffGroups.id, staff.groupId))
     .where(
       and(
         eq(staffSessions.id, sessionId(token)),
@@ -107,7 +134,7 @@ export async function whoIs(
         eq(staff.active, true),
       ),
     );
-  return person ?? null;
+  return person ? withAccess(person) : null;
 }
 
 export async function signOut(db: Db, token: string): Promise<void> {
@@ -121,8 +148,18 @@ function newPassword(): string {
   return [group(), group(), group(), group()].join("-");
 }
 
-export const listStaff = (db: Db) =>
-  db.select(member).from(staff).where(eq(staff.active, true)).orderBy(staff.id);
+export async function listStaff(db: Db): Promise<StaffMember[]> {
+  const people = await db
+    .select(member)
+    .from(staff)
+    .leftJoin(staffGroups, eq(staffGroups.id, staff.groupId))
+    .where(eq(staff.active, true))
+    .orderBy(staff.id);
+  return people.map(withAccess);
+}
+
+export const readStaffMember = async (db: Db, id: number): Promise<StaffMember | null> =>
+  (await listStaff(db)).find((p) => p.id === id) ?? null;
 
 /** The typed password, or one we make up when nothing was typed, and what to keep of it. */
 function choose(typed?: string): { password: string; passwordHash: string } {
@@ -134,7 +171,7 @@ function choose(typed?: string): { password: string; passwordHash: string } {
 /** Makes a login and returns its password, which is never shown again. Null if the name is taken. */
 export async function addStaff(
   db: Db,
-  person: Pick<StaffMember, "name" | "username" | "role">,
+  person: { name: string; username: string; groupId: number },
   typed?: string,
 ): Promise<string | null> {
   const { password, passwordHash } = choose(typed);
@@ -146,7 +183,7 @@ export async function addStaff(
       target: staff.username,
       set: {
         name: person.name,
-        role: person.role,
+        groupId: person.groupId,
         passwordHash,
         active: true,
       },
@@ -173,9 +210,51 @@ export async function resetPassword(db: Db, id: number, typed?: string): Promise
 export async function removeStaff(db: Db, id: number): Promise<void> {
   if (id === OWNER_ID) return;
   await db.batch([
-    db.update(staff).set({ active: false, passwordHash: null }).where(eq(staff.id, id)),
+    db.update(staff).set({ active: false, passwordHash: null, groupId: null }).where(eq(staff.id, id)),
     db.delete(staffSessions).where(eq(staffSessions.staffId, id)),
   ]);
+}
+
+export async function moveToGroup(db: Db, id: number, groupId: number): Promise<void> {
+  await db
+    .update(staff)
+    .set({ groupId })
+    .where(and(eq(staff.id, id), ne(staff.id, OWNER_ID)));
+}
+
+// ---------------------------------------------------------------- groups
+
+export type Group = { id: number; name: string; can: Permission[] };
+
+export async function readGroups(db: Db): Promise<Group[]> {
+  const groups = await db.select().from(staffGroups).orderBy(staffGroups.id);
+  return groups.map((group) => ({ ...group, can: complete(group.can) }));
+}
+
+/** Returns the group's number, or null if the name is taken or the group is gone. */
+export async function writeGroup(
+  db: Db,
+  id: number | null,
+  group: { name: string; can: Permission[] },
+): Promise<number | null> {
+  const same = (await readGroups(db)).find(
+    (g) => g.id !== id && g.name.toLowerCase() === group.name.toLowerCase(),
+  );
+  if (same) return null;
+  const [saved] = id
+    ? await db.update(staffGroups).set(group).where(eq(staffGroups.id, id)).returning()
+    : await db.insert(staffGroups).values(group).onConflictDoNothing().returning();
+  return saved?.id ?? null;
+}
+
+/** Returns its name, or null if someone is still in it. */
+export async function removeGroup(db: Db, id: number): Promise<string | null> {
+  const members = db.select({ id: staff.id }).from(staff).where(eq(staff.groupId, id));
+  const [gone] = await db
+    .delete(staffGroups)
+    .where(and(eq(staffGroups.id, id), notExists(members)))
+    .returning();
+  return gone?.name ?? null;
 }
 
 export async function log(db: Db, who: StaffMember, what: string): Promise<void> {

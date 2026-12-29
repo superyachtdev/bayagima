@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Guest register" };
 
 /** Who stayed when, with passports, for the lists that the authorities ask for. */
 export default async function RegisterPage({ searchParams }: PageProps<"/staff/register">) {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("register");
   const today = todayInSriLanka();
   const query = await searchParams;
   const asked = Period.safeParse(query);

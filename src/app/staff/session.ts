@@ -2,8 +2,10 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { MENU } from "@/components/staff/menu";
 import { getDb } from "@/db";
-import { whoIs, type StaffMember } from "@/lib/staff";
+import type { Permission } from "@/lib/permissions";
+import { OWNER_ID, whoIs, type StaffMember } from "@/lib/staff";
 
 export const SESSION_COOKIE = "staff";
 
@@ -13,21 +15,28 @@ export const currentStaff = cache(async (): Promise<StaffMember | null> => {
   return whoIs(getDb(), token);
 });
 
-/** Logins that only open their own pages. */
-export const OWN_PAGE = { housekeeping: "/staff/housekeeping", service: "/staff/orders" };
+/** The first page that this person may open. */
+const homeOf = (person: StaffMember) =>
+  MENU.flatMap((group) => group.pages).find(
+    ({ needs }) => needs !== "owner" && person.can.includes(needs),
+  )?.href ?? "/staff/sign-in";
 
 /**
  * Every backend page and every action starts with this, because each can be reached by itself.
- * Housekeeping and service only get in where they are named, so a new page is closed to them
- * until we say so.
+ * It lets in people whose group has at least one of these permissions, and sends the others to
+ * their own first page.
  */
-export async function requireStaff(
-  open?: "manager" | keyof typeof OWN_PAGE,
-): Promise<StaffMember> {
+export async function requireStaff(...anyOf: [Permission, ...Permission[]]): Promise<StaffMember> {
   const person = await currentStaff();
   if (!person) redirect("/staff/sign-in");
-  const { role } = person;
-  if ((role === "housekeeping" || role === "service") && open !== role) redirect(OWN_PAGE[role]);
-  if (open === "manager" && role !== "manager") redirect("/staff");
+  if (!anyOf.some((p) => person.can.includes(p))) redirect(homeOf(person));
+  return person;
+}
+
+/** Only the owner decides what the groups can do. */
+export async function requireOwner(): Promise<StaffMember> {
+  const person = await currentStaff();
+  if (!person) redirect("/staff/sign-in");
+  if (person.id !== OWNER_ID) redirect(homeOf(person));
   return person;
 }

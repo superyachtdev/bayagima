@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Close the day" };
 const say = (day: Day) => formatDay(day, { weekday: "short", day: "numeric", month: "long" });
 
 export default async function ClosePage({ searchParams }: PageProps<"/staff/close">) {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("close-day");
   const db = getDb();
   const today = todayInSriLanka();
   const [open, settings, query] = await Promise.all([

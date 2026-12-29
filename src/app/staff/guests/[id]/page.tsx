@@ -6,6 +6,7 @@ import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { State } from "@/components/staff/state";
+import { MaybeLink } from "@/components/staff/maybe-link";
 import { MonthDay } from "@/components/staff/month-day";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
@@ -16,7 +17,7 @@ import { readNews } from "@/lib/news";
 export const metadata: Metadata = { title: "Guest" };
 
 export default async function GuestPage({ params }: PageProps<"/staff/guests/[id]">) {
-  const who = await requireStaff();
+  const who = await requireStaff("guests");
   const db = getDb();
   const found = await readGuest(db, (await params).id);
   if (!found) notFound();
@@ -26,6 +27,7 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
     readOtherEmails(db, g.id),
     readNews(db, g.email),
   ]);
+  const mayEdit = who.can.includes("guest-edit");
   const wantsNews = !!news?.agreedAt && !news.stoppedAt;
   const date = (at: Date) =>
     at.toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "long" });
@@ -38,12 +40,14 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
           title={g.name}
           about={[g.email, g.phone, g.country].filter(Boolean).join(", ") || undefined}
         >
-          <Link href={`/staff/bookings/new?guest=${g.id}`} className="as-button">
-            New booking for this guest
-          </Link>
+          {who.can.includes("book") && (
+            <Link href={`/staff/bookings/new?guest=${g.id}`} className="as-button">
+              New booking for this guest
+            </Link>
+          )}
         </Head>
         {g.allergies && <p className="bad">Allergies: {g.allergies}</p>}
-        {twins.length > 0 && (
+        {mayEdit && twins.length > 0 && (
           <section className="bad">
             <p>
               This may be the same person. Merging moves the stays and the notes to this profile.
@@ -70,45 +74,53 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
               action={editGuest}
               key={[twins.length, stays.length, otherEmails.length].join()}
             >
-              <input type="hidden" name="id" value={g.id} />
-              <div className="row">
+              <fieldset disabled={!mayEdit}>
+                <input type="hidden" name="id" value={g.id} />
+                <div className="row">
+                  <label>
+                    Full name
+                    <input
+                      name="name"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      defaultValue={g.name}
+                    />
+                  </label>
+                  <label>
+                    Email
+                    <input name="email" type="email" maxLength={254} defaultValue={g.email ?? ""} />
+                  </label>
+                  <label>
+                    Phone
+                    <input name="phone" type="tel" maxLength={40} defaultValue={g.phone} />
+                  </label>
+                  <label>
+                    Country
+                    <input name="country" maxLength={80} defaultValue={g.country} />
+                  </label>
+                  <MonthDay name="birthday" label="Birthday" value={g.birthday} />
+                  <MonthDay name="anniversary" label="Anniversary" value={g.anniversary} />
+                </div>
                 <label>
-                  Full name
-                  <input name="name" required minLength={2} maxLength={120} defaultValue={g.name} />
+                  Allergies. Staff see these on the Today page
+                  <input name="allergies" maxLength={500} defaultValue={g.allergies} />
                 </label>
                 <label>
-                  Email
-                  <input name="email" type="email" maxLength={254} defaultValue={g.email ?? ""} />
+                  Likes, such as a quiet room or an early breakfast
+                  <textarea
+                    name="preferences"
+                    rows={2}
+                    maxLength={1000}
+                    defaultValue={g.preferences}
+                  />
                 </label>
                 <label>
-                  Phone
-                  <input name="phone" type="tel" maxLength={40} defaultValue={g.phone} />
+                  Notes
+                  <textarea name="notes" rows={3} maxLength={2000} defaultValue={g.notes} />
                 </label>
-                <label>
-                  Country
-                  <input name="country" maxLength={80} defaultValue={g.country} />
-                </label>
-                <MonthDay name="birthday" label="Birthday" value={g.birthday} />
-                <MonthDay name="anniversary" label="Anniversary" value={g.anniversary} />
-              </div>
-              <label>
-                Allergies. Staff see these on the Today page
-                <input name="allergies" maxLength={500} defaultValue={g.allergies} />
-              </label>
-              <label>
-                Likes, such as a quiet room or an early breakfast
-                <textarea
-                  name="preferences"
-                  rows={2}
-                  maxLength={1000}
-                  defaultValue={g.preferences}
-                />
-              </label>
-              <label>
-                Notes
-                <textarea name="notes" rows={3} maxLength={2000} defaultValue={g.notes} />
-              </label>
-              <button>Save</button>
+                {mayEdit && <button>Save</button>}
+              </fieldset>
             </ResultForm>
             {otherEmails.length > 0 && (
               <p>Also books with {otherEmails.map((other) => other.email).join(", ")}.</p>
@@ -121,7 +133,9 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
                 {stays.map(({ booking: b, room }) => (
                   <li key={b.id}>
                     <span>
-                      <Link href={`/staff/bookings/${b.id}`}>{describeStay(b)}</Link>
+                      <MaybeLink href={who.can.includes("bookings") && `/staff/bookings/${b.id}`}>
+                        {describeStay(b)}
+                      </MaybeLink>
                       <br />
                       <small>
                         {room}, {describePrice(b)}
@@ -135,7 +149,10 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
             <section className="card">
               <h2>News and offers</h2>
               {!g.email && <p>Add an email first.</p>}
-              {g.email && wantsNews && (
+              {!mayEdit && g.email && (
+                <p>{wantsNews ? "Gets our emails." : "Gets no news or offers."}</p>
+              )}
+              {mayEdit && g.email && wantsNews && (
                 <ResultForm action={setNews}>
                   <p>
                     Gets our emails with news and offers since {date(news.agreedAt!)}. How they
@@ -147,7 +164,7 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
                   </button>
                 </ResultForm>
               )}
-              {g.email && !wantsNews && (
+              {mayEdit && g.email && !wantsNews && (
                 <ResultForm action={setNews}>
                   <p>
                     {news?.stoppedAt
@@ -163,7 +180,7 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
                 </ResultForm>
               )}
             </section>
-            {who.role === "manager" && (
+            {who.can.includes("guest-delete") && (
               <section className="card">
                 <h2>If a guest asks about their data</h2>
                 <p>

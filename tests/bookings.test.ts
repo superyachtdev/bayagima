@@ -28,7 +28,19 @@ import {
 import { readOffers, saveOffer } from "@/lib/offers";
 import { markNights, readRoomType, savePlace, saveRoomType } from "@/lib/rate-store";
 import { quote, rateOf } from "@/lib/rates";
-import { addStaff, removeStaff, resetPassword, signIn, whoIs } from "@/lib/staff";
+import { ALL_PERMISSIONS, complete } from "@/lib/permissions";
+import {
+  addStaff,
+  mayManage,
+  moveToGroup,
+  readGroups,
+  removeGroup,
+  removeStaff,
+  resetPassword,
+  signIn,
+  whoIs,
+  writeGroup,
+} from "@/lib/staff";
 import { FakeStripe } from "./fake-stripe";
 import { plainPrices } from "./plain-prices";
 
@@ -409,7 +421,7 @@ describe("staff logins", () => {
     expect(await signIn(db, "owner", "wrong")).toBeNull();
     expect(await signIn(db, "nobody", "")).toBeNull();
     const token = await signIn(db, " Owner ", "a-long-password-for-tests");
-    expect(await whoIs(db, token!)).toMatchObject({ username: "owner", role: "manager" });
+    expect(await whoIs(db, token!)).toMatchObject({ username: "owner", group: "Owner", can: ALL_PERMISSIONS });
     expect(await whoIs(db, "made-up")).toBeNull();
     expect(await whoIs(db, token!, new Date(Date.now() + 15 * 86_400_000))).toBeNull();
   });
@@ -423,7 +435,7 @@ describe("staff logins", () => {
   });
 
   it("hands out logins, changes them and takes them back", async () => {
-    const person = { name: "Test Person", username: "test", role: "staff" as const };
+    const person = { name: "Test Person", username: "test", groupId: 2 };
     const password = await addStaff(db, person);
     expect(password).toMatch(/^([a-z2-9]{5}-){3}[a-z2-9]{5}$/);
     expect(await addStaff(db, person)).toBeNull();
@@ -442,8 +454,56 @@ describe("staff logins", () => {
     expect(await resetPassword(db, 1)).toBeNull();
   });
 
+  it("comes with four groups, and lets people do only what their group can", async () => {
+    const groups = await readGroups(db);
+    expect(groups.map((g) => g.name)).toEqual([
+      "Managers",
+      "Front desk",
+      "Housekeeping",
+      "Kitchen and pool",
+    ]);
+    expect(groups[0].can).toEqual(ALL_PERMISSIONS);
+    expect(groups[1].can).toContain("payments");
+    expect(groups[1].can).not.toContain("hotel-refunds");
+    expect(groups[2].can).toEqual(["housekeeping", "repairs"]);
+    expect(groups[3].can).toEqual(["orders"]);
+    // Everything in them is a real permission, with what it needs.
+    for (const g of groups) expect(complete(g.can)).toEqual(g.can);
+
+    const password = await addStaff(db, { name: "Test", username: "test", groupId: 3 });
+    const token = (await signIn(db, "test", password!))!;
+    const cleaner = (await whoIs(db, token))!;
+    expect(cleaner).toMatchObject({ group: "Housekeeping", can: ["housekeeping", "repairs"] });
+    expect(mayManage(cleaner, ["repairs"])).toBe(true);
+    expect(mayManage(cleaner, ["repairs", "logins"])).toBe(false);
+  });
+
+  it("changes, moves between and deletes groups", async () => {
+    const id = (await writeGroup(db, null, { name: "Night desk", can: complete(["leave-owing"]) }))!;
+    const made = (await readGroups(db)).find((g) => g.id === id);
+    expect(made?.can).toEqual(["bookings", "check-in", "leave-owing"]);
+    expect(await writeGroup(db, null, { name: "night desk", can: ["orders"] })).toBeNull();
+
+    const password = await addStaff(db, { name: "Test", username: "test", groupId: 4 });
+    const token = (await signIn(db, "test", password!))!;
+    const person = (await whoIs(db, token))!;
+    await moveToGroup(db, person.id, id);
+    expect((await whoIs(db, token))?.can).toContain("check-in");
+    // Taking something away counts at once, for people who are signed in too.
+    await writeGroup(db, id, { name: "Night desk", can: ["bookings"] });
+    expect((await whoIs(db, token))?.can).toEqual(["bookings"]);
+
+    expect(await removeGroup(db, id)).toBeNull();
+    await removeStaff(db, person.id);
+    expect(await removeGroup(db, id)).toBe("Night desk");
+    // Nobody can move the owner into a group.
+    await moveToGroup(db, 1, 4);
+    const owner = await signIn(db, "owner", "a-long-password-for-tests");
+    expect((await whoIs(db, owner!))?.groupId).toBeNull();
+  });
+
   it("takes a password the manager typed, and never keeps it readable", async () => {
-    const person = { name: "Test Person", username: "test", role: "staff" as const };
+    const person = { name: "Test Person", username: "test", groupId: 2 };
     expect(await addStaff(db, person, "blue lagoon 7")).toBe("blue lagoon 7");
     const [kept] = await db.select().from(staff).where(eq(staff.username, "test"));
     expect(kept.passwordHash).toMatch(/^pbkdf2\$/);

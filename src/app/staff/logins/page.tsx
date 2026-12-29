@@ -1,29 +1,52 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { desc } from "drizzle-orm";
-import { newLogin, newPassword, removeLogin } from "../actions";
+import { changeGroup, newLogin, newPassword, removeLogin } from "../actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { staffLog } from "@/db/schema";
-import { listStaff, LONGEST_PASSWORD, OWNER_ID, SHORTEST_PASSWORD } from "@/lib/staff";
+import {
+  listStaff,
+  LONGEST_PASSWORD,
+  mayManage,
+  OWNER_ID,
+  readGroups,
+  SHORTEST_PASSWORD,
+} from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Logins" };
 
 export default async function LoginsPage() {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("logins");
   const db = getDb();
-  const [people, activity] = await Promise.all([
+  const [people, groups, activity] = await Promise.all([
     listStaff(db),
+    readGroups(db),
     db.select().from(staffLog).orderBy(desc(staffLog.id)).limit(50),
   ]);
+
+  const options = groups
+    .filter((g) => mayManage(who, g.can))
+    .map((g) => (
+      <option key={g.id} value={g.id}>
+        {g.name}
+      </option>
+    ));
 
   return (
     <>
       <Bar who={who} here="/staff/logins" />
       <main>
-        <Head title="Logins" about="Who can sign in, and what they did lately." />
+        <Head title="Logins" about="Who can sign in, and what they did lately.">
+          {who.id === OWNER_ID && (
+            <Link href="/staff/groups" className="as-button plain">
+              Groups and permissions
+            </Link>
+          )}
+        </Head>
 
         <div className="cols">
           <div>
@@ -40,12 +63,12 @@ export default async function LoginsPage() {
                   <input name="username" required maxLength={40} autoCapitalize="none" />
                 </label>
                 <label>
-                  Can do
-                  <select name="role" defaultValue="staff">
-                    <option value="staff">Staff: bookings, front desk, guest bills</option>
-                    <option value="housekeeping">Housekeeping: only cleaning and repairs</option>
-                    <option value="service">Kitchen and pool: only food and drink orders</option>
-                    <option value="manager">Manager: also rates, refunds, income and logins</option>
+                  Group
+                  <select name="groupId" required defaultValue="">
+                    <option value="" disabled>
+                      Choose
+                    </option>
+                    {options}
                   </select>
                 </label>
                 <Password />
@@ -61,25 +84,48 @@ export default async function LoginsPage() {
                     <span>
                       <b>{p.name}</b>
                       <br />
-                      {p.username}, {p.role === "service" ? "kitchen and pool" : p.role}
+                      {p.username}, {p.group}
                     </span>
                     {p.id === OWNER_ID ? (
                       <span>Password set in Cloudflare</span>
+                    ) : !mayManage(who, p.can) ? (
+                      <span>Only the owner can change this one</span>
                     ) : (
                       <div className="turns">
                         <details>
                           <summary>Change password</summary>
                           <ResultForm action={newPassword}>
                             <input type="hidden" name="id" value={p.id} />
-                            <input type="hidden" name="username" value={p.username} />
                             <Password />
                             <button>Save password</button>
                           </ResultForm>
                         </details>
                         {p.id !== who.id && (
+                          <details>
+                            <summary>Change group</summary>
+                            <ResultForm action={changeGroup}>
+                              <input type="hidden" name="id" value={p.id} />
+                              <label>
+                                Group
+                                <select
+                                  name="groupId"
+                                  required
+                                  key={p.groupId}
+                                  defaultValue={p.groupId ?? ""}
+                                >
+                                  <option value="" disabled>
+                                    Choose
+                                  </option>
+                                  {options}
+                                </select>
+                              </label>
+                              <button>Save group</button>
+                            </ResultForm>
+                          </details>
+                        )}
+                        {p.id !== who.id && (
                           <form action={removeLogin}>
                             <input type="hidden" name="id" value={p.id} />
-                            <input type="hidden" name="username" value={p.username} />
                             <button className="plain">Remove</button>
                           </form>
                         )}

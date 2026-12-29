@@ -42,12 +42,13 @@ async function hotelType(id: string) {
   return found?.room.propertyId === HOTEL ? found : null;
 }
 
+const NO_PRICE = "Your login can’t agree another price.";
 const pageOf = (id: string) => `/staff/bookings/${id}`;
 
 // ---------------------------------------------------------------- bookings
 
 export async function newBooking(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("book");
   const fields = Object.fromEntries(form);
   const dates = Dates.safeParse(fields);
   if (!dates.success) return no("Please check the dates.");
@@ -78,7 +79,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
   if (person.adults + person.children > room.maxGuests) {
     return no(`${room.name} sleeps ${room.maxGuests} at most.`);
   }
-  if (agreed !== "" && who.role !== "manager") return no("Only a manager can agree another price.");
+  if (agreed !== "" && !who.can.includes("agree-price")) return no(NO_PRICE);
 
   const db = getDb();
   const price = quote(rates, stay.start, stay.end);
@@ -143,7 +144,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function moveBooking(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("book", "close-rooms");
   const fields = Object.fromEntries(form);
   const dates = Dates.safeParse(fields);
   if (!dates.success) return no("Please check the dates.");
@@ -161,6 +162,10 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
   const [before, found] = await Promise.all([readStay(db, id), hotelType(choice.roomTypeId)]);
   if (!before || !found || !choice.unit) return no("Please choose a room.");
   const { booking } = before;
+  const isClosed = booking.status === "closed";
+  if (!who.can.includes(isClosed ? "close-rooms" : "book")) {
+    return no("Your login can’t change this.");
+  }
   if (booking.adults + booking.children > found.room.maxGuests) {
     return no(`${found.room.name} sleeps ${found.room.maxGuests} at most.`);
   }
@@ -169,7 +174,7 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
   if (booking.status === "confirmed" && price === "normal") {
     totalCents = quote(found.rates, dates.data.start, dates.data.end).totalCents;
   } else if (booking.status === "confirmed" && price === "agreed") {
-    if (who.role !== "manager") return no("Only a manager can agree another price.");
+    if (!who.can.includes("agree-price")) return no(NO_PRICE);
     if (agreed === "") return no("Please enter the agreed total.");
     totalCents = agreed;
   }
@@ -196,7 +201,7 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
 
 /** Stops waiting for a guest who was sent a payment link or is on the payment page. */
 export async function stopWaiting(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("book");
   const db = getDb();
   const services = getServices(db);
   const stay = await readStay(db, String(form.get("id") ?? ""));
@@ -216,7 +221,7 @@ export async function stopWaiting(_: Result, form: FormData): Promise<Result> {
 // ---------------------------------------------------------------- closed rooms
 
 export async function closeRoomFor(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("close-rooms");
   const fields = Object.fromEntries(form);
   const period = Period.safeParse(fields);
   const room = RoomChoice.safeParse(fields.room);
@@ -237,7 +242,7 @@ export async function closeRoomFor(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function openAgain(form: FormData): Promise<void> {
-  const who = await requireStaff();
+  const who = await requireStaff("close-rooms");
   const db = getDb();
   const stay = await readStay(db, String(form.get("id") ?? ""));
   if (stay && (await reopenRoom(db, stay.booking.id))) {
@@ -254,7 +259,7 @@ const allRooms = async () => {
 };
 
 export async function saveOpening(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("rooms");
   const day = z.literal("").or(z.iso.date()).safeParse(form.get("opensOn"));
   if (!day.success) return no("Please check the date.");
   const db = getDb();
@@ -267,7 +272,7 @@ export async function saveOpening(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function saveType(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("rooms");
   const input = z
     .object({
       id: text(60),
@@ -291,7 +296,7 @@ export async function saveType(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function newRoom(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("rooms");
   const name = text(60).pipe(z.string().min(1)).safeParse(form.get("name"));
   const type = await hotelType(String(form.get("type") ?? ""));
   if (!name.success || !type) return no("Please enter the room’s name or number.");
@@ -302,7 +307,7 @@ export async function newRoom(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function editRoom(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("rooms");
   const id = Id.safeParse(form.get("id"));
   const { rooms } = await allRooms();
   const room = rooms.find((r) => r.id === id.data);

@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Discount codes" };
 
 /** The codes that guests can type while booking on the website. */
 export default async function DiscountsPage() {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("discounts");
   const db = getDb();
   const [villa, hotel] = await Promise.all([readOffers(db, VILLA), readOffers(db, HOTEL)]);
 

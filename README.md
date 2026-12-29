@@ -111,7 +111,13 @@ Managers make codes under Discount codes in the backend, one list for the villa 
 
 ### Staff logins
 
-A manager makes logins in the backend, under Logins. They can type a password of at least 10 characters, or leave it empty and the system makes up a long random one. The made-up kind is safer: a typed password is stored with a salt and a slow hash, but only as slow as the free Cloudflare plan allows (`ROUNDS` in `src/lib/staff.ts`; raise it on the paid plan). Changing `OWNER_PASSWORD` signs everyone out.
+Logins are made in the backend, under Logins. You can type a password of at least 10 characters, or leave it empty and the system makes up a long random one. The made-up kind is safer: a typed password is stored with a salt and a slow hash, but only as slow as the free Cloudflare plan allows (`ROUNDS` in `src/lib/staff.ts`; raise it on the paid plan). Changing `OWNER_PASSWORD` signs everyone out.
+
+Everyone but the owner is in a group, and the group decides what they can see and do. The owner makes groups under Groups and ticks each permission by itself. Managers, Front desk, Housekeeping, and Kitchen and pool come ready-made, and can be changed too. A change counts from the next page someone opens.
+
+- The permissions are listed in `src/lib/permissions.ts`, with how to add one.
+- Every page and action asks for its permission with `requireStaff` (`src/app/staff/session.ts`). Hiding a button is only for looks.
+- Someone who may make logins can only hand out groups, and change people, that can do no more than they can. Only the owner changes groups.
 
 ## Putting it online
 
@@ -156,26 +162,26 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Calendar | Every room and night. Draw over empty nights to add a booking or close the room, click a booking to see it, or drag it to another room or other dates |
 | Bookings | Every hotel booking, by where it stands. The search at the top of each page ends here |
 | Guests | One profile for each person, with their stays, likes and special days. Merges double profiles, and exports or deletes what we know about a guest |
-| Discount codes | Codes for the villa and for the hotel (managers) |
-| Emails | Emails around a stay, and news to people who agreed (managers) |
+| Discount codes | Codes for the villa and for the hotel |
+| Emails | Emails around a stay, and news to people who agreed |
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
 | Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
 | Orders | Food and drinks for guests in the house. Staff order on a phone, the kitchen and the bar see it, and it goes on the room bill |
 | Repairs | Faults, with a photo |
-| Rooms | Room types, rooms and the opening date (managers) |
-| Rates | Peak, off-peak and own prices, longer stays, terms (managers) |
-| Close the day | The day's income and payments, compared with the cash and with Stripe (managers) |
-| Reports | Rooms sold, average price, income, taxes and payments by month, with a download (managers) |
-| Guest register | Everyone written down at check-in, with a download for the authorities (managers) |
-| Settings | Extras and their prices, taxes, invoice details, how long to keep passport details (managers) |
+| Rooms | Room types, rooms and the opening date |
+| Rates | Peak, off-peak and own prices, longer stays, terms |
+| Close the day | The day's income and payments, compared with the cash and with Stripe |
+| Reports | Rooms sold, average price, income, taxes and payments by month, with a download |
+| Guest register | Everyone written down at check-in, with a download for the authorities |
+| Settings | Extras and their prices, taxes, invoice details, how long to keep passport details |
+| Groups | What each group of staff can see and do (only the owner) |
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
 
 Every page starts with `Bar`, which has the menu, the search and the new booking button (`src/components/staff/bar.tsx`). On a phone the menu moves to the bottom. The look is in `src/styles/staff.css`, where a booking has the same colour on the calendar and in the lists. The calendar itself is `src/components/staff/board.tsx`.
 
-A housekeeping login only opens Housekeeping and Repairs, and sees no guest names. A kitchen and pool login only opens Orders.
 
-The menu, extras, taxes and invoice details are placeholders. Invoices say "Sample" until a manager ticks in Settings that the accountant has confirmed them.
+The menu, extras, taxes and invoice details are placeholders. Invoices say "Sample" until someone ticks in Settings that the accountant has confirmed them.
 
 How it fits together:
 
@@ -187,7 +193,7 @@ How it fits together:
 
 ### When the internet is down
 
-The desk list at `/staff/list` has the guests in the hotel, arrivals for four days, rooms, open bills and empty lines to write on. While any backend page is open, the browser of a manager or front desk login saves a copy every half hour (`src/components/staff/save-desk-list.tsx`). When a page can't be reached, `public/staff/sw.js` shows that copy instead. Signing out deletes it. It has names and phone numbers, but no passports.
+The desk list at `/staff/list` has the guests in the hotel, arrivals for four days, rooms, open bills and empty lines to write on. While any backend page is open, the browser of someone who may see bookings saves a copy every half hour (`src/components/staff/save-desk-list.tsx`). When a page can't be reached, `public/staff/sw.js` shows that copy instead. Signing out deletes it. It has names and phone numbers, but no passports.
 
 Afterwards, staff can enter stays that began up to three days ago.
 

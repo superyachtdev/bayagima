@@ -27,7 +27,7 @@ const NO_RESEND = "Resend isn’t set up yet, so no emails can go out.";
 const NO_OFFER = "There is no such offer, or it has ended.";
 
 export async function saveStayEmails(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("emails");
   const input = z
     .object({
       mailBefore: ticked,
@@ -70,7 +70,7 @@ export async function saveStayEmails(_: Result, form: FormData): Promise<Result>
 }
 
 export async function changeOffer(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("discounts");
   const input = z
     .object({
       place: z.enum([VILLA, HOTEL]).default(HOTEL),
@@ -95,7 +95,7 @@ export async function changeOffer(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function sendMailing(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("emails");
   const input = z
     .object({
       audience: z.enum(["agreed", "returning", "opening"]),
@@ -138,7 +138,7 @@ export async function sendMailing(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function haltMailing(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("emails");
   const id = Id.safeParse(form.get("id"));
   if (!id.success) return no("That didn’t work. Please try again.");
   const db = getDb();

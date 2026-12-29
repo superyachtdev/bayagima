@@ -46,7 +46,7 @@ const GONE = "That booking no longer exists.";
 const MOST_PEOPLE = 12;
 
 export async function checkGuestIn(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("check-in");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
   const people: Person[] = [];
@@ -91,10 +91,10 @@ export async function checkGuestIn(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function checkGuestOut(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("check-in");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
-  const letOwe = who.role === "manager" && form.get("owe") === "on";
+  const letOwe = who.can.includes("leave-owing") && form.get("owe") === "on";
   const db = getDb();
   // All bills together can be even while one is not.
   const { bills } = await readBills(db, stay.booking);
@@ -109,7 +109,7 @@ export async function checkGuestOut(_: Result, form: FormData): Promise<Result> 
 }
 
 export async function undoLast(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("check-in");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
   const db = getDb();
@@ -122,7 +122,7 @@ export async function undoLast(_: Result, form: FormData): Promise<Result> {
 // ---------------------------------------------------------------- what is on a bill
 
 export async function addExtra(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("bills");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
   const fields = Object.fromEntries(form);
@@ -158,7 +158,7 @@ export async function addExtra(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function giveDiscount(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("bill-discounts");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
   const input = z
@@ -177,7 +177,7 @@ export async function giveDiscount(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function removeLine(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("bills");
   const stay = await stayOf(form);
   const line = Id.safeParse(form.get("line"));
   if (!stay || !line.success) return no(GONE);
@@ -193,7 +193,7 @@ export async function removeLine(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function splitBill(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("bills");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
   const input = z
@@ -214,7 +214,7 @@ export async function splitBill(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function saveBillName(_: Result, form: FormData): Promise<Result> {
-  await requireStaff();
+  await requireStaff("bills");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
   const input = z
@@ -228,7 +228,7 @@ export async function saveBillName(_: Result, form: FormData): Promise<Result> {
 // ---------------------------------------------------------------- money
 
 export async function recordPayment(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("payments");
   const input = z
     .object({
       bill: Bill,
@@ -248,7 +248,9 @@ export async function recordPayment(_: Result, form: FormData): Promise<Result> 
 
   if (method === "stripe") {
     // Money only comes in through Stripe on the website. Going back, Stripe has to send it.
-    if (way === "in" || who.role !== "manager") return no("Only a manager can refund a card here.");
+    if (way === "in" || !who.can.includes("hotel-refunds")) {
+      return no("Your login can’t refund a card.");
+    }
     stripePayment = booking.stripePayment;
     const services = getServices(db);
     if (!services || !stripePayment || bill !== 1) return no("This was not paid on the website.");
@@ -279,7 +281,7 @@ export async function recordPayment(_: Result, form: FormData): Promise<Result> 
 // ---------------------------------------------------------------- invoices
 
 export async function issueInvoice(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("invoices");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
   const input = z
@@ -306,7 +308,7 @@ export async function issueInvoice(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function cancelInvoice(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("invoices");
   const input = z.object({ number: Id, why: Name }).safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please write why.");
   const db = getDb();
@@ -322,7 +324,7 @@ export async function cancelInvoice(_: Result, form: FormData): Promise<Result> 
 
 /** Emails an invoice to the guest, as often as they ask. */
 export async function sendInvoice(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("invoices");
   const input = z
     .object({ number: z.coerce.number().int().positive(), to: z.string().trim().pipe(z.email()) })
     .safeParse(Object.fromEntries(form));
@@ -344,7 +346,7 @@ export async function sendInvoice(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function saveInvoiceSettings(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("settings");
   const number = z.coerce.number();
   const input = z
     .object({
@@ -384,7 +386,7 @@ export async function saveInvoiceSettings(_: Result, form: FormData): Promise<Re
 }
 
 export async function saveExtra(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("settings");
   const db = getDb();
   const id = Id.safeParse(form.get("id"));
   if (id.success && form.get("do") === "remove") {

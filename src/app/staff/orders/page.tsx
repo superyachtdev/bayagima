@@ -27,7 +27,7 @@ const time = (at: Date) =>
 
 /** What the kitchen and the bar have to make, and what has to be brought to guests. */
 export default async function OrdersPage({ searchParams }: PageProps<"/staff/orders">) {
-  const who = await requireStaff("service");
+  const who = await requireStaff("orders");
   const kind = z
     .enum(["food", "drinks"])
     .optional()

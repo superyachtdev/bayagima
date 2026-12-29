@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { markRate, saveRates, saveSeason, saveTerms } from "../actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head, Tabs } from "@/components/staff/head";
+import { MaybeLink } from "@/components/staff/maybe-link";
 import { MonthDay } from "@/components/staff/month-day";
 import { RateCalendar } from "@/components/staff/rate-calendar";
 import { ResultForm } from "@/components/staff/result-form";
@@ -20,7 +20,7 @@ const plain = (cents: number) => (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2
 
 /** The villa's rates, or one hotel room type's with `?room=`. `?room=hotel` is the first of them. */
 export default async function RatesPage({ searchParams }: PageProps<"/staff/rates">) {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("hotel-rates", "villa-rates");
   const wanted = (await searchParams).room;
   const hotel = wanted ? await readRoomTypes(getDb(), HOTEL) : [];
   const found = wanted
@@ -29,6 +29,9 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
       : hotel.find((type) => type.room.id === wanted)
     : await readRoomType(getDb(), VILLA);
   if (!found) notFound();
+  if (!who.can.includes(found.room.id === VILLA ? "villa-rates" : "hotel-rates")) {
+    redirect(found.room.id === VILLA ? "/staff/rates?room=hotel" : "/staff/rates");
+  }
   const { room, rates } = found;
   const isVilla = room.id === VILLA;
   const thisRoom = <input type="hidden" name="room" value={room.id} />;
@@ -180,7 +183,11 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
           {!isVilla && (
             <p>
               Guests pay a {rates.servicePercent}% service charge on top of these prices, as its own
-              line. Change it under <Link href="/staff/settings">Settings</Link>.
+              line. Change it under{" "}
+              <MaybeLink href={who.can.includes("settings") && "/staff/settings"}>
+                Settings
+              </MaybeLink>
+              .
             </p>
           )}
         </section>

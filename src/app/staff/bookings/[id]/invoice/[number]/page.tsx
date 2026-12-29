@@ -28,7 +28,7 @@ const date = (day: Day) =>
 export default async function InvoicePage({
   params,
 }: PageProps<"/staff/bookings/[id]/invoice/[number]">) {
-  const who = await requireStaff();
+  const who = await requireStaff("bookings");
   const { id, number } = await params;
   const found = await readInvoice(getDb(), Number(number) || 0);
   if (!found || found.invoice.bookingId !== id) notFound();
@@ -67,14 +67,22 @@ export default async function InvoicePage({
           </Link>
           <PrintButton />
         </div>
-        <ResultForm action={sendInvoice} className="row no-print">
-          <input type="hidden" name="number" value={invoice.number} />
-          <label>
-            Email it to
-            <input name="to" type="email" required maxLength={254} defaultValue={booking?.email} />
-          </label>
-          <button className="plain">Send</button>
-        </ResultForm>
+        {who.can.includes("invoices") && (
+          <ResultForm action={sendInvoice} className="row no-print">
+            <input type="hidden" name="number" value={invoice.number} />
+            <label>
+              Email it to
+              <input
+                name="to"
+                type="email"
+                required
+                maxLength={254}
+                defaultValue={booking?.email}
+              />
+            </label>
+            <button className="plain">Send</button>
+          </ResultForm>
+        )}
         {credit && (
           <p className="bad no-print">
             This invoice was cancelled with{" "}

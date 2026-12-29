@@ -9,7 +9,7 @@ import { readSettings } from "@/lib/hotel-settings";
 
 /** The closed days of a month, one row each, for a spreadsheet. */
 export async function GET(request: NextRequest) {
-  await requireStaff("manager");
+  await requireStaff("reports");
   const month = Month.safeParse(request.nextUrl.searchParams.get("month"));
   if (!month.success) return new Response("Which month?", { status: 400 });
   const db = getDb();

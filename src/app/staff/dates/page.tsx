@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Villa dates" };
 const MONTHS = 6;
 
 export default async function DatesPage() {
-  const who = await requireStaff();
+  const who = await requireStaff("villa-dates");
   const db = getDb();
   await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
 

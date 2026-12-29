@@ -15,7 +15,7 @@ const time = (at: Date) =>
   at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
 
 export default async function RepairsPage() {
-  const who = await requireStaff("housekeeping");
+  const who = await requireStaff("repairs");
   const db = getDb();
   const [{ types }, { open, fixed }] = await Promise.all([readHotel(db), readRepairs(db)]);
 

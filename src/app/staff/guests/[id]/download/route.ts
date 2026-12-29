@@ -5,7 +5,7 @@ import { log } from "@/lib/staff";
 
 /** Everything we keep about one guest, for when they ask. */
 export async function GET(_: Request, { params }: RouteContext<"/staff/guests/[id]/download">) {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("guest-delete");
   const db = getDb();
   const everything = await exportGuest(db, (await params).id);
   if (!everything) return new Response("That guest no longer exists.", { status: 404 });

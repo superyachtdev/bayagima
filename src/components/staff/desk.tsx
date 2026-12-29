@@ -11,12 +11,12 @@ type Props = {
   people: Person[];
   room: RoomToday | undefined;
   settled: boolean;
-  manager: boolean;
+  mayOwe: boolean;
   today: Day;
 };
 
 /** Checking a guest in and out. */
-export function Desk({ booking: b, people, room, settled, manager, today }: Props) {
+export function Desk({ booking: b, people, room, settled, mayOwe, today }: Props) {
   const day = (d: Day) => formatDay(d, { weekday: "long", day: "numeric", month: "long" });
   const time = (at: Date) =>
     at.toLocaleString("en-GB", {
@@ -82,14 +82,14 @@ export function Desk({ booking: b, people, room, settled, manager, today }: Prop
               back on sale. The price stays, so change it first if you agreed on less.
             </p>
           )}
-          {!settled && !manager && <p>Settle the bills below first.</p>}
-          {!settled && manager && (
+          {!settled && !mayOwe && <p>Settle the bills below first.</p>}
+          {!settled && mayOwe && (
             <label className="tick">
               <input type="checkbox" name="owe" />
               Let them leave with an open bill
             </label>
           )}
-          <button disabled={!settled && !manager}>Check out</button>
+          <button disabled={!settled && !mayOwe}>Check out</button>
         </ResultForm>
       )}
       {(b.leftAt ? b.endsOn >= today : b.startsOn === today) && (

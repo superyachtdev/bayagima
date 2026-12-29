@@ -28,7 +28,7 @@ import { inTestMode } from "@/lib/stripe";
 export const metadata: Metadata = { title: "Villa bookings" };
 
 export default async function BookingsPage() {
-  const who = await requireStaff();
+  const who = await requireStaff("villa-bookings");
   const db = getDb();
   const services = getServices(db);
   if (services) await releaseOldHolds(services);
@@ -129,7 +129,7 @@ export default async function BookingsPage() {
         {upcoming.length === 0 && <p className="card none">No bookings from the website yet.</p>}
         {upcoming.map((b) => (
           <Card key={b.id} booking={b} clash={clashing.has(b.id)}>
-            {who.role === "manager" && <Cancel booking={b} today={today} />}
+            {who.can.includes("villa-refunds") && <Cancel booking={b} today={today} />}
           </Card>
         ))}
 

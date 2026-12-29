@@ -8,6 +8,7 @@ import { Icon } from "./icon";
 import { ResultForm } from "./result-form";
 import { State, type Look } from "./state";
 import { addDays, formatDay, nightsBetween, type Day } from "@/lib/dates";
+import type { Permission } from "@/lib/permissions";
 import { countNights, money } from "@/lib/rates";
 import { barOnTimeline } from "@/lib/rooms";
 
@@ -33,7 +34,7 @@ export type BoardStay = {
 };
 type BoardRoom = { key: string; name: string; cleaning: "dirty" | "clean" | "checked" };
 type Type = { id: string; name: string; free: number[]; prices: number[]; rooms: BoardRoom[] };
-type Props = { today: Day; days: Day[]; types: Type[]; stays: BoardStay[] };
+type Props = { can: Permission[]; today: Day; days: Day[]; types: Type[]; stays: BoardStay[] };
 
 /** Nights that someone marks in an empty row, by their number in the calendar. */
 type Pick = { room: string; first: number; last: number };
@@ -51,9 +52,12 @@ const CLEAN = { dirty: "to clean", clean: "clean", checked: "ready" };
 const STILL = 5;
 
 const short = (day: Day) => formatDay(day, { weekday: "short", day: "numeric", month: "short" });
-const canMove = (s: BoardStay) => s.look === "confirmed" || s.look === "in" || s.look === "closed";
+const canMove = (s: BoardStay, can: Permission[]) =>
+  s.look === "closed"
+    ? can.includes("close-rooms")
+    : (s.look === "confirmed" || s.look === "in") && can.includes("book");
 
-export function Board({ today, days, types, stays }: Props) {
+export function Board({ can, today, days, types, stays }: Props) {
   const router = useRouter();
   const [side, setSide] = useState<Side | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -69,8 +73,10 @@ export function Board({ today, days, types, stays }: Props) {
   const nameOf = (key: string) => rooms.find((r) => r.key === key)?.name ?? "";
   const taken = (room: string, day: Day) =>
     stays.some((s) => s.room === room && s.start <= day && day < s.end);
+  const mayBook = can.includes("book");
+  const mayClose = can.includes("close-rooms");
   const isFree = (room: string, i: number) =>
-    i >= 0 && i < count && days[i] >= today && !taken(room, days[i]);
+    (mayBook || mayClose) && i >= 0 && i < count && days[i] >= today && !taken(room, days[i]);
 
   const close = () => {
     setSide(null);
@@ -119,7 +125,7 @@ export function Board({ today, days, types, stays }: Props) {
 
   const startMove = (event: React.PointerEvent<HTMLAnchorElement>, stay: BoardStay) => {
     dragged.current = false;
-    if (event.button !== 0 || event.pointerType !== "mouse" || !canMove(stay)) return;
+    if (event.button !== 0 || event.pointerType !== "mouse" || !canMove(stay, can)) return;
     const { clientX: x, clientY: y } = event;
     const width = event.currentTarget.parentElement!.clientWidth / count;
     let now: Move = { stay, room: stay.room, shift: 0 };
@@ -188,9 +194,11 @@ export function Board({ today, days, types, stays }: Props) {
               </Link>
             ))}
           </span>
-          <button type="button" className="plain" onClick={() => open({ show: "close" })}>
-            Close a room
-          </button>
+          {mayClose && (
+            <button type="button" className="plain" onClick={() => open({ show: "close" })}>
+              Close a room
+            </button>
+          )}
         </div>
       </div>
 
@@ -332,10 +340,11 @@ export function Board({ today, days, types, stays }: Props) {
       {side && (side.show !== "stay" || stay) && (
         <Panel key={JSON.stringify(side)} close={close}>
           {side.show === "stay" && stay && (
-            <StayCard stay={stay} room={nameOf(stay.room)} today={today} />
+            <StayCard can={can} stay={stay} room={nameOf(stay.room)} today={today} />
           )}
           {side.show === "pick" && (
             <PickCard
+              can={can}
               room={side.pick.room}
               name={nameOf(side.pick.room)}
               arrive={days[side.pick.first]}
@@ -400,7 +409,9 @@ function Panel({ close, children }: { close: () => void; children: React.ReactNo
   );
 }
 
-function StayCard({ stay: s, room, today }: { stay: BoardStay; room: string; today: Day }) {
+type StayProps = { can: Permission[]; stay: BoardStay; room: string; today: Day };
+
+function StayCard({ can, stay: s, room, today }: StayProps) {
   const href = `/staff/bookings/${s.id}`;
   const isClosed = s.look === "closed";
   const say = (cents: number) => money(cents, s.currency);
@@ -439,21 +450,24 @@ function StayCard({ stay: s, room, today }: { stay: BoardStay; room: string; tod
         )}
       </dl>
       <div className="turns">
-        {s.look === "confirmed" && s.arrive <= today && today <= s.leave && (
-          <Link href={`${href}#desk`} className="as-button">
-            Check in
-          </Link>
-        )}
-        {s.look === "in" && s.leave <= today && (
+        {can.includes("check-in") &&
+          s.look === "confirmed" &&
+          s.arrive <= today &&
+          today <= s.leave && (
+            <Link href={`${href}#desk`} className="as-button">
+              Check in
+            </Link>
+          )}
+        {can.includes("check-in") && s.look === "in" && s.leave <= today && (
           <Link href={`${href}#desk`} className="as-button">
             Check out
           </Link>
         )}
         <Link href={href} className="as-button plain">
-          {isClosed ? "Change or open again" : "Open the booking"}
+          {isClosed && can.includes("close-rooms") ? "Change or open again" : "Open the booking"}
         </Link>
       </div>
-      {canMove(s) && <small>Drag it on the calendar to change the room or the dates.</small>}
+      {canMove(s, can) && <small>Drag it on the calendar to change the room or the dates.</small>}
     </>
   );
 }
@@ -475,35 +489,41 @@ const Line = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 );
 
-type PickProps = { room: string; name: string; arrive: Day; leave: Day };
+type PickProps = { can: Permission[]; room: string; name: string; arrive: Day; leave: Day };
 
-function PickCard({ room, name, arrive, leave }: PickProps) {
+function PickCard({ can, room, name, arrive, leave }: PickProps) {
   return (
     <>
       <h2>{name}</h2>
       <p>
         {short(arrive)} to {short(leave)}, {countNights(nightsBetween(arrive, leave))}
       </p>
-      <div className="turns">
-        <Link
-          href={`/staff/bookings/new?room=${room}&arrive=${arrive}&leave=${leave}`}
-          className="as-button"
-        >
-          <Icon name="plus" /> New booking
-        </Link>
-      </div>
-      <h3>Or close the room</h3>
-      <p>For repairs or our own use. Nobody can book it on these nights.</p>
-      <ResultForm action={closeRoomFor}>
-        <input type="hidden" name="room" value={room} />
-        <input type="hidden" name="first" value={arrive} />
-        <input type="hidden" name="last" value={addDays(leave, -1)} />
-        <label>
-          Why
-          <input name="why" maxLength={200} />
-        </label>
-        <button className="plain">Close the room</button>
-      </ResultForm>
+      {can.includes("book") && (
+        <div className="turns">
+          <Link
+            href={`/staff/bookings/new?room=${room}&arrive=${arrive}&leave=${leave}`}
+            className="as-button"
+          >
+            <Icon name="plus" /> New booking
+          </Link>
+        </div>
+      )}
+      {can.includes("close-rooms") && (
+        <>
+          <h3>Close the room</h3>
+          <p>For repairs or our own use. Nobody can book it on these nights.</p>
+          <ResultForm action={closeRoomFor}>
+            <input type="hidden" name="room" value={room} />
+            <input type="hidden" name="first" value={arrive} />
+            <input type="hidden" name="last" value={addDays(leave, -1)} />
+            <label>
+              Why
+              <input name="why" maxLength={200} />
+            </label>
+            <button className="plain">Close the room</button>
+          </ResultForm>
+        </>
+      )}
     </>
   );
 }

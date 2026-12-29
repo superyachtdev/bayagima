@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Id, Money, Nights, no, Period, Price, yes, type Result } from "./forms";
-import { requireStaff, SESSION_COOKIE } from "./session";
+import { requireOwner, requireStaff, SESSION_COOKIE } from "./session";
 import { getDb } from "@/db";
 import { bookings, calendarBlocks } from "@/db/schema";
 import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
@@ -15,18 +15,26 @@ import { cancelBooking, describeStay, nameOf, readBooking } from "@/lib/bookings
 import { formatDay } from "@/lib/dates";
 import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
+import { complete } from "@/lib/permissions";
 import { markNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
 import {
   addStaff,
   log,
   LONGEST_PASSWORD,
+  removeGroup,
   removeStaff,
+  mayManage,
+  readGroups,
+  readStaffMember,
+  moveToGroup,
   resetPassword,
   SESSION_SECONDS,
   SHORTEST_PASSWORD,
   signIn,
   signOut,
+  writeGroup,
+  type StaffMember,
 } from "@/lib/staff";
 
 // ---------------------------------------------------------------- signing in
@@ -63,7 +71,7 @@ export async function leave(): Promise<void> {
 // ---------------------------------------------------------------- bookings
 
 export async function cancel(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("hotel-refunds", "villa-refunds");
   const input = z
     .object({
       id: z.uuid(),
@@ -75,6 +83,9 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
 
   const db = getDb();
   const { id, refund, by } = input.data;
+  const asked = await readBooking(db, id);
+  const needs = asked?.roomTypeId === VILLA ? "villa-refunds" : "hotel-refunds";
+  if (!asked || !who.can.includes(needs)) return no("Your login can’t cancel this booking.");
   let done: { byHand: number } | null;
   try {
     const stripe = getServices(db)?.stripe ?? null;
@@ -98,14 +109,17 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
 
 // ---------------------------------------------------------------- rates
 
-/** The room type that a rates form is about. */
-const roomOf = (form: FormData) =>
-  readRoomType(getDb(), String(form.get("room") ?? "")).catch(() => null);
+/** The room type that a rates form is about, if this person may change its rates. */
+async function roomOf(form: FormData, who: StaffMember) {
+  const found = await readRoomType(getDb(), String(form.get("room") ?? "")).catch(() => null);
+  if (!found) return null;
+  return who.can.includes(found.room.id === VILLA ? "villa-rates" : "hotel-rates") ? found : null;
+}
 
 export async function saveRates(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
-  const found = await roomOf(form);
-  if (!found) return no("That room type no longer exists.");
+  const who = await requireStaff("hotel-rates", "villa-rates");
+  const found = await roomOf(form, who);
+  if (!found) return no("That room type can’t be changed with your login.");
   const input = z
     .object({
       offPeak: Price,
@@ -150,9 +164,9 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function saveSeason(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
-  const found = await roomOf(form);
-  if (!found) return no("That room type no longer exists.");
+  const who = await requireStaff("hotel-rates", "villa-rates");
+  const found = await roomOf(form, who);
+  if (!found) return no("That room type can’t be changed with your login.");
   // 2028 is a leap year, so 29 February is fine.
   const read = (name: string) =>
     z.iso.date().safeParse(`2028-${form.get(`${name}-month`)}-${form.get(`${name}-day`)}`);
@@ -171,9 +185,9 @@ export async function saveSeason(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function markRate(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
-  const found = await roomOf(form);
-  if (!found) return no("That room type no longer exists.");
+  const who = await requireStaff("hotel-rates", "villa-rates");
+  const found = await roomOf(form, who);
+  if (!found) return no("That room type can’t be changed with your login.");
   const { room } = found;
   const fields = Object.fromEntries(form);
   const period = Period.safeParse(fields);
@@ -204,9 +218,9 @@ export async function markRate(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function saveTerms(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
-  const found = await roomOf(form);
-  if (!found) return no("That room type no longer exists.");
+  const who = await requireStaff("hotel-rates", "villa-rates");
+  const found = await roomOf(form, who);
+  if (!found) return no("That room type can’t be changed with your login.");
   const terms = String(form.get("terms") ?? "").trim();
   const bookable = form.get("bookable") === "on";
   if (terms.length > 2000) return no("Please keep the terms under 2,000 characters.");
@@ -222,7 +236,7 @@ export async function saveTerms(_: Result, form: FormData): Promise<Result> {
 // ---------------------------------------------------------------- blocked dates
 
 export async function blockDates(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("villa-dates");
   const period = Period.safeParse(Object.fromEntries(form));
   if (!period.success) return no("Please choose the first and the last night.");
   const { start, end } = period.data;
@@ -245,7 +259,7 @@ export async function blockDates(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function unblockDates(form: FormData): Promise<void> {
-  const who = await requireStaff();
+  const who = await requireStaff("villa-dates");
   const db = getDb();
   const [freed] = await db
     .delete(calendarBlocks)
@@ -256,7 +270,7 @@ export async function unblockDates(form: FormData): Promise<void> {
 }
 
 export async function readAirbnbNow(): Promise<void> {
-  await requireStaff();
+  await requireStaff("villa-dates");
   await syncVillaCalendar(getDb(), process.env.AIRBNB_ICAL_URL, new Date(), 10_000);
   refresh();
 }
@@ -272,8 +286,23 @@ const Typed = z
   .refine((p) => !p || (p.length >= SHORTEST_PASSWORD && p.length <= LONGEST_PASSWORD));
 const BAD_LENGTH = `Use at least ${SHORTEST_PASSWORD} characters for the password, or leave it empty.`;
 
+const TOO_MUCH = "Only the owner can do that, because that group can do more than yours.";
+
+/** The group, if this person may put someone in it. Nobody can hand out more than they have. */
+async function groupFor(who: StaffMember, id: number) {
+  const group = (await readGroups(getDb())).find((g) => g.id === id);
+  return group && mayManage(who, group.can) ? group : null;
+}
+
+/** The person a form is about, if they can do no more than the one who is asking. */
+async function personFor(who: StaffMember, form: FormData) {
+  const id = Id.safeParse(form.get("id"));
+  const person = id.success ? await readStaffMember(getDb(), id.data) : null;
+  return person && mayManage(who, person.can) ? person : null;
+}
+
 export async function newLogin(_: LoginResult, form: FormData): Promise<LoginResult> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("logins");
   const input = z
     .object({
       name: z.string().trim().min(1).max(80),
@@ -282,39 +311,83 @@ export async function newLogin(_: LoginResult, form: FormData): Promise<LoginRes
         .trim()
         .toLowerCase()
         .regex(/^[a-z0-9._-]{2,40}$/),
-      role: z.enum(["manager", "staff", "housekeeping", "service"]),
+      groupId: Id,
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Use only letters, numbers, dots and dashes in the username.");
   const typed = Typed.safeParse(form.get("password") ?? "");
   if (!typed.success) return no(BAD_LENGTH);
   const db = getDb();
+  const group = await groupFor(who, input.data.groupId);
+  if (!group) return no(TOO_MUCH);
   const password = await addStaff(db, input.data, typed.data);
   if (!password) return no("That username is already in use.");
-  const { name, username, role } = input.data;
-  await log(db, who, `Made a ${role} login for ${name} (${username})`);
+  const { name, username } = input.data;
+  await log(db, who, `Made a login for ${name} (${username}), in the group ${group.name}`);
   refresh();
   return { ok: true, message: `Give these to ${name}.`, username, password };
 }
 
 export async function newPassword(_: LoginResult, form: FormData): Promise<LoginResult> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("logins");
   const typed = Typed.safeParse(form.get("password") ?? "");
   if (!typed.success) return no(BAD_LENGTH);
   const db = getDb();
-  const password = await resetPassword(db, Id.parse(form.get("id")), typed.data);
+  const person = await personFor(who, form);
+  if (!person) return no(TOO_MUCH);
+  const { username } = person;
+  const password = await resetPassword(db, person.id, typed.data);
   if (!password) return no("That login can’t be changed here.");
-  const username = String(form.get("username") ?? "");
   await log(db, who, `Changed the password of ${username}`);
   return { ok: true, message: "The old password no longer works.", username, password };
 }
 
 export async function removeLogin(form: FormData): Promise<void> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("logins");
   const db = getDb();
-  const id = Id.parse(form.get("id"));
-  if (id === who.id) return;
-  await removeStaff(db, id);
-  await log(db, who, `Removed the login ${String(form.get("username") ?? "")}`);
+  const person = await personFor(who, form);
+  if (!person || person.id === who.id) return;
+  await removeStaff(db, person.id);
+  await log(db, who, `Removed the login ${person.username}`);
   refresh();
+}
+
+/** Moves someone to another group. It counts from the next page they open. */
+export async function changeGroup(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("logins");
+  const person = await personFor(who, form);
+  const groupId = Id.safeParse(form.get("groupId"));
+  const group = groupId.success ? await groupFor(who, groupId.data) : null;
+  if (!person || !group) return no(TOO_MUCH);
+  if (person.id === who.id) return no("You can’t change your own group.");
+  const db = getDb();
+  await moveToGroup(db, person.id, group.id);
+  await log(db, who, `Moved ${person.username} to the group ${group.name}`);
+  return yes(`${person.name} is now in ${group.name}.`);
+}
+
+// ---------------------------------------------------------------- groups
+
+export async function saveGroup(_: Result, form: FormData): Promise<Result> {
+  const who = await requireOwner();
+  const name = z.string().trim().min(2).max(40).safeParse(form.get("name"));
+  if (!name.success) return no("Please give the group a name.");
+  const can = complete(form.getAll("can").map(String));
+  if (can.length === 0) return no("Please tick at least one thing this group can do.");
+  const db = getDb();
+  const id = Id.safeParse(form.get("id"));
+  const saved = await writeGroup(db, id.success ? id.data : null, { name: name.data, can });
+  if (!saved) return no("There is another group with that name.");
+  await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}: ${can.join(", ")}`);
+  if (!id.success) redirect(`/staff/groups?group=${saved}`);
+  return yes("Saved. It counts from the next page they open.");
+}
+
+export async function deleteGroup(_: Result, form: FormData): Promise<Result> {
+  const who = await requireOwner();
+  const db = getDb();
+  const name = await removeGroup(db, Id.parse(form.get("id")));
+  if (!name) return no("Someone is still in this group. Move them to another one first.");
+  await log(db, who, `Deleted the group ${name}`);
+  redirect("/staff/groups");
 }
