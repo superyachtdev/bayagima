@@ -256,7 +256,7 @@ export function cancelledForGuest(b: Booking, url: string): Email {
     subject: `${testMark()}Cancelled: your stay at ${site.name}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
     ...write({
       title: "Your booking is cancelled",
-      intro: `${oneLine(b.name)}, you cancelled this stay. We sent the refund to the card you paid with. Banks can take a week or two to show it.`,
+      intro: `${oneLine(b.name)}, you cancelled this stay. Your refund goes to the card you paid with. It can take a week or two to show there, and your booking page says when it has been sent.`,
       facts: [
         ["Booking reference", b.reference],
         ...stayFacts(b, b.roomTypeId === VILLA),
@@ -276,7 +276,7 @@ export function cancelledForUs(b: Booking, room: string, url: string, to: string
     subject: `${testMark()}Cancelled: ${room}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
     ...write({
       title: "A guest cancelled",
-      intro: `${oneLine(b.name)} cancelled ${room} on the website. The refund is on its way and the dates are open again.`,
+      intro: `${oneLine(b.name)} cancelled ${room} on the website. The dates are open again. Stripe takes the refund from your balance there. If that is too low, the refund waits, and the backend tells you.`,
       facts: [
         ["Booking reference", b.reference],
         ...stayFacts(b, isVilla),
@@ -295,7 +295,7 @@ export function cancelledForUs(b: Booking, room: string, url: string, to: string
 const moneyBack = (b: Booking): [string, string][] => [
   ["Paid", money(b.paidCents, b.currency)],
   ["Card payment fee", money(b.paidCents - b.refundedCents, b.currency)],
-  ["Refunded", money(b.refundedCents, b.currency)],
+  ["Refund", money(b.refundedCents, b.currency)],
 ];
 
 /** A few days before a hotel guest arrives. `words` is what the manager wrote. */

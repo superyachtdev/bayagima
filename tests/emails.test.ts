@@ -157,7 +157,7 @@ describe("booking emails", () => {
     expect(sent.map((s) => s.email.to[0]).sort()).toEqual(["guest@example.com", "us@villa.example"]);
     for (const { email } of sent) {
       expect(email.subject).toContain("Cancelled");
-      expect(email.text).toContain(`Refunded: ${money(refundCents, "usd")}`);
+      expect(email.text).toContain(`Refund: ${money(refundCents, "usd")}`);
     }
   });
 

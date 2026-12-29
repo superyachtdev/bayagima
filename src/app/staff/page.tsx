@@ -5,6 +5,7 @@ import { Bar } from "@/components/staff/bar";
 import { Fact } from "@/components/staff/fact";
 import { Head } from "@/components/staff/head";
 import { State } from "@/components/staff/state";
+import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Tile } from "@/components/staff/tile";
 import { Cancel } from "@/components/staff/cancel";
 import { getDb } from "@/db";
@@ -115,6 +116,7 @@ export default async function BookingsPage() {
           </p>
         )}
 
+        <StuckRefunds />
         {!emailSettings() && (
           <p className="bad">
             Booking emails are off. Add Resend’s key in Cloudflare, as RESEND_API_KEY.

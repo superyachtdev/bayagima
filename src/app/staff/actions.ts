@@ -18,6 +18,7 @@ import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
 import { markNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
+import { readRefundState } from "@/lib/refunds";
 import {
   addStaff,
   log,
@@ -109,9 +110,15 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
   const booking = (await readBooking(db, id))!;
   const refunded = money(booking.refundedCents, booking.currency);
   await log(db, who, `Cancelled ${booking.reference} and refunded ${refunded}`);
-  if (done.byHand === 0) return yes(`Cancelled. Refunded: ${refunded}.`);
+  const services = getServices(db);
+  const state = services && (await readRefundState(services.stripe, booking).catch(() => null));
+  const held =
+    state === "waiting"
+      ? " Stripe is holding the card refund, usually because your balance there is too low. Add money to the balance in Stripe, or the refund fails after 45 days."
+      : "";
+  if (done.byHand === 0) return yes(`Cancelled. Refund: ${refunded}.${held}`);
   const byHand = money(done.byHand, booking.currency);
-  return yes(`Cancelled. Please give ${byHand} back to the guest yourself, by bank or in cash.`);
+  return yes(`Cancelled. Please give ${byHand} back to the guest yourself, by bank or in cash.${held}`);
 }
 
 // ---------------------------------------------------------------- rates

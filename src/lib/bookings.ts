@@ -477,10 +477,11 @@ export async function refundCard(
   const already = refunded - ours.cents;
   const missing = byCard - already;
   if (missing > 0) {
-    await stripe.refunds.create(
+    const { status } = await stripe.refunds.create(
       { payment_intent: stripePayment, amount: missing },
       { idempotencyKey: key },
     );
+    if (status === "failed" || status === "canceled") throw new Error("The refund failed");
   }
   return Math.max(byCard, already);
 }

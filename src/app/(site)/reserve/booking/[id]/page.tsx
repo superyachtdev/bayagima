@@ -17,6 +17,7 @@ import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
+import { readRefundState } from "@/lib/refunds";
 import { inTestMode, publishableKey } from "@/lib/stripe";
 import pool from "@/photos/pool-and-house-wide.webp";
 
@@ -83,6 +84,10 @@ export default async function BookingPage({
           console.error("Could not read a fee:", nameOf(error));
           return null;
         })
+      : null;
+  const refundState =
+    booking.status === "cancelled" && services
+      ? await readRefundState(services.stripe, booking).catch(() => null)
       : null;
   const chooseAgain = (
     <Link href={isVilla ? "/reserve" : "/reserve/hotel"} className="go">
@@ -284,8 +289,19 @@ export default async function BookingPage({
           <p>
             Your stay from {stay} was cancelled.
             {booking.refundedCents > 0 &&
-              ` We refunded ${money(booking.refundedCents, booking.currency)}.${booking.stripePayment ? " Banks can take a week or two to show it." : ""}`}
+              refundState !== "failed" &&
+              ` Your refund is ${money(booking.refundedCents, booking.currency)}.`}
+            {refundState === "sent" && " We have sent it to your card. Banks can take a week or two to show it."}
+            {refundState === "waiting" &&
+              " Stripe, our payment company, is still processing it. This page tells you when it has been sent."}
           </p>
+          {refundState === "failed" && (
+            <p role="alert">
+              Your refund of {money(booking.refundedCents, booking.currency)} did not go through.
+              Please email <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>{" "}
+              or call {site.phone.label}, so that we can pay you in another way.
+            </p>
+          )}
           {chooseAgain}
         </>
       )}

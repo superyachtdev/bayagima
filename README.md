@@ -85,6 +85,8 @@ Under Rates, next to the terms, managers set until how many days before check-in
 - The dates open here at once, and on Airbnb when it next reads our calendar. The guest and we get an email.
 - Managers can refund less, or tick a box to refund everything when it is our fault. Without the tick, the refund cannot be more than what the guest paid less the fee. Bookings under older terms can always be refunded in full.
 
+Stripe takes refunds from our balance there. If that is too low, for example just after a payout, Stripe holds the refund until the balance covers it, and the refund fails after 45 days. The guest's page, Today and the villa's bookings page say so for refunds that wait or failed (`src/lib/refunds.ts`). A failed refund has to be paid in another way.
+
 The refund itself is converted at that day's rate, so the amount in our own currency can differ a little from what came in.
 
 ### Prices
