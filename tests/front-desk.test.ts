@@ -71,7 +71,15 @@ import {
   setCleaning,
   setFixed,
 } from "@/lib/housekeeping";
-import { cancelLine, moveOrder, placeOrder, readMenu, readOrders } from "@/lib/orders";
+import {
+  cancelLine,
+  moveOrder,
+  placeOrder,
+  readMenu,
+  readOrders,
+  undoOrder,
+  waitingKeys,
+} from "@/lib/orders";
 import { saveRoomType } from "@/lib/rate-store";
 import { taxesInside } from "@/lib/taxes";
 import { readIncome } from "@/lib/income";
@@ -473,6 +481,30 @@ describe("food and drinks", () => {
     const { open, done } = await readOrders(db, NOW);
     expect(open).toEqual([]);
     expect(done[0].lines.map((l) => l.status)).toEqual(["served", "cancelled"]);
+  });
+
+  it("rings only for what is new, for the kitchen and the bar apart", async () => {
+    const id = await arrived();
+    await order(id);
+    const waiting = async (kind?: "food" | "drinks") =>
+      waitingKeys((await readOrders(db, NOW)).open, kind);
+    expect(await waiting()).toEqual(["o1:food", "o1:drinks"]);
+    expect(await waiting("drinks")).toEqual(["o1:drinks"]);
+    await moveOrder(db, "o1", [0], "ready");
+    expect(await waiting()).toEqual(["o1:drinks"]);
+  });
+
+  it("undoes an order that was just sent, but not what is made already", async () => {
+    const id = await arrived();
+    await order(id);
+    await moveOrder(db, "o1", [0], "ready");
+    expect(await undoOrder(db, "o1", "W")).toBe(1);
+    expect(await undoOrder(db, "o1", "W")).toBe(0);
+    expect(await readBooking(db, id)).toMatchObject({ extrasCents: 2400 });
+    expect((await readOrders(db, NOW)).open[0].lines.map((l) => l.status)).toEqual([
+      "ready",
+      "cancelled",
+    ]);
   });
 
   it("does not cancel a line that is on an invoice", async () => {

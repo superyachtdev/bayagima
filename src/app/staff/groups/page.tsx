@@ -72,6 +72,17 @@ export default async function GroupsPage({ searchParams }: PageProps<"/staff/gro
                     : "Nobody is in this group yet. Put people in it under Logins."}
                 </p>
               )}
+              <label className="tick">
+                <input type="checkbox" name="simple" defaultChecked={group?.simple} />
+                <span>
+                  <b>Simple mode</b>
+                  <br />
+                  Big buttons and one step at a time, for the front desk, service and the villa.{" "}
+                  <Link href="/staff/simple" prefetch={false}>
+                    See how it looks
+                  </Link>
+                </span>
+              </label>
               <PermissionList start={group?.can ?? []} />
               <button>{group ? "Save group" : "Make group"}</button>
             </ResultForm>

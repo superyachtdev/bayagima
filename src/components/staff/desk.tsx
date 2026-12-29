@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { checkGuestIn, checkGuestOut, undoLast } from "@/app/staff/desk-actions";
+import { PersonFields } from "./person-fields";
 import { ResultForm } from "./result-form";
 import type { Booking } from "@/lib/bookings";
 import { formatDay, type Day } from "@/lib/dates";
@@ -104,44 +105,10 @@ export function Desk({ booking: b, people, room, settled, mayOwe, today }: Props
 
 function People({ booking: b, people }: { booking: Booking; people: Person[] }) {
   const count = Math.min(Math.max(b.adults + b.children, people.length, 1), 12);
-  return Array.from({ length: count }, (_, i) => {
-    const p = people[i];
-    return (
-      <fieldset key={i} className="person">
-        <legend>Guest {i + 1}</legend>
-        <div className="row">
-          <label>
-            Full name, as in the passport
-            <input
-              name={`name-${i}`}
-              maxLength={120}
-              required={i === 0}
-              defaultValue={p?.name ?? (i === 0 ? b.name : "")}
-            />
-          </label>
-          <label>
-            Nationality
-            <input name={`nationality-${i}`} maxLength={80} defaultValue={p?.nationality} />
-          </label>
-          <label>
-            Passport number
-            <input
-              name={`passport-${i}`}
-              maxLength={40}
-              autoComplete="off"
-              defaultValue={p?.passport}
-            />
-          </label>
-          <label>
-            Born on
-            <input name={`bornOn-${i}`} type="date" defaultValue={p?.bornOn} />
-          </label>
-          <label>
-            Home address
-            <input name={`address-${i}`} maxLength={300} defaultValue={p?.address} />
-          </label>
-        </div>
-      </fieldset>
-    );
-  });
+  return Array.from({ length: count }, (_, i) => (
+    <fieldset key={i} className="person">
+      <legend>Guest {i + 1}</legend>
+      <PersonFields i={i} person={people[i]} name={i === 0 ? b.name : ""} required={i === 0} />
+    </fieldset>
+  ));
 }

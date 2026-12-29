@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "../session";
@@ -40,6 +41,8 @@ const NOBODY: Record<List, string> = {
 /** The first page of the front desk: who comes and goes, the rooms, and the coming nights. */
 export default async function TodayPage({ searchParams }: PageProps<"/staff/today">) {
   const who = await requireStaff("bookings");
+  // Signing in leads here.
+  if (who.simple) redirect("/staff/simple");
   const today = todayInSriLanka();
   const query = await searchParams;
   const day = z.iso.date().catch(today).parse(query.day);

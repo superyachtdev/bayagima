@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { and, eq, gt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { blockDates, readAirbnbNow, unblockDates } from "../actions";
 import { requireStaff } from "../session";
@@ -7,14 +7,25 @@ import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { bookings, calendarBlocks, calendarFeeds } from "@/db/schema";
-import { AIRBNB_FEED, OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
+import { calendarFeeds } from "@/db/schema";
+import { AIRBNB_FEED, syncVillaCalendar } from "@/lib/availability";
 import { describeStay } from "@/lib/bookings";
 import { monthAt, todayInSriLanka } from "@/lib/dates";
+import { readVillaNights } from "@/lib/villa";
 
 export const metadata: Metadata = { title: "Villa dates" };
 
 const MONTHS = 6;
+
+type Taken = Awaited<ReturnType<typeof readVillaNights>>[number];
+const whyTaken = ({ kind, reserved, booking }: Taken) =>
+  booking
+    ? `Booked on the website, ${booking.reference}`
+    : kind === "ours"
+      ? "Blocked by us"
+      : reserved
+        ? "Reserved on Airbnb"
+        : "Closed on Airbnb";
 
 export default async function DatesPage() {
   const who = await requireStaff("villa-dates");
@@ -22,40 +33,10 @@ export default async function DatesPage() {
   await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
 
   const today = todayInSriLanka();
-  const [blocks, booked, [airbnb]] = await Promise.all([
-    db.select().from(calendarBlocks).where(gt(calendarBlocks.endsOn, today)),
-    db
-      .select()
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.roomTypeId, VILLA),
-          eq(bookings.status, "confirmed"),
-          gt(bookings.endsOn, today),
-        ),
-      ),
+  const [taken, [airbnb]] = await Promise.all([
+    readVillaNights(db, today),
     db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
   ]);
-  const taken = [
-    ...blocks.map((b) => ({
-      ...b,
-      key: `block-${b.id}`,
-      kind: b.feedId === OWN_FEED ? "ours" : "airbnb",
-      why:
-        b.feedId === OWN_FEED
-          ? "Blocked by us"
-          : b.reserved
-            ? "Reserved on Airbnb"
-            : "Closed on Airbnb",
-    })),
-    ...booked.map((b) => ({
-      ...b,
-      key: b.id,
-      feedId: null,
-      kind: "website",
-      why: `Booked on the website, ${b.reference}`,
-    })),
-  ].sort((a, b) => (a.startsOn < b.startsOn ? -1 : 1));
   const months = Array.from({ length: MONTHS }, (_, i) => monthAt(today, i));
   const host = (await headers()).get("host");
 
@@ -89,7 +70,11 @@ export default async function DatesPage() {
                         by && `is-${by.kind}`,
                       ].filter(Boolean);
                       return (
-                        <span key={day} className={look.join(" ") || undefined} title={by?.why}>
+                        <span
+                          key={day}
+                          className={look.join(" ") || undefined}
+                          title={by && whyTaken(by)}
+                        >
                           {Number(day.slice(8))}
                         </span>
                       );
@@ -105,11 +90,11 @@ export default async function DatesPage() {
                   <span>
                     <b>{describeStay(t)}</b>
                     <br />
-                    {t.why}
+                    {whyTaken(t)}
                   </span>
-                  {t.feedId === OWN_FEED && (
+                  {t.blockId !== null && (
                     <form action={unblockDates}>
-                      <input type="hidden" name="id" value={t.id} />
+                      <input type="hidden" name="id" value={t.blockId} />
                       <button className="plain">Unblock</button>
                     </form>
                   )}

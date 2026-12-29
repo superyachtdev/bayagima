@@ -280,6 +280,8 @@ export const staffGroups = sqliteTable("staff_groups", {
   id: integer().primaryKey(),
   name: text().notNull().unique(),
   can: text({ mode: "json" }).$type<string[]>().notNull(),
+  /** Shows the big, step-by-step screens under /staff/simple. */
+  simple: integer({ mode: "boolean" }).notNull().default(false),
 });
 
 /**

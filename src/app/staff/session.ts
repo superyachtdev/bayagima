@@ -17,9 +17,16 @@ export const currentStaff = cache(async (): Promise<StaffMember | null> => {
 
 /** The first page that this person may open. */
 const homeOf = (person: StaffMember) =>
-  MENU.flatMap((group) => group.pages).find(
+  person.simple
+    ? "/staff/simple"
+    : (MENU.flatMap((group) => group.pages).find(
     ({ needs }) => needs !== "owner" && person.can.includes(needs),
-  )?.href ?? "/staff/sign-in";
+  )?.href ?? "/staff/sign-in");
+
+/** For the first page of simple mode, which shows only what the person may do. */
+export async function requireAnyone(): Promise<StaffMember> {
+  return (await currentStaff()) ?? redirect("/staff/sign-in");
+}
 
 /**
  * Every backend page and every action starts with this, because each can be reached by itself.

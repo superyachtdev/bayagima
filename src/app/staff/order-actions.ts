@@ -10,7 +10,7 @@ import { menuItems } from "@/db/schema";
 import { readBills } from "@/lib/bills";
 import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
-import { cancelLine, moveOrder, placeOrder, readMenu } from "@/lib/orders";
+import { cancelLine, moveOrder, placeOrder, readMenu, undoOrder } from "@/lib/orders";
 import { log } from "@/lib/staff";
 
 /** Food and drink orders, and the menu. */
@@ -51,7 +51,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
   }
   const what = lines.map((l) => `${l.count} ${l.name}`).join(", ");
   await log(db, who, `Ordered ${what} for ${booking.reference}`);
-  redirect("/staff/orders");
+  redirect(form.get("simple") === "on" ? `/staff/simple/sent?order=${order}` : "/staff/orders");
 }
 
 export async function moveLines(_: Result, form: FormData): Promise<Result> {
@@ -85,6 +85,18 @@ export async function cancelItem(_: Result, form: FormData): Promise<Result> {
     return no("The bill has an invoice, so the front desk has to change it.");
   }
   await log(db, who, `Cancelled line ${line + 1} of an order`);
+  return yes("Cancelled, and taken off the bill.");
+}
+
+/** For the waiter, right after sending. */
+export async function cancelOrder(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("orders");
+  const order = z.uuid().safeParse(form.get("order"));
+  if (!order.success) return no("That didn’t work. Please try again.");
+  const db = getDb();
+  const count = await undoOrder(db, order.data, who.name);
+  if (count === 0) return no("It is too late to undo that. Please ask the kitchen.");
+  await log(db, who, "Cancelled an order right after sending it");
   return yes("Cancelled, and taken off the bill.");
 }
 
