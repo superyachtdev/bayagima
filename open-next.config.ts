@@ -8,7 +8,7 @@ const config = {
     enableCacheInterception: true,
   }),
   // `npm run build` starts OpenNext, so OpenNext has to call Next.js directly.
-  buildCommand: "npx next build",
+  buildCommand: "node scripts/make-photos.mjs && npx next build",
 };
 
 export default config;

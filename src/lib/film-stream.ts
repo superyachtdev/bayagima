@@ -74,7 +74,8 @@ export async function load(
   signal: AbortSignal,
   onPiece: (piece: Uint8Array<ArrayBuffer>, got: number, total: number) => void,
 ) {
-  const response = await fetch(file, { signal });
+  // Low, so that the photos on the screen are not held up by it.
+  const response = await fetch(file, { signal, priority: "low" });
   if (!response.ok || !response.body)
     throw new Error(`${file}: ${response.status}`);
   const total = Number(response.headers.get("content-length")) || 0;
