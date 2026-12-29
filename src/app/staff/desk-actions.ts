@@ -21,7 +21,9 @@ import {
 import { nameOf, refundCard } from "@/lib/bookings";
 import { formatDay, nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { checkIn, checkOut, readStay, undoDesk, type Person } from "@/lib/front-desk";
+import { emailSettings, sendEmail } from "@/lib/email";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
+import { invoiceEmail } from "@/lib/invoice-email";
 import { readRoomsToday } from "@/lib/housekeeping";
 import { getServices } from "@/lib/offer";
 import { countNights, money } from "@/lib/rates";
@@ -318,6 +320,29 @@ export async function cancelInvoice(_: Result, form: FormData): Promise<Result> 
 
 // ---------------------------------------------------------------- settings
 
+/** Emails an invoice to the guest, as often as they ask. */
+export async function sendInvoice(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff();
+  const input = z
+    .object({ number: z.coerce.number().int().positive(), to: z.string().trim().pipe(z.email()) })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please check the email address.");
+  const settings = emailSettings();
+  if (!settings) return no("Resend isn’t set up yet, so no emails can go out.");
+  const db = getDb();
+  const found = await readInvoice(db, input.data.number);
+  if (!found) return no("That invoice doesn’t exist.");
+  const { serial } = found.invoice;
+  const error = await sendEmail(
+    settings,
+    invoiceEmail(serial, found.content, input.data.to),
+    `invoice-${serial}-${crypto.randomUUID()}`,
+  );
+  if (error) return no(`It did not go out. Resend said: ${error}`);
+  await log(db, who, `Emailed ${serial}`);
+  return yes("It’s on its way.");
+}
+
 export async function saveInvoiceSettings(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("manager");
   const number = z.coerce.number();
@@ -332,6 +357,7 @@ export async function saveInvoiceSettings(_: Result, form: FormData): Promise<Re
       vat: number,
       invoiceCode: z.string().trim().toUpperCase(),
       keepPassportDays: number,
+      outagePerson: text(120),
       confirmed: z
         .literal("on")
         .optional()

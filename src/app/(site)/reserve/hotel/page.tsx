@@ -11,6 +11,7 @@ import { describeStay, LONGEST_STAY } from "@/lib/bookings";
 import { addDays, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { freeUnitsByType } from "@/lib/hotel";
 import { getHotelOffer, type HotelOffer } from "@/lib/offer";
+import { readOffer, type Offer as Discount } from "@/lib/offers";
 import { countNights, money, quote } from "@/lib/rates";
 
 export const metadata: Metadata = {
@@ -54,6 +55,9 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
   const childCount = guests(0, 0).parse(query.children);
   const roomId = z.string().nullable().catch(null).parse(query.room ?? null);
 
+  const code = z.string().max(40).catch("").parse(query.offer ?? "");
+  const discount = await readOffer(getDb(), code, today);
+
   const soonest = addDays(today, Math.min(...offer.types.map((t) => t.room.noticeDays)));
   const firstArrival = soonest < offer.opensOn ? offer.opensOn : soonest;
   const nights = arrive && leave ? nightsBetween(arrive, leave) : 0;
@@ -63,7 +67,7 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
   return (
     <>
       <HotelDates
-        key={`${arrive}${leave}${adults}${childCount}`}
+        key={`${arrive}${leave}${adults}${childCount}${code}`}
         today={today}
         firstArrival={firstArrival}
         full={offer.full}
@@ -74,15 +78,25 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
           adults,
           childCount,
         }}
+        code={code}
       />
-      {stay && <Rooms stay={stay} offer={offer} today={today} roomId={roomId} />}
+      {code && (
+        <p className="note" role="status">
+          {discount
+            ? `With the code ${discount.code} you get ${discount.percent}% off the room.`
+            : "That offer code is not right, or the offer has ended."}
+        </p>
+      )}
+      {stay && (
+        <Rooms stay={stay} offer={offer} today={today} roomId={roomId} discount={discount} />
+      )}
     </>
   );
 }
 
-type RoomsProps = { stay: Stay; offer: HotelOffer; today: Day; roomId: string | null };
+type RoomsProps = { stay: Stay; offer: HotelOffer; today: Day; roomId: string | null; discount: Discount | null };
 
-async function Rooms({ stay, offer, today, roomId }: RoomsProps) {
+async function Rooms({ stay, offer, today, roomId, discount }: RoomsProps) {
   const { arrive, leave, adults, childCount } = stay;
   const free = await freeUnitsByType(
     getDb(),
@@ -91,7 +105,7 @@ async function Rooms({ stay, offer, today, roomId }: RoomsProps) {
     leave,
   );
   const choices = offer.types.map(({ room, offer: roomOffer }) => {
-    const price = quote(roomOffer.rates, arrive, leave);
+    const price = quote(roomOffer.rates, arrive, leave, discount?.percent);
     let whyNot: string | null = null;
     if (adults + childCount > room.maxGuests) {
       whyNot = `Sleeps ${room.maxGuests} at most.`;
@@ -113,6 +127,7 @@ async function Rooms({ stay, offer, today, roomId }: RoomsProps) {
       adults: String(adults),
       children: String(childCount),
       room: id,
+      ...(discount && { offer: discount.code }),
     });
     return `/reserve/hotel?${query}#book`;
   };
@@ -144,7 +159,7 @@ async function Rooms({ stay, offer, today, roomId }: RoomsProps) {
                   <p>
                     <b>{money(price.totalCents, roomOffer.rates.currency)}</b> for{" "}
                     {countNights(price.nights)}
-                    {price.percentOff > 0 && `, with ${price.percentOff}% off for a longer stay`}
+                    {price.percentOff > 0 && `, with ${price.percentOff}% off${price.isOffer ? "" : " for a longer stay"}`}
                   </p>
                   {chosen?.room.id === room.id ? (
                     <p>Chosen</p>
@@ -170,6 +185,7 @@ async function Rooms({ stay, offer, today, roomId }: RoomsProps) {
             guests={{ adults, children: childCount }}
             offer={chosen.offer}
             price={chosen.price}
+            code={discount?.code}
           />
         </div>
       )}

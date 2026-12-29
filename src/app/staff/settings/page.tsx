@@ -85,6 +85,16 @@ export default async function SettingsPage() {
               defaultValue={s.keepPassportDays}
             />
           </label>
+          <h3>When the internet is down</h3>
+          <label>
+            Who the front desk calls. This is printed on the desk list
+            <input
+              name="outagePerson"
+              maxLength={120}
+              placeholder="Name and phone number"
+              defaultValue={s.outagePerson}
+            />
+          </label>
           <button>Save</button>
         </ResultForm>
       </main>

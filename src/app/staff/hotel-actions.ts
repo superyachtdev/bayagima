@@ -8,9 +8,9 @@ import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { properties } from "@/db/schema";
 import { describeStay, letGo, nameOf, readBooking, startBooking } from "@/lib/bookings";
-import { nightsBetween, todayInSriLanka } from "@/lib/dates";
-import { addStay, closeRoom, moveStay, readStay, reopenRoom } from "@/lib/front-desk";
-import { readGuest, saveGuest } from "@/lib/guests";
+import { addDays, nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { addStay, ENTER_LATE, closeRoom, moveStay, readStay, reopenRoom } from "@/lib/front-desk";
+import { readGuest } from "@/lib/guests";
 import { addRoom, addRoomType, HOTEL, readHotel, renameRoom, retireRoom } from "@/lib/hotel";
 import { getServices } from "@/lib/offer";
 import { readRoomType, saveRoomType } from "@/lib/rate-store";
@@ -67,7 +67,10 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
   if (!input.success) return no("Please check the guest’s name and email, and the price.");
   const { room: choice, pay, agreed, guest, ...person } = input.data;
   const stay = dates.data;
-  if (stay.start < todayInSriLanka()) return no("Those dates have passed.");
+  const today = todayInSriLanka();
+  if (stay.end < today || stay.start < addDays(today, pay === "link" ? 0 : -ENTER_LATE)) {
+    return no("Those dates have passed.");
+  }
   const found = await hotelType(choice.roomTypeId);
   if (!found) return no("Please choose a room.");
   const { room, rates } = found;
@@ -238,33 +241,6 @@ export async function openAgain(form: FormData): Promise<void> {
     await log(db, who, `Opened ${stay.room?.name} again, ${describeStay(stay.booking)}`);
   }
   redirect("/staff/calendar");
-}
-
-// ---------------------------------------------------------------- guests
-
-export async function editGuest(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
-  const input = z
-    .object({
-      id: z.string().max(40),
-      name: text(120).pipe(z.string().min(2)),
-      email: Email,
-      phone: text(40),
-      country: text(80),
-      allergies: text(500),
-      preferences: text(1000),
-      notes: text(2000),
-    })
-    .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("Please check the name and the email.");
-  const { id, email, ...details } = input.data;
-  const db = getDb();
-  if (!(await saveGuest(db, id, { ...details, email: email || null }))) {
-    return no("Another guest already has that email.");
-  }
-  // The log keeps no details, so a guest can be forgotten completely.
-  await log(db, who, "Changed a guest’s profile");
-  return yes("Saved.");
 }
 
 // ---------------------------------------------------------------- rooms

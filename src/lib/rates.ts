@@ -21,16 +21,20 @@ export type Quote = {
   lines: { nights: number; nightlyCents: number }[];
   cleaningCents: number;
   totalCents: number;
-  /** The discount for a longer stay, already in the prices above. */
+  /** The discount for a longer stay or from an offer, already in the prices above. */
   percentOff: number;
+  isOffer: boolean;
   /** The shortest stay for this arrival date. The stay cannot be booked if it is shorter. */
   minNights: number;
 };
 
-export function quote(rates: Rates, arrive: Day, leave: Day): Quote {
+/** With an offer and a long stay, the guest gets the larger of the two discounts, not both. */
+export function quote(rates: Rates, arrive: Day, leave: Day, offerPercent = 0): Quote {
   const periodOf = (night: Day) => rates.periods.find((p) => p.start <= night && night < p.end);
   const nights = nightsBetween(arrive, leave);
-  const percentOff = rates.longStay && nights >= rates.longStay.nights ? rates.longStay.percent : 0;
+  const forLongStay = rates.longStay && nights >= rates.longStay.nights ? rates.longStay.percent : 0;
+  const isOffer = offerPercent > forLongStay;
+  const percentOff = isOffer ? offerPercent : forLongStay;
   const lines: Quote["lines"] = [];
   for (let i = 0; i < nights; i++) {
     const full = (periodOf(addDays(arrive, i)) ?? rates).nightlyCents;
@@ -45,6 +49,7 @@ export function quote(rates: Rates, arrive: Day, leave: Day): Quote {
     cleaningCents: rates.cleaningCents,
     totalCents: lines.reduce((sum, l) => sum + l.nights * l.nightlyCents, rates.cleaningCents),
     percentOff,
+    isOffer,
     minNights: (periodOf(arrive) ?? rates).minNights,
   };
 }

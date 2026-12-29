@@ -1394,11 +1394,13 @@ figcaption {
   font-size: 15px;
   white-space: pre-line;
 }
+.booked__tell .buy__agree,
 .buy .buy__agree {
   display: flex;
   align-items: center;
   gap: 10px;
 }
+.booked__tell .buy__agree input,
 .buy .buy__agree input {
   width: 22px;
   min-height: 22px;
@@ -1489,4 +1491,40 @@ figcaption {
 }
 .soon p + p .go {
   margin-top: 22px;
+}
+
+/* ---------- an offer code, and what a hotel guest tells us before they come */
+.slip__code {
+  display: block;
+  margin: 16px 0;
+  font-size: 15px;
+}
+.slip__code input,
+.booked__tell input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.booked .booked__tell {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  max-width: 62ch;
+  margin-top: 40px;
+}
+.booked__tell h2 {
+  font-size: 32px;
+}
+.booked__tell label {
+  width: 100%;
+}
+.booked .booked__tell p {
+  margin: 0;
 }

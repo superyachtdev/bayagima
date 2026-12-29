@@ -4,7 +4,7 @@ import type { Db } from "@/db";
 import { bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
 import { isOwing, isUnlocked, owedOf } from "./bills";
 import { newReference, readBooking, saveBooking, type Booking } from "./bookings";
-import { addDays, type Block, type Day } from "./dates";
+import { addDays, formatDay, type Block, type Day } from "./dates";
 import { linkGuests } from "./guests";
 import { HOTEL, nightAlreadySold, sellNights, type Room } from "./hotel";
 
@@ -27,6 +27,9 @@ export type NewStay = {
   /** Someone who has a profile already. */
   guestId?: string;
 };
+
+/** How many days back staff can still enter a stay, after a time without internet. */
+export const ENTER_LATE = 3;
 
 /** Books a guest who called, wrote or walked in. Returns the booking, or null if no room is free. */
 export async function addStay(db: Db, s: NewStay, now = new Date()): Promise<string | null> {
@@ -206,7 +209,10 @@ const inUse = (room: Pick<Room, "roomTypeId" | "unit">) =>
 
 export type Person = Omit<typeof stayGuests.$inferInsert, "id" | "bookingId">;
 
-/** Checks a guest in, or saves who stays in the room once they are in. False if it is not their time. */
+/**
+ * Checks a guest in, or saves who stays in the room once they are in. False if it is not their
+ * time. The morning they leave still counts, for a night when the internet was down.
+ */
 export async function checkIn(
   db: Db,
   id: string,
@@ -227,7 +233,7 @@ export async function checkIn(
           isHotel(bookings.roomTypeId),
           isNull(bookings.arrivedAt),
           lte(bookings.startsOn, today),
-          gt(bookings.endsOn, today),
+          gte(bookings.endsOn, today),
         ),
       ),
     db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.id, id), isIn)),
@@ -340,6 +346,13 @@ const withRoom = {
   room: rooms,
   type: roomTypes.name,
   allergies: guests.allergies,
+  likes: guests.preferences,
+  birthday: guests.birthday,
+  anniversary: guests.anniversary,
+  /** Stays that ended before this one. */
+  staysBefore: sql<number>`(select count(*) from bookings as earlier
+    where earlier.guest_id = ${bookings.guestId} and earlier.left_at is not null
+    and earlier.id <> ${bookings.id})`,
   /** The part of the stay in this room, for guests who changed rooms on the way. */
   from: sql<Day>`min(${bookingNights.night})`,
   until: sql<Day>`date(max(${bookingNights.night}), '+1 day')`,
@@ -349,9 +362,65 @@ export type StayInRoom = {
   room: Room;
   type: string;
   allergies: string | null;
+  likes: string | null;
+  birthday: string | null;
+  anniversary: string | null;
+  staysBefore: number;
   from: Day;
   until: Day;
 };
+
+/** "Birthday on 12 March", for special days that fall in the stay, the day of leaving included. */
+export function specialDays(s: Pick<StayInRoom, "birthday" | "anniversary" | "booking">): string[] {
+  const { startsOn, endsOn } = s.booking;
+  const during = (monthDay: string | null) => {
+    if (!monthDay) return null;
+    // A stay over New Year touches two years.
+    const day = [startsOn, endsOn].map((d) => `${d.slice(0, 4)}-${monthDay}`)
+      .find((d) => startsOn <= d && d <= endsOn);
+    // Named in a leap year, so that 29 February keeps its name.
+    return day ? formatDay(`2028-${monthDay}`, { day: "numeric", month: "long" }) : null;
+  };
+  const birthday = during(s.birthday);
+  const anniversary = during(s.anniversary);
+  return [
+    ...(birthday ? [`Birthday on ${birthday}`] : []),
+    ...(anniversary ? [`Anniversary on ${anniversary}`] : []),
+  ];
+}
+
+/** What a guest told us about the time they arrive. Only until they are here. */
+export async function saveArrivalTime(db: Db, id: string, arrivalTime: string): Promise<boolean> {
+  const saved = await db
+    .update(bookings)
+    .set({ arrivalTime })
+    .where(
+      and(
+        eq(bookings.id, id),
+        eq(bookings.status, "confirmed"),
+        isHotel(bookings.roomTypeId),
+        isNull(bookings.arrivedAt),
+      ),
+    )
+    .returning({ id: bookings.id });
+  return saved.length > 0;
+}
+
+/** Everyone written down at check-in, for the lists that the authorities ask for. */
+export const readRegister = (db: Db, { start, end }: Block) =>
+  db
+    .select({ person: stayGuests, booking: bookings })
+    .from(stayGuests)
+    .innerJoin(bookings, eq(bookings.id, stayGuests.bookingId))
+    .where(
+      and(
+        eq(bookings.status, "confirmed"),
+        isNotNull(bookings.arrivedAt),
+        lt(bookings.startsOn, end),
+        gte(bookings.endsOn, start),
+      ),
+    )
+    .orderBy(asc(bookings.startsOn), asc(stayGuests.id));
 
 function readStays(db: Db) {
   return db

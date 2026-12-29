@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { getDb } from "@/db";
 import { addDays, formatDay, nightsBetween, todayInSriLanka } from "@/lib/dates";
-import { forgetPassports, readDay, type StayInRoom } from "@/lib/front-desk";
+import { readDay, specialDays, type StayInRoom } from "@/lib/front-desk";
 import { owedOf } from "@/lib/bills";
-import { readSettings } from "@/lib/hotel-settings";
+import { runClock } from "@/lib/clock";
 import { countNights, money } from "@/lib/rates";
+import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -18,7 +21,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
   const today = todayInSriLanka();
   const day = z.iso.date().catch(today).parse((await searchParams).day);
   const db = getDb();
-  await forgetPassports(db, (await readSettings(db)).keepPassportDays, today);
+  // The timer does this too. Here it also learns the address of the site.
+  const url = await siteUrl();
+  after(() => runClock(db, url).catch(() => console.error("The timer’s work failed")));
   const { arriving, missing, leaving, overdue, staying, owing } = await readDay(db, day);
   const name = formatDay(day, { weekday: "long", day: "numeric", month: "long" });
 
@@ -32,6 +37,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
           {day !== today && <Link href="/staff/today">Today</Link>}
           <Link href={`/staff/today?day=${addDays(day, 1)}`}>Day after</Link>
           <Link href="/staff/bookings/new">New booking</Link>
+          {/* Not a Next.js page, so it opens like any other address. */}
+          <a href="/staff/list">Desk list to print</a>
         </nav>
 
         {overdue.length > 0 && <Stays title="Should have checked out" stays={overdue} />}
@@ -73,7 +80,7 @@ function Stays({ title, none, stays }: { title: string; none?: string; stays: St
       </h2>
       {stays.length === 0 && none && <p>{none}</p>}
       <ul className="list">
-        {stays.map(({ booking: b, room, type, allergies }) => (
+        {stays.map(({ booking: b, room, type, allergies, likes, staysBefore, ...dates }) => (
           <li key={b.id}>
             <span>
               <Link href={`/staff/bookings/${b.id}`}>{b.name}</Link>, {room.name}
@@ -86,11 +93,21 @@ function Stays({ title, none, stays }: { title: string; none?: string; stays: St
                   <b className="warn">Allergies: {allergies}</b>
                 </>
               )}
-              {b.note && (
-                <>
-                  <br />“{b.note}”
-                </>
-              )}
+              {[
+                ...specialDays({ booking: b, ...dates }),
+                staysBefore > 0 &&
+                  `Has stayed ${staysBefore === 1 ? "once" : `${staysBefore} times`} before`,
+                likes && `Likes: ${likes}`,
+                b.arrivalTime && !b.arrivedAt && `Expected: ${b.arrivalTime}`,
+                b.note && `“${b.note}”`,
+              ]
+                .filter((line) => typeof line === "string" && line !== "")
+                .map((line) => (
+                  <Fragment key={String(line)}>
+                    <br />
+                    {line}
+                  </Fragment>
+                ))}
             </span>
             <span>
               {b.leftAt ? "Checked out" : b.arrivedAt ? "Checked in" : "Not here yet"}

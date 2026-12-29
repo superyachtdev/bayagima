@@ -29,6 +29,30 @@ export const HotelSettings = z.object({
   rupees: z.number().min(0).max(10_000).default(0),
   /** Days after check-out until passport details are deleted. 0 keeps them. */
   keepPassportDays: z.number().int().min(0).max(3650).default(0),
+  /** The emails around a stay. Off until a manager has read the words and turned them on. */
+  mailBefore: z.boolean().default(false),
+  beforeDays: z.number().int().min(1).max(14).default(3),
+  beforeText: z
+    .string()
+    .max(3000)
+    .default(
+      "We’re getting your room ready.\n\nPlease tell us if anyone has an allergy, or if there is anything we can prepare for you.",
+    ),
+  mailAfter: z.boolean().default(false),
+  afterText: z
+    .string()
+    .max(3000)
+    .default(
+      "It was good to have you here.\n\nWhat did you like, and what should we do better? Just reply to this email. We read every answer.",
+    ),
+  /** An offer code for the thank-you email, only shown to people who agreed to get offers. */
+  afterOffer: z.string().max(20).default(""),
+  /** How many news emails may leave in a day. Resend's free plan sends 100 emails a day in all. */
+  newsPerDay: z.number().int().min(1).max(5000).default(60),
+  /** The address of this site, for links in emails that leave while nobody has a page open. */
+  url: z.string().max(200).default(""),
+  /** Who to call when the internet or this system is down. */
+  outagePerson: z.string().max(120).default(""),
 });
 export type HotelSettings = z.infer<typeof HotelSettings>;
 

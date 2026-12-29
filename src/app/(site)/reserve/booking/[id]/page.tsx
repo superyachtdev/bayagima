@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { chooseOtherDates, pay } from "../../actions";
+import { chooseOtherDates, pay, tellUs } from "../../actions";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
 import { sendBookingEmails } from "@/lib/booking-emails";
 import { describePrice, describeStay, nameOf, readBooking, settle } from "@/lib/bookings";
+import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
@@ -44,6 +45,9 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
   const isVilla = booking.roomTypeId === VILLA;
   const { room } = await readRoomType(db, booking.roomTypeId);
   const owed = booking.totalCents - booking.paidCents;
+  const isComing = booking.status === "confirmed" && !isVilla && !booking.arrivedAt;
+  const news = isComing ? await readNews(db, booking.email) : null;
+  const getsNews = !!news?.agreedAt && !news.stoppedAt;
   const chooseAgain = (
     <Link href={isVilla ? "/reserve" : "/reserve/hotel"} className="go">
       Choose other dates
@@ -73,6 +77,24 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
             <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>{" "}
             or call {site.phone.label}. Please keep the link to this page.
           </p>
+          {isComing && (
+            <form action={tellUs} className="booked__tell">
+              <h2>Before you arrive</h2>
+              <input type="hidden" name="id" value={id} />
+              <label>
+                When do you expect to arrive? A time or a flight number is fine
+                <input name="arrivalTime" maxLength={120} defaultValue={booking.arrivalTime} />
+              </label>
+              {!getsNews && booking.email && (
+                <label className="buy__agree">
+                  <input type="checkbox" name="news" />
+                  <span>Email me news and offers from {site.name} now and then (optional)</span>
+                </label>
+              )}
+              <button className="go">Save</button>
+              {booking.arrivalTime && <p role="status">We’ve noted: {booking.arrivalTime}</p>}
+            </form>
+          )}
         </>
       )}
       {booking.status === "held" && (

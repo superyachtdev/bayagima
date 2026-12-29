@@ -14,16 +14,19 @@ type Props = {
   maxGuests: number;
   /** What the address says already. */
   chosen: { arrive: Day | null; leave: Day | null; adults: number; childCount: number };
+  /** An offer code from the address or typed before, whether it is good or not. */
+  code: string;
 };
 
 /** The dates and the number of guests. They go in the address, and the page then shows the rooms. */
-export function HotelDates({ today, firstArrival, full, maxGuests, chosen }: Props) {
+export function HotelDates({ today, firstArrival, full, maxGuests, chosen, code }: Props) {
   const router = useRouter();
   const [pending, startLoading] = useTransition();
   const [arrive, setArrive] = useState(chosen.arrive);
   const [leave, setLeave] = useState(chosen.leave);
   const [adults, setAdults] = useState(chosen.adults);
   const [childCount, setChildCount] = useState(chosen.childCount);
+  const [offer, setOffer] = useState(code);
   const isFull = adults + childCount >= maxGuests;
   const long = (day: Day) => formatDay(day, { weekday: "long", day: "numeric", month: "long" });
 
@@ -33,6 +36,7 @@ export function HotelDates({ today, firstArrival, full, maxGuests, chosen }: Pro
       leave: leave!,
       adults: String(adults),
       children: String(childCount),
+      ...(offer.trim() && { offer: offer.trim() }),
     });
     startLoading(() => router.push(`/reserve/hotel?${query}`, { scroll: false }));
   };
@@ -74,6 +78,16 @@ export function HotelDates({ today, firstArrival, full, maxGuests, chosen }: Pro
             full={isFull}
             onChange={setChildCount}
           />
+          <label className="slip__code">
+            Offer code, if you have one
+            <input
+              value={offer}
+              maxLength={40}
+              autoCapitalize="characters"
+              autoComplete="off"
+              onChange={(event) => setOffer(event.target.value)}
+            />
+          </label>
           <button
             type="button"
             className="go"

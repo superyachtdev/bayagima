@@ -283,6 +283,7 @@ describe("rates", () => {
       totalCents: 2 * 103900 + 150000 + 5000,
       minNights: 2,
       percentOff: 0,
+      isOffer: false,
     });
     expect((await priceOf("2027-02-05", "2027-02-07")).minNights).toBe(5);
   });

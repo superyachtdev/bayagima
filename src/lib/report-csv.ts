@@ -11,6 +11,9 @@ function cell(value: string | number): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
+export const asCsv = (rows: (string | number)[][]): string =>
+  rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+
 /** Amounts are in the hotel's currency, not in cents. */
 export function reportsAsCsv(closes: (typeof dayCloses.$inferSelect)[]): string {
   const whole = (cents: number) => cents / 100;
@@ -49,5 +52,5 @@ export function reportsAsCsv(closes: (typeof dayCloses.$inferSelect)[]): string 
       note,
     ];
   });
-  return [head, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+  return asCsv([head, ...rows]);
 }
