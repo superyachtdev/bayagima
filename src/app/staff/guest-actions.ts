@@ -30,7 +30,7 @@ function monthDay(form: FormData, name: string): string | null {
 }
 
 export async function editGuest(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("guest-edit");
   const input = z
     .object({
       id: z.string().max(40),
@@ -57,7 +57,7 @@ export async function editGuest(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function mergeInto(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("guest-edit");
   const db = getDb();
   const keep = String(form.get("id") ?? "");
   if (!(await mergeGuests(db, keep, String(form.get("other") ?? "")))) {
@@ -68,7 +68,7 @@ export async function mergeInto(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function setNews(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("guest-edit");
   const db = getDb();
   const found = await readGuest(db, String(form.get("id") ?? ""));
   const email = found?.guest.email;
@@ -86,7 +86,7 @@ export async function setNews(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function forget(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("guest-delete");
   if (!form.get("sure")) return no("Please tick the box first.");
   const db = getDb();
   const why = await forgetGuest(db, String(form.get("id") ?? ""), todayInSriLanka());
@@ -98,7 +98,7 @@ export async function forget(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function setArrivalTime(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff();
+  const who = await requireStaff("book");
   const when = text(120).safeParse(form.get("arrivalTime"));
   if (!when.success) return no("That is too long.");
   const db = getDb();

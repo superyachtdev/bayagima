@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Registration card" };
 
 /** For the guest to sign at check-in. */
 export default async function CardPage({ params }: PageProps<"/staff/bookings/[id]/card">) {
-  const who = await requireStaff();
+  const who = await requireStaff("check-in");
   const { id } = await params;
   const db = getDb();
   const [stay, people, settings] = await Promise.all([

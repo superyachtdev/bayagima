@@ -11,7 +11,7 @@ import { findGuests, linkGuests } from "@/lib/guests";
 export const metadata: Metadata = { title: "Guests" };
 
 export default async function GuestsPage({ searchParams }: PageProps<"/staff/guests">) {
-  const who = await requireStaff();
+  const who = await requireStaff("guests");
   const db = getDb();
   const search = z
     .string()

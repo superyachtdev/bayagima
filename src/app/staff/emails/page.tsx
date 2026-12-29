@@ -22,7 +22,7 @@ const AUDIENCES: Record<Audience, string> = {
 
 /** Emails around a stay, and news to people who want it. */
 export default async function EmailsPage() {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("emails");
   const db = getDb();
   const [s, offers, mailings, counts, unsent] = await Promise.all([
     readSettings(db),

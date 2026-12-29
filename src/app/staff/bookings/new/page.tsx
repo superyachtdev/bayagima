@@ -21,7 +21,7 @@ const one = z.string().max(80).optional().catch(undefined);
 
 /** First the dates, which stay in the address, then a free room and the guest. */
 export default async function NewBookingPage({ searchParams }: PageProps<"/staff/bookings/new">) {
-  const who = await requireStaff();
+  const who = await requireStaff("book");
   const db = getDb();
   const today = todayInSriLanka();
   const earliest = addDays(today, -ENTER_LATE);
@@ -85,7 +85,7 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
             leave={leave}
             wanted={wanted}
             guest={guest}
-            manager={who.role === "manager"}
+            mayAgree={who.can.includes("agree-price")}
           />
         )}
       </main>
@@ -98,10 +98,10 @@ type DetailsProps = {
   leave: string;
   wanted?: string;
   guest?: { id: string; name: string; email: string | null; phone: string };
-  manager: boolean;
+  mayAgree: boolean;
 };
 
-async function Details({ arrive, leave, wanted, guest, manager }: DetailsProps) {
+async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps) {
   const db = getDb();
   const [{ types }, rates] = await Promise.all([readHotel(db), readRoomTypes(db, HOTEL)]);
   const free = await freeUnitsByType(
@@ -189,7 +189,7 @@ async function Details({ arrive, leave, wanted, guest, manager }: DetailsProps) 
               </option>
             </select>
           </label>
-          {manager && (
+          {mayAgree && (
             <label>
               Agreed total, if it is not the normal price
               <input name="agreed" inputMode="decimal" />

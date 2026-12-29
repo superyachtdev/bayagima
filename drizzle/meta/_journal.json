@@ -85,6 +85,13 @@
       "when": 1798531674232,
       "tag": "0011_guests_cancel",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798532235662,
+      "tag": "0012_staff_groups",
+      "breakpoints": true
     }
   ]
 }

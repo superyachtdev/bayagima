@@ -24,7 +24,7 @@ const NAMES: Record<Show, string> = {
 
 /** Every hotel booking. The search at the top of each page ends here too. */
 export default async function BookingsListPage({ searchParams }: PageProps<"/staff/bookings">) {
-  const who = await requireStaff();
+  const who = await requireStaff("bookings");
   const query = await searchParams;
   const search = z.string().trim().max(120).catch("").parse(query.q);
   const show = z.enum(SHOWS).catch("all").parse(query.show);
@@ -51,12 +51,14 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
         >
           {search && (
             <>
-              <Link
-                href={`/staff/guests?q=${encodeURIComponent(search)}`}
-                className="as-button plain"
-              >
-                Look in guests
-              </Link>
+              {who.can.includes("guests") && (
+                <Link
+                  href={`/staff/guests?q=${encodeURIComponent(search)}`}
+                  className="as-button plain"
+                >
+                  Look in guests
+                </Link>
+              )}
               <Link href="/staff/bookings" className="as-button plain">
                 Show all
               </Link>

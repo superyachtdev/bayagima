@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { saveExtra, saveInvoiceSettings } from "../desk-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
@@ -9,11 +10,12 @@ import { getDb } from "@/db";
 import type { extras as extrasTable } from "@/db/schema";
 import { readExtras } from "@/lib/bills";
 import { readSettings } from "@/lib/hotel-settings";
+import { OWNER_ID } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("settings");
   const db = getDb();
   const [s, extras] = await Promise.all([readSettings(db), readExtras(db)]);
 
@@ -21,7 +23,13 @@ export default async function SettingsPage() {
     <>
       <Bar who={who} here="/staff/settings" />
       <main>
-        <Head title="Settings" about="Extras, taxes, invoices and guest details of the hotel." />
+        <Head title="Settings" about="Extras, taxes, invoices and guest details of the hotel.">
+          {who.id === OWNER_ID && (
+            <Link href="/staff/groups" className="as-button plain">
+              Staff groups and permissions
+            </Link>
+          )}
+        </Head>
 
         <section className="card">
           <h2>Extras</h2>

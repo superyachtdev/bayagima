@@ -23,19 +23,20 @@ import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday } from "@/lib/housekeeping";
+import type { Permission } from "@/lib/permissions";
 import { countNights, money } from "@/lib/rates";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Booking" };
 
 export default async function HotelBookingPage({ params }: PageProps<"/staff/bookings/[id]">) {
-  const who = await requireStaff();
+  const who = await requireStaff("bookings");
   const db = getDb();
   const { id } = await params;
   const [stay, hotel] = await Promise.all([readStay(db, id), readHotel(db)]);
   if (!stay) notFound();
   const { booking: b, type, room } = stay;
-  const isManager = who.role === "manager";
+  const may = (p: Permission) => who.can.includes(p);
   const today = todayInSriLanka();
   const [{ bills, papers }, people, rooms, extras, settings] = await Promise.all([
     readBills(db, b),
@@ -66,7 +67,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
           <Link href={`/staff/calendar?from=${b.startsOn}`} className="as-button plain">
             <Icon name="calendar" /> On the calendar
           </Link>
-          {b.guestId && (
+          {b.guestId && may("guests") && (
             <Link href={`/staff/guests/${b.guestId}`} className="as-button plain">
               <Icon name="guests" /> Guest profile
             </Link>
@@ -94,7 +95,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
 
         <div className="cols">
           <div>
-            {b.status === "held" && (
+            {b.status === "held" && may("book") && (
               <section className="card">
                 <h2>Payment link</h2>
                 <p>
@@ -118,26 +119,28 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
 
             {b.status === "confirmed" && (
               <>
-                <Desk
-                  booking={b}
-                  people={people}
-                  room={rooms.find((r) => r.room.id === room?.id)}
-                  settled={bills.every((bill) => bill.owedCents === 0)}
-                  manager={isManager}
-                  today={today}
-                />
+                {may("check-in") && (
+                  <Desk
+                    booking={b}
+                    people={people}
+                    room={rooms.find((r) => r.room.id === room?.id)}
+                    settled={bills.every((bill) => bill.owedCents === 0)}
+                    mayOwe={may("leave-owing")}
+                    today={today}
+                  />
+                )}
                 <Bills
                   booking={b}
                   bills={bills}
                   papers={papers}
                   extras={extras}
                   settings={settings}
-                  manager={isManager}
+                  can={who.can}
                 />
               </>
             )}
 
-            {b.status === "confirmed" && !b.arrivedAt && (
+            {may("book") && b.status === "confirmed" && !b.arrivedAt && (
               <section className="card">
                 <h2>When they arrive</h2>
                 <ResultForm action={setArrivalTime} className="row">
@@ -156,14 +159,16 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
               </section>
             )}
 
-            {(b.status === "confirmed" || isClosed) && !b.leftAt && room && (
-              <section className="card">
-                <h2>Change the dates or the room</h2>
-                <Change booking={b} room={room} hotel={hotel} manager={isManager} />
-              </section>
-            )}
+            {((b.status === "confirmed" && may("book")) || (isClosed && may("close-rooms"))) &&
+              !b.leftAt &&
+              room && (
+                <section className="card">
+                  <h2>Change the dates or the room</h2>
+                  <Change booking={b} room={room} hotel={hotel} mayAgree={may("agree-price")} />
+                </section>
+              )}
 
-            {isClosed && (
+            {isClosed && may("close-rooms") && (
               <form action={openAgain} className="card">
                 <h2>Open the room again</h2>
                 <p>Guests can then book it on these nights.</p>
@@ -171,7 +176,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                 <button>Open it again</button>
               </form>
             )}
-            {b.status === "confirmed" && !b.arrivedAt && isManager && (
+            {b.status === "confirmed" && !b.arrivedAt && may("hotel-refunds") && (
               <section className="card">
                 <Cancel booking={b} today={today} />
               </section>
@@ -222,9 +227,9 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
   );
 }
 
-type ChangeProps = { booking: Booking; room: Room; hotel: Hotel; manager: boolean };
+type ChangeProps = { booking: Booking; room: Room; hotel: Hotel; mayAgree: boolean };
 
-function Change({ booking: b, room, hotel, manager }: ChangeProps) {
+function Change({ booking: b, room, hotel, mayAgree }: ChangeProps) {
   return (
     <ResultForm action={moveBooking} className="row">
       <input type="hidden" name="id" value={b.id} />
@@ -264,11 +269,11 @@ function Change({ booking: b, room, hotel, manager }: ChangeProps) {
             <select name="price" defaultValue="keep">
               <option value="keep">Keep {money(b.totalCents, b.currency)}</option>
               <option value="normal">Normal price for the new dates and room</option>
-              {manager && <option value="agreed">Agreed total, entered here</option>}
+              {mayAgree && <option value="agreed">Agreed total, entered here</option>}
             </select>
           </label>
         )}
-        {b.status === "confirmed" && manager && (
+        {b.status === "confirmed" && mayAgree && (
           <label>
             Agreed total
             <input name="agreed" inputMode="decimal" />

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { assignRoom, markRoom } from "../house-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head, Tabs } from "@/components/staff/head";
+import { MaybeLink } from "@/components/staff/maybe-link";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { formatDay, todayInSriLanka } from "@/lib/dates";
@@ -17,14 +17,11 @@ const STATES = { dirty: "Dirty", clean: "Clean", checked: "Checked" };
 /** What to clean today. Made for a phone, and it never says who the guests are. */
 export default async function HousekeepingPage({ searchParams }: PageProps<"/staff/housekeeping">) {
   const who = await requireStaff("housekeeping");
-  const isCleaner = who.role === "housekeeping";
+  const checks = who.can.includes("room-checks");
   const db = getDb();
   const today = todayInSriLanka();
   const mine = (await searchParams).mine === "1";
-  const [all, people] = await Promise.all([
-    readRoomsToday(db, today),
-    isCleaner ? [] : listStaff(db),
-  ]);
+  const [all, people] = await Promise.all([readRoomsToday(db, today), checks ? listStaff(db) : []]);
   const rooms = all.filter((r) => !mine || r.room.cleanerId === who.id);
   const dirty = rooms.filter((r) => r.cleaning === "dirty" && !r.closed);
   // Rooms that someone is waiting for come first.
@@ -72,15 +69,15 @@ export default async function HousekeepingPage({ searchParams }: PageProps<"/sta
                       </p>
                       {r.repairs > 0 && (
                         <p>
-                          <Link href="/staff/repairs">
+                          <MaybeLink href={who.can.includes("repairs") && "/staff/repairs"}>
                             {r.repairs} open {r.repairs === 1 ? "repair" : "repairs"}
-                          </Link>
+                          </MaybeLink>
                         </p>
                       )}
                       <ResultForm action={markRoom} className="states">
                         <input type="hidden" name="room" value={r.room.id} />
                         {(Object.keys(STATES) as (keyof typeof STATES)[])
-                          .filter((state) => state !== "checked" || !isCleaner)
+                          .filter((state) => state !== "checked" || checks)
                           .map((state) => (
                             <button
                               key={state}
@@ -93,7 +90,7 @@ export default async function HousekeepingPage({ searchParams }: PageProps<"/sta
                             </button>
                           ))}
                       </ResultForm>
-                      {!isCleaner && (
+                      {checks && (
                         <details>
                           <summary>Who cleans it</summary>
                           <ResultForm action={assignRoom} className="row">

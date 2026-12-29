@@ -1,27 +1,35 @@
 import { Suspense } from "react";
 import { getDb } from "@/db";
+import { VILLA } from "@/lib/availability";
 import { nameOf } from "@/lib/bookings";
 import { getServices } from "@/lib/offer";
+import type { Permission } from "@/lib/permissions";
 import { money } from "@/lib/rates";
 import { readStuckRefunds } from "@/lib/refunds";
 
-/** Refunds that guests have not got, which someone has to do something about. */
-export function StuckRefunds() {
+type Props = { can: Permission[] };
+
+/** Refunds that guests have not got, for people who may refund those bookings. */
+export function StuckRefunds({ can }: Props) {
+  if (!can.includes("villa-refunds") && !can.includes("hotel-refunds")) return null;
   return (
     <Suspense>
-      <Stuck />
+      <Stuck can={can} />
     </Suspense>
   );
 }
 
-async function Stuck() {
+async function Stuck({ can }: Props) {
   const db = getDb();
   const services = getServices(db);
   if (!services) return null;
-  const stuck = await readStuckRefunds(services.stripe, db).catch((error) => {
+  const all = await readStuckRefunds(services.stripe, db).catch((error) => {
     console.error("Could not read refunds:", nameOf(error));
     return [];
   });
+  const stuck = all.filter(({ booking: b }) =>
+    can.includes(b.roomTypeId === VILLA ? "villa-refunds" : "hotel-refunds"),
+  );
   if (stuck.length === 0) return null;
   return (
     <div className="bad">

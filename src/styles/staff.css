@@ -248,6 +248,24 @@
   padding: 0;
   overflow: hidden;
 }
+.card__body {
+  padding: 18px 20px 20px;
+}
+.areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 22px 32px;
+  margin: 18px 0 22px;
+}
+.adm .areas legend {
+  padding: 0 0 4px;
+  font-weight: 700;
+}
+.adm .areas .tick {
+  align-items: flex-start;
+  margin: 9px 0;
+  line-height: 1.4;
+}
 .card__head {
   display: flex;
   flex-wrap: wrap;

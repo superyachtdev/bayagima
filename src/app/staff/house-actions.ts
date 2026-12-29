@@ -32,8 +32,8 @@ export async function markRoom(_: Result, form: FormData): Promise<Result> {
   const cleaning = z.enum(["dirty", "clean", "checked"]).safeParse(form.get("cleaning"));
   const room = await roomOf(form.get("room"));
   if (!room || !cleaning.success) return no("That didn’t work. Please try again.");
-  if (cleaning.data === "checked" && who.role === "housekeeping") {
-    return no("Someone from the front desk checks the room.");
+  if (cleaning.data === "checked" && !who.can.includes("room-checks")) {
+    return no("Someone else checks the room.");
   }
   const db = getDb();
   await setCleaning(db, room.id, cleaning.data, todayInSriLanka());
@@ -42,7 +42,7 @@ export async function markRoom(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function assignRoom(_: Result, form: FormData): Promise<Result> {
-  await requireStaff();
+  await requireStaff("room-checks");
   const db = getDb();
   const [room, people] = await Promise.all([roomOf(form.get("room")), listStaff(db)]);
   if (!room) return no("That room no longer exists.");
@@ -54,7 +54,7 @@ export async function assignRoom(_: Result, form: FormData): Promise<Result> {
 const JPEG = "data:image/jpeg;base64,";
 
 export async function reportRepair(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("housekeeping");
+  const who = await requireStaff("repairs");
   const input = z
     .object({
       room: z.literal("").or(Id),
@@ -88,7 +88,7 @@ export async function reportRepair(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function markFixed(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("housekeeping");
+  const who = await requireStaff("repairs");
   const id = Id.safeParse(form.get("id"));
   if (!id.success) return no("That didn’t work. Please try again.");
   const isFixed = form.get("do") === "fixed";
@@ -101,7 +101,7 @@ export async function markFixed(_: Result, form: FormData): Promise<Result> {
 // ---------------------------------------------------------------- closing the day
 
 export async function closeBooks(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("close-day");
   const input = z
     .object({
       start: z.iso.date(),

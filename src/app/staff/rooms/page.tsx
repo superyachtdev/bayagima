@@ -14,7 +14,7 @@ import { inTestMode } from "@/lib/stripe";
 export const metadata: Metadata = { title: "Rooms" };
 
 export default async function RoomsPage() {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("rooms");
   const hotel = await readHotel(getDb());
   const missing = whatHotelIsMissing(hotel);
   const count = hotel.types.reduce((sum, type) => sum + type.rooms.length, 0);

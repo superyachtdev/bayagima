@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "New order" };
 
 /** For staff at the pool, on their phone. */
 export default async function NewOrderPage() {
-  const who = await requireStaff("service");
+  const who = await requireStaff("orders");
   const db = getDb();
   const [stays, menu] = await Promise.all([guestsInHouse(db, todayInSriLanka()), readMenu(db)]);
   const groups = [

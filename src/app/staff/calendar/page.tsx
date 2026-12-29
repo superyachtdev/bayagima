@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Calendar" };
 
 /** Every hotel room as a row, and every night as a column. */
 export default async function CalendarPage({ searchParams }: PageProps<"/staff/calendar">) {
-  const who = await requireStaff();
+  const who = await requireStaff("bookings");
   const db = getDb();
   const services = getServices(db);
   if (services) await releaseOldHolds(services);
@@ -63,6 +63,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
       <Bar who={who} here="/staff/calendar" />
       <main className="wide">
         <Board
+          can={who.can}
           key={`${from}${length}`}
           today={today}
           days={days}

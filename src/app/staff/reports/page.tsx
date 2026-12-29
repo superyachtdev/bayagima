@@ -16,7 +16,7 @@ import { countNights, money } from "@/lib/rates";
 export const metadata: Metadata = { title: "Reports" };
 
 export default async function ReportsPage({ searchParams }: PageProps<"/staff/reports">) {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("reports");
   const db = getDb();
   const today = todayInSriLanka();
   const month = Month.catch(today.slice(0, 7)).parse((await searchParams).month);

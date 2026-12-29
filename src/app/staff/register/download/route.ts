@@ -8,7 +8,7 @@ import { log } from "@/lib/staff";
 
 /** The guest register for a spreadsheet, one row for each person. */
 export async function GET(request: NextRequest) {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("register");
   const query = Object.fromEntries(request.nextUrl.searchParams);
   const period = Period.safeParse(query);
   if (!period.success) return new Response("Which days?", { status: 400 });

@@ -18,7 +18,7 @@ import { log } from "@/lib/staff";
 const text = (max: number) => z.string().trim().max(max).default("");
 
 export async function sendOrder(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("service");
+  const who = await requireStaff("orders");
   const input = z
     .object({ order: z.uuid(), id: z.uuid(), place: text(80), note: text(300) })
     .safeParse(Object.fromEntries(form));
@@ -55,7 +55,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function moveLines(_: Result, form: FormData): Promise<Result> {
-  await requireStaff("service");
+  await requireStaff("orders");
   const input = z
     .object({
       order: z.uuid(),
@@ -74,7 +74,7 @@ export async function moveLines(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function cancelItem(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("service");
+  const who = await requireStaff("orders");
   const input = z
     .object({ order: z.uuid(), line: z.coerce.number().int().min(0) })
     .safeParse(Object.fromEntries(form));
@@ -89,7 +89,7 @@ export async function cancelItem(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function markSoldOut(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("service");
+  const who = await requireStaff("orders");
   const id = Id.safeParse(form.get("id"));
   if (!id.success) return no("That didn’t work. Please try again.");
   const soldOut = form.get("do") === "out";
@@ -105,7 +105,7 @@ export async function markSoldOut(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function saveMenuItem(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("manager");
+  const who = await requireStaff("menu");
   const db = getDb();
   const id = Id.safeParse(form.get("id"));
   if (id.success && form.get("do") === "remove") {

@@ -14,6 +14,7 @@ import type { Bill, Invoice, readExtras } from "@/lib/bills";
 import type { Booking } from "@/lib/bookings";
 import { formatDay } from "@/lib/dates";
 import type { HotelSettings } from "@/lib/hotel-settings";
+import type { Permission } from "@/lib/permissions";
 import { money } from "@/lib/rates";
 
 type Props = {
@@ -22,7 +23,7 @@ type Props = {
   papers: Invoice[];
   extras: Awaited<ReturnType<typeof readExtras>>;
   settings: HotelSettings;
-  manager: boolean;
+  can: Permission[];
 };
 
 export const KINDS = {
@@ -39,8 +40,9 @@ export const HOW = {
   "bank transfer": "Bank transfer",
 };
 
-export function Bills({ booking: b, bills, papers, extras, settings, manager }: Props) {
+export function Bills({ booking: b, bills, papers, extras, settings, can }: Props) {
   const say = (cents: number) => money(cents, b.currency);
+  const may = (p: Permission) => can.includes(p);
   const id = <input type="hidden" name="id" value={b.id} />;
   const next = Math.max(...bills.map((bill) => bill.number)) + 1;
   const open = bills.filter((bill) => !bill.invoice);
@@ -91,7 +93,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
                     </td>
                     <td>{say(line.cents)}</td>
                     <td>
-                      {!isGone && !bill.invoice && line.kind !== "share" && (
+                      {may("bills") && !isGone && !bill.invoice && line.kind !== "share" && (
                         <ResultForm action={removeLine}>
                           {id}
                           <input type="hidden" name="line" value={line.id} />
@@ -130,7 +132,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
             </tbody>
           </table>
 
-          {bill.owedCents !== 0 && (
+          {may("payments") && bill.owedCents !== 0 && (
             <ResultForm action={recordPayment} className="row" key={bill.owedCents}>
               {id}
               <input type="hidden" name="bill" value={bill.number} />
@@ -150,9 +152,12 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
                   <option value="cash">Cash</option>
                   <option value="card machine">Card machine</option>
                   <option value="bank transfer">Bank transfer</option>
-                  {bill.owedCents < 0 && bill.number === 1 && b.stripePayment && manager && (
-                    <option value="stripe">Back to their card, through Stripe</option>
-                  )}
+                  {bill.owedCents < 0 &&
+                    bill.number === 1 &&
+                    b.stripePayment &&
+                    may("hotel-refunds") && (
+                      <option value="stripe">Back to their card, through Stripe</option>
+                    )}
                 </select>
               </label>
               <button>{bill.owedCents > 0 ? "Save payment" : "Save"}</button>
@@ -167,47 +172,51 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
                 </Link>
                 . This bill is locked.
               </p>
-              <details className="fold">
-                <summary>Cancel the invoice to change the bill</summary>
-                <ResultForm action={cancelInvoice} className="row">
-                  <input type="hidden" name="number" value={bill.invoice.number} />
-                  <label>
-                    Why
-                    <input name="why" required maxLength={120} />
-                  </label>
-                  <button className="plain">Make a credit note</button>
-                </ResultForm>
-              </details>
+              {may("invoices") && (
+                <details className="fold">
+                  <summary>Cancel the invoice to change the bill</summary>
+                  <ResultForm action={cancelInvoice} className="row">
+                    <input type="hidden" name="number" value={bill.invoice.number} />
+                    <label>
+                      Why
+                      <input name="why" required maxLength={120} />
+                    </label>
+                    <button className="plain">Make a credit note</button>
+                  </ResultForm>
+                </details>
+              )}
             </>
           ) : (
             <>
-              <details className="fold">
-                <summary>Who the bill is for</summary>
-                <ResultForm action={saveBillName} className="row">
-                  {id}
-                  <input type="hidden" name="bill" value={bill.number} />
-                  <label>
-                    Name or company
-                    <input name="name" required maxLength={120} defaultValue={bill.name} />
-                  </label>
-                  <label>
-                    Address
-                    <input name="address" maxLength={300} defaultValue={bill.address} />
-                  </label>
-                  <label>
-                    Their tax number, if they have one
-                    <input name="taxNumber" maxLength={30} defaultValue={bill.taxNumber} />
-                  </label>
-                  <button className="plain">Save</button>
-                </ResultForm>
-              </details>
-              {bill.totalCents > 0 && (
+              {may("bills") && (
+                <details className="fold">
+                  <summary>Who the bill is for</summary>
+                  <ResultForm action={saveBillName} className="row">
+                    {id}
+                    <input type="hidden" name="bill" value={bill.number} />
+                    <label>
+                      Name or company
+                      <input name="name" required maxLength={120} defaultValue={bill.name} />
+                    </label>
+                    <label>
+                      Address
+                      <input name="address" maxLength={300} defaultValue={bill.address} />
+                    </label>
+                    <label>
+                      Their tax number, if they have one
+                      <input name="taxNumber" maxLength={30} defaultValue={bill.taxNumber} />
+                    </label>
+                    <button className="plain">Save</button>
+                  </ResultForm>
+                </details>
+              )}
+              {may("invoices") && bill.totalCents > 0 && (
                 <details className="fold">
                   <summary>Make the invoice</summary>
                   <p>
                     Do this at the end, because it locks the bill.
                     {!settings.confirmed &&
-                      " It says “Sample” until a manager confirms the tax details in Settings."}
+                      " It says “Sample” until someone confirms the tax details in Settings."}
                   </p>
                   <ResultForm action={issueInvoice} className="row">
                     {id}
@@ -232,7 +241,7 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
         </article>
       ))}
 
-      {open.length > 0 && (
+      {open.length > 0 && may("bills") && (
         <>
           <h3>Add an extra</h3>
           <ResultForm action={addExtra} className="row">
@@ -314,25 +323,25 @@ export function Bills({ booking: b, bills, papers, extras, settings, manager }: 
               <button className="plain">Move</button>
             </ResultForm>
           </details>
-          {manager && (
-            <details className="fold">
-              <summary>Give a discount</summary>
-              <ResultForm action={giveDiscount} className="row">
-                {id}
-                <label>
-                  Amount
-                  <input name="cents" inputMode="decimal" required />
-                </label>
-                <label>
-                  What it is for
-                  <input name="what" required maxLength={120} />
-                </label>
-                {choose("bill", "On bill", false, open[0].number)}
-                <button className="plain">Take it off the bill</button>
-              </ResultForm>
-            </details>
-          )}
         </>
+      )}
+      {open.length > 0 && may("bill-discounts") && (
+        <details className="fold">
+          <summary>Give a discount</summary>
+          <ResultForm action={giveDiscount} className="row">
+            {id}
+            <label>
+              Amount
+              <input name="cents" inputMode="decimal" required />
+            </label>
+            <label>
+              What it is for
+              <input name="what" required maxLength={120} />
+            </label>
+            {choose("bill", "On bill", false, open[0].number)}
+            <button className="plain">Take it off the bill</button>
+          </ResultForm>
+        </details>
       )}
 
       {papers.length > 0 && (

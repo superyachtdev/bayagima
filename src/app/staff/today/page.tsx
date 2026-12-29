@@ -6,6 +6,7 @@ import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head, Tabs } from "@/components/staff/head";
 import { Icon, type IconName } from "@/components/staff/icon";
+import { MaybeLink } from "@/components/staff/maybe-link";
 import { Outlook } from "@/components/staff/outlook";
 import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Cleaning, State } from "@/components/staff/state";
@@ -38,7 +39,7 @@ const NOBODY: Record<List, string> = {
 
 /** The first page of the front desk: who comes and goes, the rooms, and the coming nights. */
 export default async function TodayPage({ searchParams }: PageProps<"/staff/today">) {
-  const who = await requireStaff();
+  const who = await requireStaff("bookings");
   const today = todayInSriLanka();
   const query = await searchParams;
   const day = z.iso.date().catch(today).parse(query.day);
@@ -104,7 +105,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
             <Icon name="print" /> Desk list
           </a>
         </Head>
-        <StuckRefunds />
+        <StuckRefunds can={who.can} />
 
         <div className="tiles">
           <Tile icon="arrive" name="Arrivals" value={arriving.length} href={at(day, "arriving")}>
@@ -130,7 +131,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
               icon="housekeeping"
               name="To clean"
               value={dirty.length}
-              href="/staff/housekeeping"
+              href={who.can.includes("housekeeping") && "/staff/housekeeping"}
             >
               {dirty.filter((r) => r.arrivesToday).length} for arrivals today
             </Tile>
@@ -159,7 +160,13 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
                 { name: "Still to pay", count: owing.length, show: "owing" as const },
               ].map((tab) => ({ ...tab, href: at(day, tab.show), here: tab.show === list }))}
             />
-            <Stays list={list} stays={found[list]} rooms={isToday ? rooms : []} isToday={isToday} />
+            <Stays
+              list={list}
+              stays={found[list]}
+              rooms={isToday ? rooms : []}
+              isToday={isToday}
+              mayCheckIn={who.can.includes("check-in")}
+            />
           </section>
 
           <div>
@@ -178,7 +185,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
                     </li>
                   ))}
                   <li>
-                    <Link href="/staff/repairs">Open repairs</Link>
+                    <MaybeLink href={who.can.includes("repairs") && "/staff/repairs"}>
+                      Open repairs
+                    </MaybeLink>
                     <b>{faults}</b>
                   </li>
                 </ul>
@@ -216,19 +225,19 @@ type TileProps = {
   icon: IconName;
   name: string;
   value: React.ReactNode;
-  href: string;
+  href: string | false;
   children: React.ReactNode;
 };
 
 function Tile({ icon, name, value, href, children }: TileProps) {
   return (
-    <Link href={href} className="tile" scroll={false} prefetch={false}>
+    <MaybeLink href={href} className="tile" scroll={false}>
       <span className="tile__name">
         <Icon name={icon} /> {name}
       </span>
       <b>{value}</b>
       <small>{children}</small>
-    </Link>
+    </MaybeLink>
   );
 }
 
@@ -247,9 +256,15 @@ function Alert({ title, stays }: { title: string; stays: StayInRoom[] }) {
   );
 }
 
-type StaysProps = { list: List; stays: StayInRoom[]; rooms: RoomToday[]; isToday: boolean };
+type StaysProps = {
+  list: List;
+  stays: StayInRoom[];
+  rooms: RoomToday[];
+  isToday: boolean;
+  mayCheckIn: boolean;
+};
 
-function Stays({ list, stays, rooms, isToday }: StaysProps) {
+function Stays({ list, stays, rooms, isToday, mayCheckIn }: StaysProps) {
   if (stays.length === 0) return <p className="none">{NOBODY[list]}</p>;
   const short = (day: Day) => formatDay(day, { day: "numeric", month: "short" });
   return (
@@ -306,12 +321,12 @@ function Stays({ list, stays, rooms, isToday }: StaysProps) {
                       : "Paid"}
                 </td>
                 <td className="num">
-                  {isToday && list === "arriving" && !b.arrivedAt && (
+                  {mayCheckIn && isToday && list === "arriving" && !b.arrivedAt && (
                     <Link href={`${href}#desk`} className="as-button small">
                       Check in
                     </Link>
                   )}
-                  {isToday && list === "leaving" && b.arrivedAt && !b.leftAt && (
+                  {mayCheckIn && isToday && list === "leaving" && b.arrivedAt && !b.leftAt && (
                     <Link href={`${href}#desk`} className="as-button small">
                       Check out
                     </Link>

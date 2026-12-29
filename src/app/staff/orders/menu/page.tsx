@@ -13,8 +13,8 @@ import { money } from "@/lib/rates";
 export const metadata: Metadata = { title: "Menu" };
 
 export default async function MenuPage() {
-  const who = await requireStaff("service");
-  const isManager = who.role === "manager";
+  const who = await requireStaff("orders");
+  const mayChange = who.can.includes("menu");
   const db = getDb();
   const [menu, { types }] = await Promise.all([readMenu(db), readHotel(db)]);
   const currency = types[0]?.currency ?? "usd";
@@ -52,7 +52,7 @@ export default async function MenuPage() {
                         {item.soldOut ? "Available again" : "Sold out"}
                       </button>
                     </ResultForm>
-                    {isManager && (
+                    {mayChange && (
                       <details className="wide">
                         <summary>Change</summary>
                         <ItemForm item={item} />
@@ -63,7 +63,7 @@ export default async function MenuPage() {
             </ul>
           </section>
         ))}
-        {isManager && (
+        {mayChange && (
           <section className="card">
             <h2>Add to the menu</h2>
             <ItemForm key={menu.length} />
