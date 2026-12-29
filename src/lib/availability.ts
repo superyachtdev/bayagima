@@ -19,12 +19,6 @@ const TIMER_AFTER_ERROR_MS = 14 * 60_000;
 const DOUBT_EMPTY_FOR_MS = 60 * 60_000;
 const TRUSTED_FOR_MS = 24 * 60 * 60_000;
 
-/** Direct booking stops when Airbnb's calendar has not been read for this long. */
-const FRESH_FOR_MS = 60 * 60_000;
-
-export const isFreshFeed = ({ lastSuccessAt }: { lastSuccessAt: Date | null }, now = new Date()) =>
-  !!lastSuccessAt && now.getTime() - lastSuccessAt.getTime() <= FRESH_FOR_MS;
-
 /** `confirmed` is false when the calendar was never read, or not for a day. */
 export type Availability = { confirmed: boolean; blocks: Block[] };
 

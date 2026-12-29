@@ -3,7 +3,7 @@ import { and, asc, eq, gt, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm
 import { after } from "next/server";
 import { getDb, type Db } from "@/db";
 import { bookingEmails, bookings, roomTypes } from "@/db/schema";
-import { site, villa } from "@/content/site";
+import { site } from "@/content/site";
 import { VILLA } from "./availability";
 import { owedOf } from "./bills";
 import { cancelUntil, longDay } from "./cancel-days";
@@ -223,8 +223,6 @@ export function forGuest(b: Booking, room: string, url: string): Email {
   };
 }
 
-const AIRBNB_CALENDAR: [string, string] = ["Open the Airbnb calendar", villa.airbnbCalendar];
-
 export function forUs(b: Booking, room: string, url: string, to: string[]): Email {
   const isVilla = b.roomTypeId === VILLA;
   const letter: Letter = {
@@ -239,9 +237,8 @@ export function forUs(b: Booking, room: string, url: string, to: string[]): Emai
       ...(b.note ? ([["Note", b.note]] as [string, string][]) : []),
     ],
     link: ["Open in the backend", isVilla ? `${url}/staff` : `${url}/staff/bookings/${b.id}`],
-    alsoLink: isVilla ? AIRBNB_CALENDAR : undefined,
     end: isVilla
-      ? "Please block these nights on Airbnb now. Until you do, someone can still book them there, because Airbnb only reads our calendar about every three hours. You can block them by hand, or open Availability, Connect to another website, this site’s calendar, Refresh. Reply to this email to write to the guest."
+      ? "Airbnb closes these nights when it next reads our calendar, in about three hours. Reply to this email to write to the guest."
       : "Reply to this email to write to the guest.",
   };
   return {
@@ -288,9 +285,8 @@ export function cancelledForUs(b: Booking, room: string, url: string, to: string
         ["Phone", b.phone],
       ],
       link: ["Open in the backend", isVilla ? `${url}/staff` : `${url}/staff/bookings/${b.id}`],
-      alsoLink: isVilla ? AIRBNB_CALENDAR : undefined,
       end: isVilla
-        ? "If you blocked these nights on Airbnb by hand, open them again there. Otherwise Airbnb opens these nights when it next reads our calendar, in about three hours. Reply to this email to write to the guest."
+        ? "Airbnb opens these nights when it next reads our calendar, in about three hours. Reply to this email to write to the guest."
         : "Reply to this email to write to the guest.",
     }),
   };

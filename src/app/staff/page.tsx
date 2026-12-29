@@ -9,8 +9,8 @@ import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Tile } from "@/components/staff/tile";
 import { Cancel } from "@/components/staff/cancel";
 import { getDb } from "@/db";
-import { bookings, calendarFeeds } from "@/db/schema";
-import { AIRBNB_FEED, isFreshFeed, VILLA } from "@/lib/availability";
+import { bookings } from "@/db/schema";
+import { VILLA } from "@/lib/availability";
 import { readUnsent, sendBookingEmails } from "@/lib/booking-emails";
 import {
   describePrice,
@@ -45,7 +45,7 @@ export default async function BookingsPage() {
   await sendBookingEmails(db);
 
   const today = todayInSriLanka();
-  const [{ room }, active, past, clashes, unsent, [feed]] = await Promise.all([
+  const [{ room }, active, past, clashes, unsent] = await Promise.all([
     readRoomType(db, VILLA),
     db
       .select()
@@ -74,9 +74,7 @@ export default async function BookingsPage() {
       .limit(30),
     readClashes(db),
     readUnsent(db),
-    db.select().from(calendarFeeds).where(eq(calendarFeeds.id, AIRBNB_FEED)),
   ]);
-  const isStale = !!feed?.lastSuccessAt && !isFreshFeed(feed);
   const upcoming = active.filter((b) => b.status === "confirmed");
   const paying = active.filter((b) => b.status === "held");
   const clashing = new Set(clashes.map((c) => c.id));
@@ -118,18 +116,6 @@ export default async function BookingsPage() {
           </p>
         )}
 
-        {isStale && (
-          <p className="bad">
-            Airbnb’s calendar was last read{" "}
-            {feed.lastSuccessAt!.toLocaleString("en-GB", {
-              timeZone: "Asia/Colombo",
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-            , Sri Lanka time, so guests can’t book until it works again. We keep trying.{" "}
-            {feed.lastError}
-          </p>
-        )}
         <StuckRefunds can={who.can} />
         {!emailSettings() && (
           <p className="bad">
