@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { signUp, type SignupState } from "@/app/(site)/hotel/actions";
 import { site } from "@/content/site";
@@ -41,7 +42,9 @@ export function SignupForm() {
       <button type="submit" className="go go--pale" disabled={pending}>
         Let me know
       </button>
-      <p className="fine">We’ll only email you about the hotel.</p>
+      <p className="fine">
+        We’ll only email you about the hotel. See our <Link href="/privacy">privacy policy</Link>.
+      </p>
     </form>
   );
 }

@@ -1,0 +1,154 @@
+import type { Metadata } from "next";
+import { Email, WhoWeAre } from "@/components/legal";
+
+export const metadata: Metadata = {
+  title: "Privacy policy",
+  description: "What we know about you when you visit our website, book or stay, and what we do with it.",
+};
+
+/** Everything here must match what the site does. Change it together with the code. */
+export default function PrivacyPage() {
+  return (
+    <main className="res in legal">
+      <h1>Privacy policy</h1>
+      <p>Last updated 30 December 2026.</p>
+      <p>
+        This is what we know about you when you use this website, book with us or stay with us, and
+        what we do with it. We don’t sell your details, and there are no ads or visitor tracking of
+        ours on this website.
+      </p>
+      <WhoWeAre />
+
+      <h2>What we collect, and why</h2>
+      <ul>
+        <li>
+          <strong>When you book:</strong> your name, email, phone number, dates, price and anything
+          you write in the note. For the hotel, also how many guests are coming and when you expect
+          to arrive. We need these for your booking, and can’t take one without your name, email
+          and phone number.
+        </li>
+        <li>
+          <strong>When you pay:</strong> your card details go straight to Stripe, our payment
+          company. We never see your card number. We get the amount, and whether the payment went
+          through.
+        </li>
+        <li>
+          <strong>When you check in at the hotel:</strong> the name, nationality, passport number,
+          date of birth and home address of the people staying, for the guest records that hotels
+          keep for the authorities.
+        </li>
+        <li>
+          <strong>While you stay at the hotel:</strong> your orders and extras, for your bill. If
+          you tell us about allergies, preferences, a birthday or an anniversary, we may note them
+          to look after you. You don’t have to tell us, and you can ask us to delete them at any
+          time.
+        </li>
+        <li>
+          <strong>When you ask for news:</strong> your email. We only send news and offers if you
+          asked for them, and every one has a link to stop them.
+        </li>
+        <li>
+          <strong>When you write or call:</strong> what you send us, by email, phone, WhatsApp or
+          Instagram.
+        </li>
+        <li>
+          <strong>When you visit this website:</strong> your IP address and basic details of your
+          browser, which are needed to show the site, keep it safe and find faults.
+        </li>
+      </ul>
+      <p>
+        In legal terms, we use your details to carry out your booking, to follow the law (such as
+        for tax and guest records), with your consent (for news, and for allergies or other health
+        details), and for our legitimate interest in running the place well and keeping it safe.
+      </p>
+
+      <h2>Cookies</h2>
+      <p>We only use cookies that the site needs, so there is no cookie banner.</p>
+      <ul>
+        <li>When you start a booking, one cookie remembers it for an hour.</li>
+        <li>
+          On the payment page, Stripe sets its own cookies to take the payment and stop fraud. See{" "}
+          <a href="https://stripe.com/cookies-policy/legal" target="_blank" rel="noopener">
+            Stripe’s cookie policy
+          </a>
+          .
+        </li>
+        <li>Our staff get a cookie when they sign in.</li>
+      </ul>
+
+      <h2>Who else gets your details</h2>
+      <p>Our staff see what they need for their work. These companies handle some of it for us:</p>
+      <ul>
+        <li>Cloudflare runs this website and keeps its database.</li>
+        <li>
+          Stripe takes payments, sends receipts and checks payments for fraud. It also uses details
+          for its own purposes, as{" "}
+          <a href="https://stripe.com/privacy" target="_blank" rel="noopener">
+            its privacy policy
+          </a>{" "}
+          explains.
+        </li>
+        <li>Resend sends our booking emails and news, and Spacemail runs our mailbox.</li>
+        <li>Google supplies the lettering in the card form, and sees your IP address when it loads.</li>
+        <li>
+          Airbnb and Host Tools get the dates when the villa is taken, without your name or any
+          other detail of yours.
+        </li>
+      </ul>
+      <p>
+        If you book the villa on Airbnb, Airbnb’s own privacy policy covers that booking. Host
+        Tools, which keeps our calendars in step, can see it too. This website only keeps the dates.
+      </p>
+      <p>
+        We give details to the authorities, such as the police, immigration or the tax office, when
+        the law says we must.
+      </p>
+      <p>
+        We are in Sri Lanka, and some of these companies work in the United States and other
+        countries. So your details may be kept outside your country, where the privacy rules can be
+        different. We pass on only what is needed for your booking or the reasons above.
+      </p>
+
+      <h2>How long we keep them</h2>
+      <ul>
+        <li>Bookings, bills and invoices: for as long as tax and accounting rules ask for them.</li>
+        <li>Passport details: only for as long as the rules on guest records ask for them.</li>
+        <li>
+          Your hotel guest profile, and the details of a booking you didn’t finish: until you ask us
+          to delete them, or we no longer need them.
+        </li>
+        <li>
+          Your email for news: until you stop it. We then keep a note of that, so we don’t write to
+          you again.
+        </li>
+      </ul>
+
+      <h2>What you can ask for</h2>
+      <p>
+        You can ask to see what we have about you, get a copy, correct it, delete it, or have us
+        stop using it. You can also take back your consent at any time. Email <Email /> and we’ll
+        answer within a month. It’s free. We may check that it’s really you, and we’ll tell you if
+        the law makes us keep something.
+      </p>
+      <p>
+        If you’re not happy with our answer, you can complain to the{" "}
+        <a href="https://www.dpa.gov.lk" target="_blank" rel="noopener">
+          Data Protection Authority of Sri Lanka
+        </a>{" "}
+        or to the privacy authority where you live.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        Bookings are for adults. We only have details of children who stay with us, and we get them
+        from the adults they travel with.
+      </p>
+
+      <h2>Changes</h2>
+      <p>
+        When we change this policy, we change the date at the top. If a change matters for a booking
+        you already have, we’ll email you.
+      </p>
+    </main>
+  );
+}

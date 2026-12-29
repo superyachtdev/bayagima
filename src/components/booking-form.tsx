@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useEffectEvent, type ReactNode } from "react";
 import { book, type BookState } from "@/app/(site)/reserve/actions";
@@ -9,7 +10,7 @@ import type { Offer } from "@/lib/offer";
 import { money, priceLines, type Quote } from "@/lib/rates";
 
 const PROBLEMS: Record<NonNullable<BookState["problem"]>, string> = {
-  form: "Please check your details, and agree to the cancellation terms.",
+  form: "Please check your details, and agree to the terms.",
   taken: "Sorry, some of those nights have just been booked. Please choose other dates.",
   price: "The price changed while this page was open. Please check the new total above.",
   dates: "Sorry, we can’t take a booking for those dates. Please choose others.",
@@ -130,7 +131,13 @@ export function BookingForm(props: Props) {
       <p className="buy__terms">{offer.terms}</p>
       <label className="buy__agree">
         <input type="checkbox" name="agree" required />
-        <span>I agree to these cancellation terms</span>
+        <span>
+          I agree to these cancellation terms and the{" "}
+          {/* In a new tab, so that nothing typed here is lost. */}
+          <Link href="/terms" target="_blank">
+            booking terms
+          </Link>
+        </span>
       </label>
       {guests && (
         <label className="buy__agree">
@@ -143,7 +150,11 @@ export function BookingForm(props: Props) {
         {pending ? "One moment…" : "Continue to payment"}
       </button>
       <p className="note">
-        Next you check everything and pay by card. Your booking is confirmed straight away.
+        Next you check everything and pay by card. Your booking is confirmed straight away. Our{" "}
+        <Link href="/privacy" target="_blank">
+          privacy policy
+        </Link>{" "}
+        says how we use your details.
       </p>
       {offer.testMode && <p className="note">Test mode: no real money is taken.</p>}
     </form>
