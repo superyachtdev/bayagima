@@ -34,6 +34,7 @@ import {
   LONGEST_PASSWORD,
   removeGroup,
   removeStaff,
+  LARGEST_CODE,
   mayManage,
   readGroups,
   readStaffMember,
@@ -391,14 +392,14 @@ const TOO_MUCH = "Only the owner can do that, because that group can do more tha
 /** The group, if this person may put someone in it. Nobody can hand out more than they have. */
 async function groupFor(who: StaffMember, id: number) {
   const group = (await readGroups(getDb())).find((g) => g.id === id);
-  return group && mayManage(who, group.can) ? group : null;
+  return group && mayManage(who, group) ? group : null;
 }
 
 /** The person a form is about, if they can do no more than the one who is asking. */
 async function personFor(who: StaffMember, form: FormData) {
   const id = Id.safeParse(form.get("id"));
   const person = id.success ? await readStaffMember(getDb(), id.data) : null;
-  return person && mayManage(who, person.can) ? person : null;
+  return person && mayManage(who, person) ? person : null;
 }
 
 export async function newLogin(_: LoginResult, form: FormData): Promise<LoginResult> {
@@ -477,10 +478,16 @@ export async function saveGroup(_: Result, form: FormData): Promise<Result> {
   const db = getDb();
   const id = Id.safeParse(form.get("id"));
   const simple = form.get("simple") === "on";
-  const group = { name: name.data, can, simple };
+  const limit = z
+    .literal("")
+    .or(z.coerce.number().int().min(1).max(LARGEST_CODE))
+    .safeParse(form.get("codeLimit") ?? "");
+  if (!limit.success) return no(`The largest discount code is 1% to ${LARGEST_CODE}%, or empty.`);
+  const codeLimit = limit.data === "" ? null : limit.data;
+  const group = { name: name.data, can, simple, codeLimit };
   const saved = await writeGroup(db, id.success ? id.data : null, group);
   if (!saved) return no("There is another group with that name.");
-  await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}${simple ? ", in simple mode" : ""}: ${can.join(", ")}`);
+  await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}${simple ? ", in simple mode" : ""}${codeLimit ? `, codes up to ${codeLimit}%` : ""}: ${can.join(", ")}`);
   if (!id.success) redirect(`/staff/groups?group=${saved}`);
   return yes("Saved. It counts from the next page they open.");
 }

@@ -113,6 +113,13 @@
       "when": 1798582116766,
       "tag": "0015_rupees_and_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798585964773,
+      "tag": "0016_code_limit",
+      "breakpoints": true
     }
   ]
 }

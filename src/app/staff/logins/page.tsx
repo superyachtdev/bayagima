@@ -29,7 +29,7 @@ export default async function LoginsPage() {
   ]);
 
   const options = groups
-    .filter((g) => mayManage(who, g.can))
+    .filter((g) => mayManage(who, g))
     .map((g) => (
       <option key={g.id} value={g.id}>
         {g.name}
@@ -88,7 +88,7 @@ export default async function LoginsPage() {
                     </span>
                     {p.id === OWNER_ID ? (
                       <span>Password set in Cloudflare</span>
-                    ) : !mayManage(who, p.can) ? (
+                    ) : !mayManage(who, p) ? (
                       <span>Only the owner can change this one</span>
                     ) : (
                       <div className="turns">

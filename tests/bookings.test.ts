@@ -32,6 +32,7 @@ import { quote, rateOf } from "@/lib/rates";
 import { ALL_PERMISSIONS, complete } from "@/lib/permissions";
 import {
   addStaff,
+  mayGiveCode,
   mayManage,
   moveToGroup,
   readGroups,
@@ -564,15 +565,33 @@ describe("staff logins", () => {
       can: ["housekeeping", "repairs"],
       simple: true,
     });
-    expect(mayManage(cleaner, ["repairs"])).toBe(true);
-    expect(mayManage(cleaner, ["repairs", "logins"])).toBe(false);
+    expect(mayManage(cleaner, { can: ["repairs"], codeLimit: null })).toBe(true);
+    expect(mayManage(cleaner, { can: ["repairs", "logins"], codeLimit: null })).toBe(false);
+  });
+
+  it("keeps managers to discount codes of 10%, but not the owner", async () => {
+    const password = await addStaff(db, { name: "Mia", username: "mia", groupId: 1 });
+    const manager = (await whoIs(db, (await signIn(db, "mia", password!))!))!;
+    expect(manager).toMatchObject({ group: "Managers", codeLimit: 10 });
+    expect(mayGiveCode(manager, 10)).toBe(true);
+    expect(mayGiveCode(manager, 11)).toBe(false);
+    // Nor can they get around it by making a login in a group with a higher limit.
+    const others = { can: complete(["discounts"]) };
+    expect(mayManage(manager, { ...others, codeLimit: 10 })).toBe(true);
+    expect(mayManage(manager, { ...others, codeLimit: 20 })).toBe(false);
+    expect(mayManage(manager, { ...others, codeLimit: null })).toBe(false);
+    expect(mayManage(manager, { can: ["orders"], codeLimit: null })).toBe(true);
+    await removeStaff(db, manager.id);
+
+    const owner = (await whoIs(db, (await signIn(db, "owner", process.env.OWNER_PASSWORD!))!))!;
+    expect(mayGiveCode(owner, 90)).toBe(true);
   });
 
   it("changes, moves between and deletes groups", async () => {
-    const id = (await writeGroup(db, null, { name: "Night desk", can: complete(["leave-owing"]), simple: false }))!;
+    const id = (await writeGroup(db, null, { name: "Night desk", can: complete(["leave-owing"]), simple: false, codeLimit: null }))!;
     const made = (await readGroups(db)).find((g) => g.id === id);
     expect(made?.can).toEqual(["bookings", "check-in", "leave-owing"]);
-    expect(await writeGroup(db, null, { name: "night desk", can: ["orders"], simple: false })).toBeNull();
+    expect(await writeGroup(db, null, { name: "night desk", can: ["orders"], simple: false, codeLimit: null })).toBeNull();
 
     const password = await addStaff(db, { name: "Test", username: "test", groupId: 4 });
     const token = (await signIn(db, "test", password!))!;
@@ -580,7 +599,7 @@ describe("staff logins", () => {
     await moveToGroup(db, person.id, id);
     expect((await whoIs(db, token))?.can).toContain("check-in");
     // Taking something away counts at once, for people who are signed in too.
-    await writeGroup(db, id, { name: "Night desk", can: ["bookings"], simple: false });
+    await writeGroup(db, id, { name: "Night desk", can: ["bookings"], simple: false, codeLimit: null });
     expect(await whoIs(db, token)).toMatchObject({ can: ["bookings"], simple: false });
 
     expect(await removeGroup(db, id)).toBeNull();
