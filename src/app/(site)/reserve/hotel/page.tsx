@@ -105,7 +105,7 @@ async function Rooms({ stay, offer, today, roomId, discount }: RoomsProps) {
     leave,
   );
   const choices = offer.types.map(({ room, offer: roomOffer }) => {
-    const price = quote(roomOffer.rates, arrive, leave, discount?.percent);
+    const price = quote(roomOffer.rates, arrive, leave, { offerPercent: discount?.percent, today });
     let whyNot: string | null = null;
     if (adults + childCount > room.maxGuests) {
       whyNot = `Sleeps ${room.maxGuests} at most.`;
@@ -160,7 +160,7 @@ async function Rooms({ stay, offer, today, roomId, discount }: RoomsProps) {
                     <b>{money(price.totalCents, roomOffer.rates.currency)}</b> for{" "}
                     {countNights(price.nights)}
                     {price.serviceCents > 0 && `, with the ${price.servicePercent}% service fee`}
-                    {price.percentOff > 0 && `, after ${price.percentOff}% off${price.isOffer ? "" : " for a longer stay"}`}
+                    {price.percentOff > 0 && `, after ${price.percentOff}% off${price.discount === "offer" ? "" : " for a longer stay"}`}
                   </p>
                   {chosen?.room.id === room.id ? (
                     <p>Chosen</p>

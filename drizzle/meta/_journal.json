@@ -64,6 +64,13 @@
       "when": 1798510156532,
       "tag": "0008_season_and_service",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798511432114,
+      "tag": "0009_villa_discounts",
+      "breakpoints": true
     }
   ]
 }

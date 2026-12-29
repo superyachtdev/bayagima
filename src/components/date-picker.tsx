@@ -32,6 +32,13 @@ function describeRates(rates: Rates): string {
     rates.servicePercent > 0 ? `, plus a ${rates.servicePercent}% staff service fee` : "",
     rates.periods.some((p) => p.rate === "own") ? ". Some dates have a different price" : "",
     ".",
+    rates.longStay
+      ? ` Stays of ${rates.longStay.nights} nights or more get ${rates.longStay.percent}% off.`
+      : "",
+    rates.lastMinute
+      ? ` Book ${rates.lastMinute.days === 0 ? "on the day" : `within ${rates.lastMinute.days} ${rates.lastMinute.days === 1 ? "day" : "days"}`} of arrival for ${rates.lastMinute.percent}% off.`
+      : "",
+    rates.longStay && rates.lastMinute ? " You get the larger discount, not both." : "",
   ].join("");
 }
 
@@ -41,7 +48,7 @@ export function DatePicker({ today, availability, offer, children }: Props) {
   const [arrive, setArrive] = useState<Day | null>(null);
   const [leave, setLeave] = useState<Day | null>(null);
   const firstArrival = offer ? addDays(today, offer.rates.noticeDays) : today;
-  const price = offer && arrive && leave ? quote(offer.rates, arrive, leave) : null;
+  const price = offer && arrive && leave ? quote(offer.rates, arrive, leave, { today }) : null;
   const minNights = offer && arrive ? quote(offer.rates, arrive, addDays(arrive, 1)).minNights : 1;
 
   const airbnb = arrive && leave && airbnbStay(arrive, leave);

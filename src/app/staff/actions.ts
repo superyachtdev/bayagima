@@ -113,12 +113,15 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
       noticeDays: z.coerce.number().int().min(0).max(365),
       longStayNights: z.coerce.number().int().min(0).max(90).default(0),
       longStayPercent: z.coerce.number().int().min(0).max(90).default(0),
+      lastMinuteDays: z.coerce.number().int().min(0).max(30).optional(),
+      lastMinutePercent: z.coerce.number().int().min(0).max(90).optional(),
       service: z.coerce.number().int().min(0).max(30).optional(),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the numbers.");
-  const { offPeak, peak, cleaning, minNights, noticeDays, longStayNights, longStayPercent, service } =
+  const { offPeak, peak, cleaning, minNights, noticeDays, longStayNights, longStayPercent } =
     input.data;
+  const { lastMinuteDays, lastMinutePercent, service } = input.data;
   const db = getDb();
   const { room } = found;
   await saveRoomType(db, room.id, {
@@ -129,6 +132,8 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
     noticeDays,
     longStayNights,
     longStayPercent,
+    lastMinuteDays,
+    lastMinutePercent,
   });
   // The hotel's service charge is in its settings, next to the taxes.
   const fee = room.id === VILLA ? service : undefined;
@@ -137,7 +142,7 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
   await log(
     db,
     who,
-    `Set the rates of ${room.name}: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead${longStayPercent > 0 ? `, ${longStayPercent}% off from ${longStayNights} nights` : ""}${fee === undefined ? "" : `, service fee ${fee}%`}`,
+    `Set the rates of ${room.name}: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead${longStayPercent > 0 ? `, ${longStayPercent}% off from ${longStayNights} nights` : ""}${lastMinutePercent ? `, ${lastMinutePercent}% off up to ${lastMinuteDays} days before arrival` : ""}${fee === undefined ? "" : `, service fee ${fee}%`}`,
   );
   return yes("Saved. The website shows the new prices.");
 }

@@ -57,7 +57,11 @@ export function BookingForm({ room, arrive, leave, guests, offer, price, code }:
         ))}
         {price.percentOff > 0 && (
           <div>
-            <dt>{price.isOffer ? `Offer ${code}` : "Longer stay"}</dt>
+            <dt>
+              {price.discount === "offer" && `Offer ${code}`}
+              {price.discount === "last-minute" && "Last-minute booking"}
+              {price.discount === "long-stay" && "Longer stay"}
+            </dt>
             <dd>{price.percentOff}% off, included</dd>
           </div>
         )}
