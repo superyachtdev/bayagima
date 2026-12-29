@@ -7,15 +7,19 @@ import { fullNights, HOTEL, readHotel, type Hotel } from "./hotel";
 import { readRoomType, readRoomTypes, type RoomType } from "./rate-store";
 import type { Block, Day } from "./dates";
 import type { Rates } from "./rates";
-import { getStripe, inTestMode } from "./stripe";
+import { getStripe, inTestMode, publishableKey } from "./stripe";
 
 /** What a guest needs to book here. */
 export type Offer = { rates: Rates; terms: string; testMode: boolean };
 
+const NO_CARD_FIELDS =
+  "Add Stripe’s publishable key in Cloudflare, as STRIPE_PUBLISHABLE_KEY. It starts with pk_live_, or with pk_test_ if the secret key is a test key.";
+
 /** What still has to happen before guests can book here. Empty when they can. */
 export function whatIsMissing(room: RoomType): string[] {
   return [
-    !getStripe() && "Add Stripe’s two keys in Cloudflare.",
+    !getStripe() && "Add Stripe’s secret key and webhook secret in Cloudflare.",
+    !publishableKey() && NO_CARD_FIELDS,
     !process.env.AIRBNB_ICAL_URL && "Add the Airbnb calendar link in Cloudflare.",
     !room.terms && "Write the cancellation terms.",
     !room.bookable && "Turn on “Take bookings on the website”.",
@@ -45,7 +49,8 @@ export async function getVillaOffer(): Promise<Offer | null> {
 /** The same for the hotel. It has nothing to do with Airbnb. */
 export function whatHotelIsMissing({ opensOn, types }: Hotel): string[] {
   return [
-    !getStripe() && "Add Stripe’s two keys in Cloudflare.",
+    !getStripe() && "Add Stripe’s secret key and webhook secret in Cloudflare.",
+    !publishableKey() && NO_CARD_FIELDS,
     !opensOn && "Set the opening date.",
     !types.some((t) => t.terms) && "Write the cancellation terms, on the Rates page.",
     !types.some((t) => t.bookable) && "Turn on “Take bookings on the website”, on the Rates page.",

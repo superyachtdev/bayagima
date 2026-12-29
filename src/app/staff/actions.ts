@@ -12,9 +12,10 @@ import { getDb } from "@/db";
 import { bookings, calendarBlocks } from "@/db/schema";
 import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { cancelBooking, describeStay, nameOf, readBooking } from "@/lib/bookings";
+import { formatDay } from "@/lib/dates";
 import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
-import { markNights, readRoomType, saveRoomType, typesLike } from "@/lib/rate-store";
+import { markNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
 import {
   addStaff,
@@ -112,10 +113,11 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
       noticeDays: z.coerce.number().int().min(0).max(365),
       longStayNights: z.coerce.number().int().min(0).max(90).default(0),
       longStayPercent: z.coerce.number().int().min(0).max(90).default(0),
+      service: z.coerce.number().int().min(0).max(30).optional(),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the numbers.");
-  const { offPeak, peak, cleaning, minNights, noticeDays, longStayNights, longStayPercent } =
+  const { offPeak, peak, cleaning, minNights, noticeDays, longStayNights, longStayPercent, service } =
     input.data;
   const db = getDb();
   const { room } = found;
@@ -128,13 +130,37 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
     longStayNights,
     longStayPercent,
   });
+  // The hotel's service charge is in its settings, next to the taxes.
+  const fee = room.id === VILLA ? service : undefined;
+  if (fee !== undefined) await savePlace(db, room.propertyId, { servicePercent: fee });
   const say = (cents: number) => money(cents, room.currency);
   await log(
     db,
     who,
-    `Set the rates of ${room.name}: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead${longStayPercent > 0 ? `, ${longStayPercent}% off from ${longStayNights} nights` : ""}`,
+    `Set the rates of ${room.name}: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead${longStayPercent > 0 ? `, ${longStayPercent}% off from ${longStayNights} nights` : ""}${fee === undefined ? "" : `, service fee ${fee}%`}`,
   );
   return yes("Saved. The website shows the new prices.");
+}
+
+export async function saveSeason(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("manager");
+  const found = await roomOf(form);
+  if (!found) return no("That room type no longer exists.");
+  // 2028 is a leap year, so 29 February is fine.
+  const read = (name: string) =>
+    z.iso.date().safeParse(`2028-${form.get(`${name}-month`)}-${form.get(`${name}-day`)}`);
+  const [from, until] = [read("from"), read("until")];
+  if (!from.success || !until.success) return no("Please choose two real dates.");
+  const { room } = found;
+  await savePlace(getDb(), room.propertyId, {
+    offPeakFrom: from.data.slice(5),
+    offPeakUntil: until.data.slice(5),
+  });
+  const say = (day: string) => formatDay(day, { day: "numeric", month: "long" });
+  const place = room.id === VILLA ? "villa" : "hotel";
+  const season = `${say(from.data)} to ${say(until.data)}`;
+  await log(getDb(), who, `Set the ${place}’s off-peak season to ${season}`);
+  return yes(`Saved. Off-peak is now ${season}, every year.`);
 }
 
 export async function markRate(_: Result, form: FormData): Promise<Result> {
@@ -158,11 +184,11 @@ export async function markRate(_: Result, form: FormData): Promise<Result> {
     // A price of its own is only ever for the room type on the page.
     await markNights(db, room.id, { ...base, rate: "own", nightlyCents: price.data });
     label = money(price.data, room.currency);
-  } else if (fields.rate === "peak" || fields.rate === "off-peak") {
+  } else if (fields.rate === "peak" || fields.rate === "off-peak" || fields.rate === "season") {
     for (const type of types) await markNights(db, type, { ...base, rate: fields.rate });
-    label = fields.rate;
+    label = fields.rate === "season" ? "the usual season" : fields.rate;
   } else {
-    return no("Choose Peak, Off-peak or an own price.");
+    return no("Choose Peak, Off-peak, an own price or the usual season.");
   }
   const dates = describeStay({ startsOn: base.start, endsOn: base.end });
   const which = fields.rate !== "own" && types.length > 1 ? "every hotel room" : room.name;

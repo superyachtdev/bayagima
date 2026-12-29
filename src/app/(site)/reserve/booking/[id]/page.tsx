@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { chooseOtherDates, pay, tellUs } from "../../actions";
+import { chooseOtherDates, tellUs } from "../../actions";
+import { PayForm } from "@/components/pay-form";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
 import { sendBookingEmails } from "@/lib/booking-emails";
-import { describePrice, describeStay, nameOf, readBooking, settle } from "@/lib/bookings";
+import { describePrice, describeStay, nameOf, readBooking, readClientSecret, settle } from "@/lib/bookings";
 import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
+import { siteUrl } from "@/lib/site-url";
+import { inTestMode, publishableKey } from "@/lib/stripe";
 
 export const metadata: Metadata = {
   title: "Your booking",
@@ -19,7 +22,7 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-/** Where Stripe sends the guest back to, whether they paid or not. */
+/** Where a guest pays, and then sees that the stay is booked. */
 export default async function BookingPage({ params }: PageProps<"/reserve/booking/[id]">) {
   const { id } = await params;
   const db = getDb();
@@ -39,6 +42,14 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
   }
 
   if (booking.status === "confirmed") await sendBookingEmails(db);
+
+  let card: { publishableKey: string; clientSecret: string; page: string } | null = null;
+  const key = publishableKey();
+  if (booking.status === "held" && services && key) {
+    const clientSecret = await readClientSecret(services, booking).catch(() => null);
+    const page = `${await siteUrl()}/reserve/booking/${id}`;
+    card = clientSecret ? { publishableKey: key, clientSecret, page } : null;
+  }
 
   const stay = describeStay(booking);
   const total = describePrice(booking);
@@ -99,31 +110,57 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
       )}
       {booking.status === "held" && (
         <>
-          <h1>Not paid yet</h1>
-          <p>
-            We’re keeping {isVilla ? "the villa" : `a ${room.name}`} for you from {stay}, until{" "}
-            {booking.heldUntil.toLocaleString("en-GB", {
-              timeZone: "Asia/Colombo",
-              weekday: "long",
-              hour: "numeric",
-              minute: "2-digit",
-            })}{" "}
-            Sri Lanka time. The total is {total}. If you’ve just paid, open this page again in a
-            minute.
-          </p>
-          {booking.terms && <p>By paying, you agree to these cancellation terms: {booking.terms}</p>}
-          <p>
-            {!isVilla &&
-              `${booking.adults + booking.children} ${booking.adults + booking.children === 1 ? "guest" : "guests"}. `}
-            Booked for {booking.name}.
-          </p>
-          <form action={pay}>
-            <input type="hidden" name="id" value={id} />
-            <button className="go">Continue to payment</button>
-            <button className="ln" formAction={chooseOtherDates}>
-              Choose other dates
-            </button>
-          </form>
+          <h1>Check your stay and pay</h1>
+          <div className="pay">
+            <section aria-label="Payment">
+              <h2>Payment</h2>
+              {card ? (
+                <PayForm {...card} total={total} />
+              ) : (
+                <p role="alert">
+                  If you’ve just paid, open this page again in a minute. If not, we can’t show the
+                  card form right now. Please try again soon, or email{" "}
+                  <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>.
+                </p>
+              )}
+              {inTestMode() && <p className="note">Test mode: no real money is taken.</p>}
+            </section>
+            <section aria-label="Your stay" className="pay__stay">
+              <h2>{isVilla ? "The Villa" : room.name}</h2>
+              <p>
+                {stay}
+                {!isVilla && `, ${booking.adults + booking.children} ${booking.adults + booking.children === 1 ? "guest" : "guests"}`}
+                . Booked for {booking.name}.
+              </p>
+              <dl>
+                {booking.priceLines.map((line) => (
+                  <div key={line.what}>
+                    <dt>{line.what}</dt>
+                    <dd>{money(line.cents, booking.currency)}</dd>
+                  </div>
+                ))}
+                <div className="pay__total">
+                  <dt>Total to pay now</dt>
+                  <dd>{total}</dd>
+                </div>
+              </dl>
+              {booking.terms && <p className="pay__terms">{booking.terms}</p>}
+              <p className="note">
+                We’re keeping these dates for you until{" "}
+                {booking.heldUntil.toLocaleString("en-GB", {
+                  timeZone: "Asia/Colombo",
+                  weekday: "long",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}{" "}
+                Sri Lanka time.
+              </p>
+              <form action={chooseOtherDates}>
+                <input type="hidden" name="id" value={id} />
+                <button className="ln">Choose other dates</button>
+              </form>
+            </section>
+          </div>
         </>
       )}
       {booking.status === "clashed" && (

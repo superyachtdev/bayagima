@@ -14,7 +14,10 @@ export const HotelSettings = z.object({
   address: z.string().max(300).default(""),
   phone: z.string().max(40).default(""),
   taxNumber: z.string().max(20).default(""),
-  /** Percentages that are already inside our prices. Placeholders until the accountant confirms. */
+  /**
+   * Percentages. Service is added to the price of a room when a guest books, and is inside the
+   * total from then on. The others are inside every price. Placeholders until the accountant confirms.
+   */
   service: percent.default(10),
   otherTax: percent.default(0),
   vat: percent.default(18),

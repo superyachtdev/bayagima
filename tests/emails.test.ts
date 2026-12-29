@@ -11,6 +11,7 @@ import { cancelBooking, settle, startBooking, type Services, type Stay } from "@
 import { HOTEL } from "@/lib/hotel";
 import { saveRoomType } from "@/lib/rate-store";
 import { FakeStripe } from "./fake-stripe";
+import { plainPrices } from "./plain-prices";
 
 const NOW = new Date("2027-01-01T06:00:00Z");
 const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
@@ -29,6 +30,7 @@ beforeAll(async () => {
   cloudflare = await getPlatformProxy({ persist: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
+  await plainPrices(db);
 }, 30_000);
 afterAll(() => cloudflare.dispose());
 
@@ -101,7 +103,7 @@ describe("booking emails", () => {
   it("writes about hotel rooms too, with the number of guests", async () => {
     const [type] = await db.select().from(roomTypes).where(eq(roomTypes.propertyId, HOTEL)).limit(1);
     await saveRoomType(db, type.id, { terms: "Terms", bookable: true, noticeDays: 1 });
-    const id = await book({ room: type.id, adults: 2, total: 3 * type.offPeakCents });
+    const id = await book({ room: type.id, adults: 2, total: 3 * type.offPeakCents * 1.1 });
     await send();
     expect(sent).toHaveLength(2);
     expect(sent[0].email.text).toContain("Guests: 2");

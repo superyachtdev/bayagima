@@ -27,8 +27,12 @@ import {
 import { takePayment } from "@/lib/bills";
 import { findGuests, readGuest, saveGuest } from "@/lib/guests";
 import { addRoom, freeUnits, fullNights, HOTEL, readHotel, retireRoom } from "@/lib/hotel";
-import { saveRoomType } from "@/lib/rate-store";
+import { readRoomType, saveRoomType } from "@/lib/rate-store";
+import { quote } from "@/lib/rates";
+import { taxesInside } from "@/lib/taxes";
+import { saveSettings } from "@/lib/hotel-settings";
 import { FakeStripe } from "./fake-stripe";
+import { plainPrices } from "./plain-prices";
 
 const NOW = new Date("2027-01-01T06:00:00Z");
 const SITE = "https://hotel.example";
@@ -46,6 +50,7 @@ beforeAll(async () => {
   cloudflare = await getPlatformProxy({ persist: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
+  await plainPrices(db);
   suites = (await db.select().from(rooms).where(eq(rooms.roomTypeId, SUITE))).length;
 }, 30_000);
 afterAll(() => cloudflare.dispose());
@@ -78,7 +83,8 @@ const online = (more: Partial<Stay> = {}): Stay => ({
   email: "guest@example.com",
   phone: "+61 400 000 000",
   note: "",
-  total: 3 * 38000,
+  // $380 a night and the 10% service charge.
+  total: 3 * 41800,
   ...more,
 });
 const byPhone = (more: Partial<NewStay> = {}): NewStay => ({
@@ -144,12 +150,25 @@ describe("booking a hotel room on the website", () => {
       await settle(services, result.id, NOW);
       expect(await readBooking(db, result.id)).toMatchObject({
         status: "confirmed",
-        paidCents: 3 * 38000,
+        paidCents: 3 * 41800,
       });
     }
     const found = await findGuests(db, "GUEST@");
     expect(found).toMatchObject([{ name: "Test Guest", stays: 2, last: "2027-03-03" }]);
     expect((await readGuest(db, found[0].id))?.stays).toHaveLength(2);
+  });
+
+  it("has the service charge on the invoice that the guest paid, and no second one", async () => {
+    const { rates } = await readRoomType(db, SUITE);
+    const price = quote(rates, "2027-02-03", "2027-02-06");
+    expect(price).toMatchObject({ serviceCents: 11400, totalCents: 125400 });
+    const { service, vat, net } = taxesInside(price.totalCents, { service: 10, otherTax: 0, vat: 18 });
+    // The fee that the guest saw is the service charge and the VAT on it.
+    expect(Math.abs(service * 1.18 - price.serviceCents)).toBeLessThan(2);
+    expect(net + service + vat).toBe(price.totalCents);
+    await saveSettings(db, { service: 0 });
+    expect(quote((await readRoomType(db, SUITE)).rates, "2027-02-03", "2027-02-06").totalCents).toBe(114000);
+    await saveSettings(db, { service: 10 });
   });
 
   it("refuses stays before the hotel opens, and types that are not on sale", async () => {
@@ -161,7 +180,7 @@ describe("booking a hotel room on the website", () => {
   });
 
   it("lets staff send a payment link for a short stay before the opening, open for a day", async () => {
-    const one = { arrive: "2027-01-01", leave: "2027-01-02", total: 38000 };
+    const one = { arrive: "2027-01-01", leave: "2027-01-02", total: 41800 };
     expect(await start(one)).toMatchObject({ reason: "dates" });
     const result = await start(one, { unit: 2 });
     if (!result.ok) throw new Error(result.reason);
@@ -262,10 +281,10 @@ describe("bookings that staff take", () => {
     await settle(services, result.id, NOW);
     const longer = { start: STAY.start, end: "2027-02-07" };
     const room = (await readStay(db, result.id))!.room!;
-    await moveStay(db, result.id, { room, stay: longer, totalCents: 4 * 38000 }, TODAY);
-    await take(result.id, 38000);
-    expect(await cancelBooking(services, result.id, 4 * 38000)).toEqual({ byHand: 38000 });
-    expect(fake.refunded).toBe(3 * 38000);
+    await moveStay(db, result.id, { room, stay: longer, totalCents: 4 * 41800 }, TODAY);
+    await take(result.id, 41800);
+    expect(await cancelBooking(services, result.id, 4 * 41800)).toEqual({ byHand: 41800 });
+    expect(fake.refunded).toBe(3 * 41800);
   });
 
   it("leaves villa bookings alone", async () => {

@@ -189,6 +189,7 @@ export function forGuest(b: Booking, room: string, url: string): Email {
     facts: [
       ["Booking reference", b.reference],
       ...stayFacts(b, isVilla),
+      ...b.priceLines.map((l): [string, string] => [l.what, money(l.cents, b.currency)]),
       ["Paid", money(b.paidCents, b.currency)],
       ...(isVilla ? ([["Address", site.address]] as [string, string][]) : []),
       ...(b.terms ? ([["Cancellation", b.terms]] as [string, string][]) : []),
@@ -319,6 +320,7 @@ export async function sampleEmails(
     createdAt: now,
     arrivalTime: "",
     offerCode: "",
+    priceLines: [],
     wantsNews: false,
   };
   const offer = await readOffer(db, hotel.afterOffer, today);

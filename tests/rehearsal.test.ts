@@ -18,6 +18,7 @@ import { placeOrder, readMenu } from "@/lib/orders";
 import { readRoomType, saveRoomType } from "@/lib/rate-store";
 import { quote } from "@/lib/rates";
 import { FakeStripe } from "./fake-stripe";
+import { plainPrices } from "./plain-prices";
 
 /**
  * A pretend week with 14 rooms, the way the hotel would live it: bookings from the website and by
@@ -53,6 +54,7 @@ beforeAll(async () => {
   cloudflare = await getPlatformProxy({ persist: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
+  await plainPrices(db);
   await db.update(properties).set({ opensOn: "2027-02-01" }).where(eq(properties.id, HOTEL));
   for (const { id } of (await readHotel(db)).types) {
     await saveRoomType(db, id, { minNights: 1, noticeDays: 0, terms: "Pay up front.", bookable: true });

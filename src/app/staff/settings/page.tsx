@@ -61,8 +61,9 @@ export default async function SettingsPage() {
             </label>
           </div>
           <p>
-            All our prices include these. Changing them never changes what a guest pays, only how
-            the invoice divides it.
+            The service charge is added to room prices when a guest books. VAT and other taxes are
+            inside our prices, and extras include all three. Changing these never changes the price
+            of a booking that is already made.
           </p>
           <div className="row">
             <Percent name="service" label="Service charge, %" value={s.service} />

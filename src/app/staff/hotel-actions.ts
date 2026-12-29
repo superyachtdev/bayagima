@@ -16,6 +16,7 @@ import { getServices } from "@/lib/offer";
 import { readRoomType, saveRoomType } from "@/lib/rate-store";
 import { money, quote } from "@/lib/rates";
 import { siteUrl } from "@/lib/site-url";
+import { publishableKey } from "@/lib/stripe";
 import { log } from "@/lib/staff";
 
 const text = (max: number) => z.string().trim().max(max).default("");
@@ -89,7 +90,9 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
     }
     if (!room.terms) return no("Write the hotel’s cancellation terms on the Rates page first.");
     const services = getServices(db);
-    if (!services) return no("Stripe is not set up yet, so there are no payment links.");
+    if (!services || !publishableKey()) {
+      return no("Stripe is not set up yet, so there are no payment links.");
+    }
     try {
       const started = await startBooking(
         services,

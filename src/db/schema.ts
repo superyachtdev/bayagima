@@ -10,6 +10,8 @@ import {
   unique,
 } from "drizzle-orm/sqlite-core";
 
+import type { PriceLine } from "@/lib/rates";
+
 const time = () => integer({ mode: "timestamp_ms" });
 
 /** An outside calendar we copy from, and how the last copy went. */
@@ -48,6 +50,14 @@ export const properties = sqliteTable("properties", {
   name: text().notNull(),
   /** The first night guests can stay. Empty when it is open already, as the villa is. */
   opensOn: text(),
+  /** The first and the last off-peak night of every year, as "05-01". The rest of the year is peak. */
+  offPeakFrom: text().notNull().default("05-01"),
+  offPeakUntil: text().notNull().default("11-16"),
+  /**
+   * The staff service fee that is added to the price of the nights, as a percentage. The hotel uses
+   * the service charge from its settings instead, because its invoices show the same one.
+   */
+  servicePercent: integer().notNull().default(0),
 });
 
 /**
@@ -129,8 +139,8 @@ export const guestEmails = sqliteTable("guest_emails", {
 });
 
 /**
- * Nights marked as peak, or with a price of their own. All others are off-peak. The periods of a
- * room type never overlap. Like a stay, `endsOn` is the morning after the last night.
+ * Nights that staff marked by hand, as peak, as off-peak or with a price of their own. All others
+ * follow the season in `properties`. The periods of a room type never overlap. Like a stay, `endsOn` is the morning after the last night.
  */
 export const ratePeriods = sqliteTable(
   "rate_periods",
@@ -141,7 +151,7 @@ export const ratePeriods = sqliteTable(
       .references(() => roomTypes.id, { onDelete: "cascade" }),
     startsOn: text().notNull(),
     endsOn: text().notNull(),
-    rate: text({ enum: ["peak", "own"] }).notNull(),
+    rate: text({ enum: ["peak", "off-peak", "own"] }).notNull(),
     /** Only for a price of its own. */
     nightlyCents: integer(),
     minNights: integer().notNull().default(1),
@@ -188,6 +198,8 @@ export const bookings = sqliteTable(
     paidCents: integer().notNull().default(0),
     refundedCents: integer().notNull().default(0),
     terms: text().notNull(),
+    /** How the total was made up when a guest booked it here. Empty for bookings that staff add. */
+    priceLines: text({ mode: "json" }).$type<PriceLine[]>().notNull().default([]),
     stripeSession: text(),
     stripePayment: text(),
     heldUntil: time().notNull(),
