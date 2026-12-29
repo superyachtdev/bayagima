@@ -233,6 +233,11 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
               Cancellation terms. Guests agree to these before they pay
               <textarea name="terms" rows={4} maxLength={2000} defaultValue={room.terms} />
             </label>
+            <label>
+              Guests can cancel online until this many days before check-in. They get back what they
+              paid, less Stripe’s fee, so the terms must say so. Leave it empty for no cancel button
+              <input name="cancelDays" type="number" min={1} max={365} defaultValue={room.cancelDays ?? ""} />
+            </label>
             <label className="tick">
               <input type="checkbox" name="bookable" defaultChecked={room.bookable} />
               Take bookings on the website
