@@ -13,7 +13,6 @@ import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
-import { siteUrl } from "@/lib/site-url";
 import { inTestMode, publishableKey } from "@/lib/stripe";
 import pool from "@/photos/pool-and-house-wide.webp";
 
@@ -45,12 +44,11 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
 
   if (booking.status === "confirmed") await sendBookingEmails(db);
 
-  let card: { publishableKey: string; clientSecret: string; page: string } | null = null;
+  let card: { publishableKey: string; clientSecret: string } | null = null;
   const key = publishableKey();
   if (booking.status === "held" && services && key) {
     const clientSecret = await readClientSecret(services, booking).catch(() => null);
-    const page = `${await siteUrl()}/reserve/booking/${id}`;
-    card = clientSecret ? { publishableKey: key, clientSecret, page } : null;
+    card = clientSecret ? { publishableKey: key, clientSecret } : null;
   }
 
   const stay = describeStay(booking);
