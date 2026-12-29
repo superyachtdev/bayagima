@@ -25,6 +25,8 @@ export type StaffMember = {
   /** The name of their group. */
   group: string;
   can: Permission[];
+  /** Their group works with the big, step-by-step screens. It changes nothing they may do. */
+  simple: boolean;
 };
 const member = {
   id: staff.id,
@@ -33,16 +35,22 @@ const member = {
   groupId: staff.groupId,
   group: staffGroups.name,
   can: staffGroups.can,
+  simple: staffGroups.simple,
 };
 
 export const OWNER_ID = 1;
 
 /** The owner can do everything and is in no group. Anyone else without a group can do nothing. */
 function withAccess(
-  row: Omit<StaffMember, "group" | "can"> & { group: string | null; can: string[] | null },
+  row: Omit<StaffMember, "group" | "can" | "simple"> & {
+    group: string | null;
+    can: string[] | null;
+    simple: boolean | null;
+  },
 ): StaffMember {
-  if (row.id === OWNER_ID) return { ...row, group: "Owner", can: ALL_PERMISSIONS };
-  return { ...row, group: row.group ?? "No group", can: complete(row.can ?? []) };
+  if (row.id === OWNER_ID) return { ...row, group: "Owner", can: ALL_PERMISSIONS, simple: false };
+  const can = complete(row.can ?? []);
+  return { ...row, group: row.group ?? "No group", can, simple: row.simple ?? false };
 }
 
 /** Only for people and groups that can do no more than they can themselves. */
@@ -224,7 +232,7 @@ export async function moveToGroup(db: Db, id: number, groupId: number): Promise<
 
 // ---------------------------------------------------------------- groups
 
-export type Group = { id: number; name: string; can: Permission[] };
+export type Group = { id: number; name: string; can: Permission[]; simple: boolean };
 
 export async function readGroups(db: Db): Promise<Group[]> {
   const groups = await db.select().from(staffGroups).orderBy(staffGroups.id);
@@ -235,7 +243,7 @@ export async function readGroups(db: Db): Promise<Group[]> {
 export async function writeGroup(
   db: Db,
   id: number | null,
-  group: { name: string; can: Permission[] },
+  group: Omit<Group, "id">,
 ): Promise<number | null> {
   const same = (await readGroups(db)).find(
     (g) => g.id !== id && g.name.toLowerCase() === group.name.toLowerCase(),

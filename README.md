@@ -129,6 +129,8 @@ Logins are made in the backend, under Logins. You can type a password of at leas
 
 Everyone but the owner is in a group, and the group decides what they can see and do. The owner makes groups under Groups and ticks each permission by itself. Managers, Front desk, Housekeeping, and Kitchen and pool come ready-made, and can be changed too. A change counts from the next page someone opens.
 
+- A group can work in **simple mode**: big buttons and one step at a time, for the front desk, service and the villa, at `/staff/simple`. It changes how things look, not what people may do. Pages without a simple version are under Other jobs. Its words are in `src/components/simple/words.ts`, ready to be translated.
+- The kitchen's page rings for new orders until someone taps "Got it". Browsers only allow sound after a tap, so it has to be turned on each time the page is opened, and the page has to stay open.
 - The permissions are listed in `src/lib/permissions.ts`, with how to add one.
 - Every page and action asks for its permission with `requireStaff` (`src/app/staff/session.ts`). Hiding a button is only for looks.
 - Someone who may make logins can only hand out groups, and change people, that can do no more than they can. Only the owner changes groups.

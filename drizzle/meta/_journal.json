@@ -92,6 +92,13 @@
       "when": 1798532235662,
       "tag": "0012_staff_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798543650449,
+      "tag": "0013_simple_mode",
+      "breakpoints": true
     }
   ]
 }

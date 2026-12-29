@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { leave } from "@/app/staff/actions";
+import { EasyBar } from "@/components/simple/easy";
 import { Icon } from "./icon";
 import { MENU } from "./menu";
 import { SaveDeskList } from "./save-desk-list";
@@ -7,6 +8,7 @@ import { OWNER_ID, type StaffMember } from "@/lib/staff";
 
 /** The menu on the left, the line at the top, and on a phone the buttons at the bottom. */
 export function Bar({ who, here }: { who: StaffMember; here: string }) {
+  if (who.simple) return <EasyBar who={who} />;
   const seesDesk = who.can.includes("bookings");
   const groups = MENU.map((group) => ({
     ...group,

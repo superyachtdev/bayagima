@@ -151,4 +151,26 @@ export async function readOrders(db: Db, now = new Date()) {
   return { open: withLines(open), done: withLines(done) };
 }
 
+/** One key for each order with something to make, for the kitchen and the bar apart. */
+export const waitingKeys = (open: OpenOrder[], kind?: OrderItem["kind"]) => [
+  ...new Set(
+    open.flatMap(({ order, lines }) =>
+      lines
+        .filter((l) => l.status === "new" && (!kind || l.kind === kind))
+        .map((l) => `${order.id}:${l.kind}`),
+    ),
+  ),
+];
+
+/** Cancels what nobody has made yet. Returns how many lines, for the waiter who made a mistake. */
+export async function undoOrder(db: Db, orderId: string, who: string): Promise<number> {
+  const lines = await db
+    .select({ line: orderItems.line })
+    .from(orderItems)
+    .where(and(eq(orderItems.orderId, orderId), eq(orderItems.status, "new")));
+  let count = 0;
+  for (const { line } of lines) if (await cancelLine(db, orderId, line, who)) count++;
+  return count;
+}
+
 export type OpenOrder = Awaited<ReturnType<typeof readOrders>>["open"][number];

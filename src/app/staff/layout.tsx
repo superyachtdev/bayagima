@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "@/styles/staff.css";
+import "@/styles/simple.css";
 
 export const metadata: Metadata = {
   title: { default: "Backend", template: "%s, Bayagima backend" },
