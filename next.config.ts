@@ -6,6 +6,8 @@ initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Shown small on the payment page, so that a screenshot tells which version a guest had.
+  env: { PAGE_VERSION: process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7) ?? "local" },
   async headers() {
     return [
       {

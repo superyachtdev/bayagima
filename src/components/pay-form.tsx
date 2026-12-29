@@ -182,7 +182,10 @@ export function PayForm({ publishableKey, clientSecret }: Props) {
       <button className="go" disabled={!ready || paying}>
         {paying ? "One moment…" : `Pay ${total}`}
       </button>
-      <p className="note">Secured by Stripe. Your card details never reach our website.</p>
+      <p className="note">
+        Secured by Stripe. Your card details never reach our website.
+        Page version {process.env.PAGE_VERSION}.
+      </p>
     </form>
   );
 }
