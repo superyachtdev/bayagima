@@ -11,7 +11,8 @@ const display = Cormorant_Garamond({
 const text = Manrope({ subsets: ["latin"], variable: "--font-text" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL || "http://localhost:3000"),
+  // For the picture that shows when someone shares a link.
+  metadataBase: new URL(site.url),
   title: { default: `${site.name}, a villa in Ahangama, Sri Lanka`, template: `%s, ${site.name}` },
   description: site.description,
   openGraph: { siteName: site.name, type: "website", locale: "en_GB" },

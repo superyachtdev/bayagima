@@ -125,7 +125,12 @@ The first deploy also creates the database, `bayagima-db`, and later ones apply 
 
 For the calendar, add `AIRBNB_ICAL_URL` in the Worker's Settings, under Variables and Secrets, as a secret.
 
-Set `SITE_URL` there and in the build variables, but only when the site moves to its real address, because that lets search engines in.
+### The real address
+
+1. Connect `bayagima.com` and `www.bayagima.com` to the Worker, under Settings, Domains & Routes, and check that the new site opens there.
+2. Then add the variable `SITE_URL` in the Worker's Settings, under Variables and Secrets: `https://bayagima.com`. Never before step 1 works, because it sends every visitor to that address.
+
+`SITE_URL` sends visitors from `www` and the `workers.dev` address to the main one, puts the main address in emails and lets search engines in. Take the variable away to undo it. Keep the `workers.dev` address switched on: Stripe's webhook (`/stripe`) and Airbnb's calendar link (`/calendar/villa.ics`) use it and are never redirected. Pages of the old site go to the matching new ones. The rules are in `src/lib/address.mjs`.
 
 Preview addresses of pull requests have no database, so their calendar, email form, bookings and backend do not work.
 

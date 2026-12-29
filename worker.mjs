@@ -1,8 +1,10 @@
 // What Cloudflare runs: the site as OpenNext builds it, and a timer (see `triggers` in wrangler.jsonc).
 import site from "./.open-next/worker.js";
+import { redirect } from "./src/lib/address.mjs";
 
 const worker = {
-  fetch: site.fetch,
+  fetch: (request, env, context) =>
+    redirect(request, env.SITE_URL) ?? site.fetch(request, env, context),
   async scheduled(_event, env, context) {
     // Only this copy of the program knows the key, so nobody outside can set off the timer.
     globalThis.clockKey ??= crypto.randomUUID();
