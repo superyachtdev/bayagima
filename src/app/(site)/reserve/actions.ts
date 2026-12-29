@@ -6,8 +6,10 @@ import { redirect } from "next/navigation";
 import { letGo, nameOf, readBooking, startBooking, Stay } from "@/lib/bookings";
 import { getDb } from "@/db";
 import { saveArrivalTime } from "@/lib/front-desk";
+import { todayInSriLanka } from "@/lib/dates";
 import { agree } from "@/lib/news";
 import { getServices } from "@/lib/offer";
+import { readOffer } from "@/lib/offers";
 import { withinLimit } from "@/lib/limits";
 import { siteUrl } from "@/lib/site-url";
 import { publishableKey } from "@/lib/stripe";
@@ -66,6 +68,15 @@ export async function book(_: BookState, form: FormData): Promise<BookState> {
     return { problem: "failed", typed };
   }
   redirect(next);
+}
+
+export type CodeCheck = { code: string; percent: number } | "wrong" | "busy";
+
+/** Whether a discount code is good for the villa today. The booking checks it once more. */
+export async function checkVillaCode(typed: string): Promise<CodeCheck> {
+  if (!(await withinLimit(getCloudflareContext().env.CODE_LIMIT))) return "busy";
+  const offer = await readOffer(getDb(), VILLA, String(typed).slice(0, 40), todayInSriLanka());
+  return offer ? { code: offer.code, percent: offer.percent } : "wrong";
 }
 
 /** What a hotel guest tells us before they come, on their booking page. */

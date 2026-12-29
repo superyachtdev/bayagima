@@ -37,6 +37,7 @@ const GROUPS: { name: string; pages: Page[] }[] = [
       { href: "/staff/rates", name: "Rates", managers: true },
     ],
   },
+  { name: "Sales", pages: [{ href: "/staff/discounts", name: "Discount codes", managers: true }] },
   { name: "Team", pages: [{ href: "/staff/logins", name: "Logins", managers: true }] },
 ];
 

@@ -71,6 +71,13 @@
       "when": 1798511432114,
       "tag": "0009_villa_discounts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798527929472,
+      "tag": "0010_discount_codes",
+      "breakpoints": true
     }
   ]
 }

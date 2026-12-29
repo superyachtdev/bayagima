@@ -92,7 +92,7 @@ export async function sendWaiting(
     else {
       // An offer is advertising, so it only goes to people who agreed to that.
       const key = (await activeKeys(db, [booking.email])).get(booking.email);
-      const offer = key ? await readOffer(db, hotel!.afterOffer, todayInSriLanka(now)) : null;
+      const offer = key ? await readOffer(db, HOTEL, hotel!.afterOffer, todayInSriLanka(now)) : null;
       email = afterStay(booking, url, hotel!.afterText, key && offer ? { offer, key } : null);
     }
     const error = await sendEmail(settings, email, `booking-${booking.id}-${kind}`);
@@ -323,7 +323,7 @@ export async function sampleEmails(
     priceLines: [],
     wantsNews: false,
   };
-  const offer = await readOffer(db, hotel.afterOffer, today);
+  const offer = await readOffer(db, HOTEL, hotel.afterOffer, today);
   return [
     beforeStay(booking, "example room", url, hotel.beforeText),
     afterStay(booking, url, hotel.afterText, offer && { offer, key: "example" }),

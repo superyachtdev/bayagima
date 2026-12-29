@@ -5,9 +5,10 @@ type Limit = { limit(options: { key: string }): Promise<{ success: boolean }> };
 
 declare global {
   interface CloudflareEnv {
-    /** Both are set in wrangler.jsonc. */
+    /** They are set in wrangler.jsonc. */
     SIGN_IN_LIMIT?: Limit;
     BOOKING_LIMIT?: Limit;
+    CODE_LIMIT?: Limit;
   }
 }
 

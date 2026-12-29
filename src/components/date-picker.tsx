@@ -1,7 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { checkVillaCode } from "@/app/(site)/reserve/actions";
+import { bringUp } from "./bring-up";
 import { BookingForm } from "./booking-form";
+import { CodeField, type Code } from "./code-field";
 import { StayCalendar } from "./stay-calendar";
 import { airbnbStay, villa } from "@/content/site";
 import type { Availability } from "@/lib/availability";
@@ -47,8 +51,10 @@ export function DatePicker({ today, availability, offer, children }: Props) {
   const { blocks, confirmed } = availability;
   const [arrive, setArrive] = useState<Day | null>(null);
   const [leave, setLeave] = useState<Day | null>(null);
+  const [code, setCode] = useState<Code | null>(null);
+  const slip = useRef<HTMLElement>(null);
   const firstArrival = offer ? addDays(today, offer.rates.noticeDays) : today;
-  const price = offer && arrive && leave ? quote(offer.rates, arrive, leave, { today }) : null;
+  const price = offer && arrive && leave ? quote(offer.rates, arrive, leave, { today, offerPercent: code?.percent }) : null;
   const minNights = offer && arrive ? quote(offer.rates, arrive, addDays(arrive, 1)).minNights : 1;
 
   const airbnb = arrive && leave && airbnbStay(arrive, leave);
@@ -74,8 +80,11 @@ export function DatePicker({ today, availability, offer, children }: Props) {
           arrive={arrive}
           leave={leave}
           onChoose={(first, last) => {
-            setArrive(first);
-            setLeave(last);
+            flushSync(() => {
+              setArrive(first);
+              setLeave(last);
+            });
+            if (last) bringUp(slip.current);
           }}
         />
         <p className="note">
@@ -88,7 +97,7 @@ export function DatePicker({ today, availability, offer, children }: Props) {
         </p>
       </section>
 
-      <aside className="slip" aria-label="Your stay">
+      <aside className="slip" aria-label="Your stay" ref={slip}>
         {children}
         <div className="slip__in">
           <h2>The Villa</h2>
@@ -107,6 +116,20 @@ export function DatePicker({ today, availability, offer, children }: Props) {
               leave={leave}
               offer={offer}
               price={price}
+              code={code?.code}
+              codeField={
+                <CodeField
+                  code={code}
+                  isBeaten={price.percentOff > 0 && price.discount !== "offer"}
+                  onCode={setCode}
+                />
+              }
+              onNewPrice={async () => {
+                // The code may have ended while the page was open.
+                if (!code) return;
+                const answer = await checkVillaCode(code.code).catch(() => "busy" as const);
+                if (answer !== "busy") setCode(answer === "wrong" ? null : answer);
+              }}
             />
           )}
           {!offer &&

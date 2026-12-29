@@ -551,14 +551,19 @@ export const newsList = sqliteTable("news_list", {
   stoppedAt: time(),
 });
 
-/** A code that takes a percentage off the hotel's room prices on the website. */
-export const offers = sqliteTable("offers", {
-  code: text().primaryKey(),
-  percent: integer().notNull(),
-  /** The last day to book with it. */
-  until: text(),
-  active: integer({ mode: "boolean" }).notNull().default(true),
-});
+/** A code that takes a percentage off the nights on the website, at the villa or at the hotel. */
+export const offers = sqliteTable(
+  "offers",
+  {
+    propertyId: text().notNull().default("hotel"),
+    code: text().notNull(),
+    percent: integer().notNull(),
+    /** The last day to book with it. */
+    until: text(),
+    active: integer({ mode: "boolean" }).notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.propertyId, t.code] })],
+);
 
 /** News we wrote to many people at once. */
 export const mailings = sqliteTable("mailings", {
