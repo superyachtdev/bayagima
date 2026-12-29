@@ -37,11 +37,18 @@ export type Report = {
   problems: string[];
 };
 
-export const incomeOf = (r: Report) =>
+export const incomeOf = (r: Pick<Report, "roomCents" | "extras">) =>
   Object.values(r.extras).reduce((sum, cents) => sum + cents, r.roomCents);
 export const cashIn = (r: Report) => (r.payments.cash ? r.payments.cash.in - r.payments.cash.back : 0);
 
-const hotelTypes = sql`(select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL})`;
+export const hotelTypes = sql`(select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL})`;
+/** The price of a stay is earned night by night. What we keep of a cancelled one is earned at once. */
+export const toEarn = sql<number>`(case when ${bookings.status} = 'cancelled'
+  then ${bookings.paidCents} - ${bookings.refundedCents} - ${bookings.extrasCents}
+  else ${bookings.totalCents} end)`;
+/** What closed days have counted of it. */
+export const counted = sql<number>`(select coalesce(sum(${roomIncome.cents}), 0) from ${roomIncome}
+  where ${roomIncome.bookingId} = ${bookings.id})`;
 const lastOfMonth = (day: Day) => {
   const next = addDays(`${day.slice(0, 7)}-28`, 4);
   return addDays(`${next.slice(0, 7)}-01`, -1);
@@ -79,12 +86,6 @@ export async function readReport(
 ): Promise<{ report: Report; income: Income[]; rows: number }> {
   const during = <T extends typeof charges.day | typeof payments.day>(day: T) =>
     and(gte(day, start), lte(day, end));
-  // The price of a stay is earned night by night. What we keep of a cancelled one is earned at once.
-  const target = sql`(case when ${bookings.status} = 'cancelled'
-    then ${bookings.paidCents} - ${bookings.refundedCents} - ${bookings.extrasCents}
-    else ${bookings.totalCents} end)`;
-  const counted = sql<number>`(select coalesce(sum(${roomIncome.cents}), 0) from ${roomIncome}
-    where ${roomIncome.bookingId} = ${bookings.id})`;
   const [stays, lines, money, nights, [inUse], [hotel]] = await db.batch([
     db
       .select({
@@ -92,7 +93,7 @@ export async function readReport(
         status: bookings.status,
         startsOn: bookings.startsOn,
         endsOn: bookings.endsOn,
-        target: sql<number>`${target}`,
+        target: toEarn,
         counted,
       })
       .from(bookings)
@@ -100,7 +101,7 @@ export async function readReport(
         and(
           sql`${bookings.roomTypeId} in ${hotelTypes}`,
           sql`(${bookings.status} = 'cancelled' or (${bookings.status} = 'confirmed' and ${bookings.startsOn} <= ${end}))`,
-          sql`${target} <> ${counted}`,
+          sql`${toEarn} <> ${counted}`,
         ),
       ),
     db

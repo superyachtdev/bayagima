@@ -351,7 +351,7 @@ export const stayGuests = sqliteTable(
 export const extras = sqliteTable("extras", {
   id: integer().primaryKey(),
   name: text().notNull(),
-  kind: text({ enum: ["food", "drinks", "transport", "laundry", "other"] }).notNull(),
+  kind: text({ enum: ["food", "drinks", "tours", "transport", "laundry", "other"] }).notNull(),
   cents: integer().notNull(),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
@@ -373,7 +373,7 @@ export const charges = sqliteTable(
     at: time().notNull(),
     who: text().notNull(),
     kind: text({
-      enum: ["food", "drinks", "transport", "laundry", "other", "discount", "share"],
+      enum: ["food", "drinks", "tours", "transport", "laundry", "other", "discount", "share"],
     }).notNull(),
     what: text().notNull(),
     cents: integer().notNull(),
