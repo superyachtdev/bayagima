@@ -288,7 +288,7 @@ describe("rates", () => {
       totalCents: 2 * 103900 + 150000 + 5000,
       minNights: 2,
       percentOff: 0,
-      isOffer: false,
+      discount: null,
     });
     expect((await priceOf("2027-02-05", "2027-02-07")).minNights).toBe(5);
   });
@@ -329,6 +329,38 @@ describe("rates", () => {
     await savePlace(db, "villa", { offPeakFrom: "11-01", offPeakUntil: "02-28" });
     expect(await nightly("2027-12-31")).toBe(103900);
     expect(await nightly("2027-07-01")).toBe(150000);
+    await plainPrices(db);
+  });
+
+  it("gives the villa the larger discount, for a longer stay or a late booking", async () => {
+    await saveRoomType(db, VILLA, { longStayNights: 7, longStayPercent: 10, lastMinutePercent: 20 });
+    const { rates } = await readRoomType(db, VILLA);
+    const price = (leave: string, today: string) => quote(rates, "2027-02-10", leave, { today });
+    expect(price("2027-02-16", "2027-01-01")).toMatchObject({ percentOff: 0, discount: null });
+    expect(price("2027-02-17", "2027-01-01")).toMatchObject({ percentOff: 10, discount: "long-stay" });
+    expect(price("2027-02-12", "2027-02-05")).toMatchObject({ percentOff: 0 });
+    expect(price("2027-02-12", "2027-02-06")).toMatchObject({ percentOff: 20, discount: "last-minute" });
+    expect(price("2027-02-17", "2027-02-10")).toMatchObject({
+      percentOff: 20,
+      totalCents: 7 * 83120,
+    });
+    await saveRoomType(db, VILLA, { longStayNights: 7, longStayPercent: 0, lastMinutePercent: 0 });
+  });
+
+  it("takes the fee from the discounted price, and Stripe asks for the same total", async () => {
+    await savePlace(db, "villa", { servicePercent: 10 });
+    await saveRoomType(db, VILLA, { longStayNights: 3, longStayPercent: 10 });
+    expect(await refusal(stay())).toBe("price");
+    // 3 nights at $935.10, and 10% of that.
+    const id = await start(stay(undefined, undefined, { total: 308583 }));
+    expect((await readBooking(db, id))?.priceLines).toEqual([
+      { what: "3 nights at US$935.10 (10% off)", cents: 280530 },
+      { what: "Staff service fee (10%)", cents: 28053 },
+    ]);
+    fake.guestPays(id);
+    await settle(services, id, later(5));
+    expect(fake.charged(id)).toBe(308583);
+    await saveRoomType(db, VILLA, { longStayNights: 7, longStayPercent: 0 });
     await plainPrices(db);
   });
 

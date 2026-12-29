@@ -79,6 +79,8 @@ Guests get Stripe's receipt, and their booking page stays online.
 
 Off-peak is 1 May to 16 November every year, and the rest is peak. Managers can change both dates under Rates, for the villa and the hotel apart. Nights that they mark by hand come before the season.
 
+The villa has two discounts under Rates: one for longer stays, and one for guests who book shortly before they arrive. A guest who qualifies for both gets the larger one.
+
 The staff service fee is a percentage of the nights, after any discount, and has its own line before payment. For the villa it is under Rates. For the hotel it is the service charge under Settings, so that the invoice takes the same percentage out of the total again and nobody pays it twice. The invoice shows a little less than the guest saw, because part of the fee is VAT.
 
 ### Booking emails

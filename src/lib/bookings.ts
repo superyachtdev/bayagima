@@ -91,7 +91,7 @@ export async function startBooking(
   const today = todayInSriLanka(now);
   // A code that has ended changes the total, and the guest is then shown the new one.
   const offer = !isVilla && stay.offer ? await readOffer(db, stay.offer, today) : null;
-  const price = quote(rates, stay.arrive, stay.leave, offer?.percent);
+  const price = quote(rates, stay.arrive, stay.leave, { offerPercent: offer?.percent, today });
   const [place] = isVilla
     ? []
     : await db.select().from(properties).where(eq(properties.id, room.propertyId));
@@ -133,7 +133,7 @@ export async function startBooking(
     totalCents: price.totalCents,
     priceLines: priceLines(price, rates.currency),
     terms: room.terms,
-    offerCode: price.isOffer ? offer!.code : "",
+    offerCode: price.discount === "offer" ? offer!.code : "",
     wantsNews: !isVilla && !!stay.news,
     heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
     createdAt: now,

@@ -82,6 +82,9 @@ export const roomTypes = sqliteTable("room_types", {
   /** A percentage off every night of a stay this long or longer. No offer while either is 0. */
   longStayNights: integer().notNull().default(0),
   longStayPercent: integer().notNull().default(0),
+  /** A percentage off when a guest books this many days before arrival or fewer. Villa only. */
+  lastMinuteDays: integer().notNull().default(4),
+  lastMinutePercent: integer().notNull().default(0),
   /** How many days ahead a guest must book. */
   noticeDays: integer().notNull().default(1),
   /** The cancellation terms a guest agrees to. */

@@ -84,30 +84,24 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
             Book at least this many days ahead
             <input name="noticeDays" type="number" min={0} max={365} required defaultValue={room.noticeDays} />
           </label>
-          {!isVilla && (
+          <label>
+              Longer stays: nights needed
+              <input name="longStayNights" type="number" min={0} max={90} required defaultValue={room.longStayNights} />
+            </label>
+          <label>
+              Longer stays: % off every night (0 for none)
+              <input name="longStayPercent" type="number" min={0} max={90} required defaultValue={room.longStayPercent} />
+            </label>
+          {isVilla && (
             <>
               <label>
-                Longer stays: nights needed (0 for no offer)
-                <input
-                  name="longStayNights"
-                  type="number"
-                  min={0}
-                  max={90}
-                  required
-                  defaultValue={room.longStayNights}
-                />
-              </label>
+              Last minute: booked up to this many days before arrival
+              <input name="lastMinuteDays" type="number" min={0} max={30} required defaultValue={room.lastMinuteDays} />
+            </label>
               <label>
-                Longer stays: percent off every night
-                <input
-                  name="longStayPercent"
-                  type="number"
-                  min={0}
-                  max={90}
-                  required
-                  defaultValue={room.longStayPercent}
-                />
-              </label>
+              Last minute: % off every night (0 for none)
+              <input name="lastMinutePercent" type="number" min={0} max={90} required defaultValue={room.lastMinutePercent} />
+            </label>
             </>
           )}
           {isVilla && (
@@ -125,6 +119,14 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
           )}
           <button>Save prices</button>
         </ResultForm>
+        {isVilla && (
+          <p>
+            A stay that qualifies for both discounts gets the larger one, not both. The service fee
+            is worked out after the discount.
+            {room.noticeDays > 0 &&
+              ` Guests must now book at least ${room.noticeDays} ${room.noticeDays === 1 ? "day" : "days"} ahead, so set that to 0 if they may book on the day they arrive.`}
+          </p>
+        )}
         {!isVilla && (
           <p>
             Guests pay a {rates.servicePercent}% service charge on top of these prices, as its own

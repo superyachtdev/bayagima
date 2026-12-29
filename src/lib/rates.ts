@@ -22,9 +22,13 @@ export type Rates = {
   noticeDays: number;
   /** A percentage off each night of a longer stay. */
   longStay: { nights: number; percent: number } | null;
+  /** A percentage off each night when the guest arrives this many days from today, or sooner. */
+  lastMinute: { days: number; percent: number } | null;
   /** Nights that staff marked by hand. They come before the season. */
   periods: Period[];
 };
+
+export type Discount = "long-stay" | "last-minute" | "offer";
 
 export type Quote = {
   nights: number;
@@ -34,9 +38,10 @@ export type Quote = {
   servicePercent: number;
   serviceCents: number;
   totalCents: number;
-  /** The discount for a longer stay or from an offer, already in the prices above. */
+  /** The discount, already in the prices above. */
   percentOff: number;
-  isOffer: boolean;
+  /** What the discount is for. */
+  discount: Discount | null;
   /** The shortest stay for this arrival date. The stay cannot be booked if it is shorter. */
   minNights: number;
 };
@@ -59,12 +64,32 @@ export function rateOf(
     : { rate: "peak", nightlyCents: rates.peakCents, minNights };
 }
 
-/** With an offer and a long stay, the guest gets the larger of the two discounts, not both. */
-export function quote(rates: Rates, arrive: Day, leave: Day, offerPercent = 0): Quote {
+type QuoteOptions = {
+  /** From an offer code that is still good. */
+  offerPercent?: number;
+  /** The day the guest books. Without it there is no last-minute discount. */
+  today?: Day;
+};
+
+/** A guest who qualifies for several discounts gets the largest one, not all of them. */
+export function quote(
+  rates: Rates,
+  arrive: Day,
+  leave: Day,
+  { offerPercent = 0, today }: QuoteOptions = {},
+): Quote {
   const nights = nightsBetween(arrive, leave);
-  const forLongStay = rates.longStay && nights >= rates.longStay.nights ? rates.longStay.percent : 0;
-  const isOffer = offerPercent > forLongStay;
-  const percentOff = isOffer ? offerPercent : forLongStay;
+  const { longStay, lastMinute } = rates;
+  let percentOff = 0;
+  let discount: Discount | null = null;
+  const consider = (percent: number, reason: Discount) => {
+    if (percent > percentOff) [percentOff, discount] = [percent, reason];
+  };
+  if (longStay && nights >= longStay.nights) consider(longStay.percent, "long-stay");
+  if (lastMinute && today && nightsBetween(today, arrive) <= lastMinute.days) {
+    consider(lastMinute.percent, "last-minute");
+  }
+  consider(offerPercent, "offer");
   const lines: Quote["lines"] = [];
   for (let i = 0; i < nights; i++) {
     const full = rateOf(rates, addDays(arrive, i)).nightlyCents;
@@ -84,7 +109,7 @@ export function quote(rates: Rates, arrive: Day, leave: Day, offerPercent = 0): 
     serviceCents,
     totalCents: nightsCents + cleaningCents + serviceCents,
     percentOff,
-    isOffer,
+    discount,
     minNights: rateOf(rates, arrive).minNights,
   };
 }
@@ -93,9 +118,10 @@ export type PriceLine = { what: string; cents: number };
 
 /** The price as guests read it. The lines add up to the total. */
 export function priceLines(price: Quote, currency: string): PriceLine[] {
+  const off = price.percentOff > 0 ? ` (${price.percentOff}% off)` : "";
   return [
     ...price.lines.map((l) => ({
-      what: `${countNights(l.nights)} at ${money(l.nightlyCents, currency)}`,
+      what: `${countNights(l.nights)} at ${money(l.nightlyCents, currency)}${off}`,
       cents: l.nights * l.nightlyCents,
     })),
     ...(price.cleaningCents > 0 ? [{ what: "Cleaning", cents: price.cleaningCents }] : []),
