@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { chooseOtherDates, tellUs } from "../../actions";
@@ -14,6 +15,7 @@ import { readRoomType } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
 import { siteUrl } from "@/lib/site-url";
 import { inTestMode, publishableKey } from "@/lib/stripe";
+import pool from "@/photos/pool-and-house-wide.webp";
 
 export const metadata: Metadata = {
   title: "Your booking",
@@ -110,9 +112,13 @@ export default async function BookingPage({ params }: PageProps<"/reserve/bookin
       )}
       {booking.status === "held" && (
         <>
-          <h1>Check your stay and pay</h1>
+          {/* The photos are all of the villa, so the hotel's page goes without. */}
+          <div className={isVilla ? "pay__top pay__top--photo" : "pay__top"}>
+            {isVilla && <Image src={pool} alt="" preload sizes="100vw" />}
+            <h1>Check your stay and pay</h1>
+          </div>
           <div className="pay">
-            <section aria-label="Payment">
+            <section aria-label="Payment" className="pay__card">
               <h2>Payment</h2>
               {card ? (
                 <PayForm {...card} total={total} />
