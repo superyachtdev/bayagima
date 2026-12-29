@@ -42,6 +42,7 @@ import {
   whoIs,
   writeGroup,
 } from "@/lib/staff";
+import { readRefundState, readStuckRefunds } from "@/lib/refunds";
 import { FakeStripe } from "./fake-stripe";
 import { plainPrices } from "./plain-prices";
 
@@ -331,6 +332,29 @@ describe("a guest who cancels online", () => {
     await settle(services, other, later(5));
     expect(await guestCancels(services, other, 3 * 103900, NOW)).toBe("changed");
     expect(fake.refunded).toBe(0);
+  });
+
+  it("is told, and so are staff, when Stripe holds the refund or it fails", async () => {
+    const id = await paid();
+    fake.refundStatus = "pending";
+    expect(await guestCancels(services, id, REFUND, NOW)).toBe("done");
+    const booking = (await readBooking(db, id))!;
+    const seen = async () => [
+      await readRefundState(stripe(), booking),
+      (await readStuckRefunds(stripe(), db, NOW)).map((s) => s.state),
+    ];
+    expect(await seen()).toEqual(["waiting", ["waiting"]]);
+    fake.refunds.becomeAll("failed");
+    expect(await seen()).toEqual(["failed", ["failed"]]);
+    fake.refunds.becomeAll("succeeded");
+    expect(await seen()).toEqual(["sent", []]);
+  });
+
+  it("keeps the booking when Stripe refuses the refund at once", async () => {
+    const id = await paid();
+    fake.refundStatus = "failed";
+    await expect(guestCancels(services, id, REFUND, NOW)).rejects.toThrow();
+    expect((await readBooking(db, id))!.status).toBe("confirmed");
   });
 
   it("has no button for bookings under other terms, even if the terms change later", async () => {

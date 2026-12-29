@@ -8,6 +8,7 @@ import { Head, Tabs } from "@/components/staff/head";
 import { Icon, type IconName } from "@/components/staff/icon";
 import { MaybeLink } from "@/components/staff/maybe-link";
 import { Outlook } from "@/components/staff/outlook";
+import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Cleaning, State } from "@/components/staff/state";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
@@ -104,6 +105,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
             <Icon name="print" /> Desk list
           </a>
         </Head>
+        <StuckRefunds can={who.can} />
 
         <div className="tiles">
           <Tile icon="arrive" name="Arrivals" value={arriving.length} href={at(day, "arriving")}>

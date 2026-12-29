@@ -31,7 +31,9 @@ export class FakeStripe {
   /** Payments from before the days that are asked for. */
   olderPayments = new Set<string>();
   private refundKeys = new Map<string, number>();
-  private refundsMade: { id: string; payment_intent?: string }[] = [];
+  private refundsMade: { id: string; payment_intent?: string; amount: number; status: string }[] = [];
+  /** What becomes of new refunds. */
+  refundStatus = "succeeded";
   private sessions = new Map<string, Session>();
   private totals = new Map<string, number>();
 
@@ -128,14 +130,21 @@ export class FakeStripe {
       this.answer(() => {
         const before = idempotencyKey && this.refundKeys.get(idempotencyKey);
         if (before && before !== amount) throw new Error("This key was used for another amount");
-        if (before) return { status: "succeeded" };
+        if (before) return { status: this.refundStatus };
         if (idempotencyKey) this.refundKeys.set(idempotencyKey, amount!);
         this.payment(payment_intent!).latest_charge.amount_refunded += amount!;
         this.refunded += amount!;
-        this.refundsMade.push({ id: `re_${this.refundsMade.length}`, payment_intent });
-        return { status: "succeeded" };
+        const status = this.refundStatus;
+        this.refundsMade.push({ id: `re_${this.refundsMade.length}`, payment_intent, amount: amount!, status });
+        return { status };
       }),
-    list: () => this.answer(() => ({ data: this.refundsMade, has_more: false })),
+    list: ({ payment_intent: of }: Stripe.RefundListParams = {}) =>
+      this.answer(() => ({
+        data: this.refundsMade.filter((r) => !of || r.payment_intent === of),
+        has_more: false,
+      })),
+    /** Later news about every refund. */
+    becomeAll: (status: string) => this.refundsMade.forEach((r) => (r.status = status)),
   };
 
   charges = {
