@@ -22,12 +22,13 @@ export default async function RecipesPage({ params }: PageProps<"/staff/stock/[p
   const mayChange = who.can.includes("recipes");
   const db = getDb();
   const [menu, all, recipes, portions] = await Promise.all([
-    readMenu(db),
+    readMenu(db, here),
     readIngredients(db, here),
     readRecipes(db, here),
     readPortions(db, here),
   ]);
   const choices = all.map(({ id, name, unit }) => ({ id, name, unit }));
+  const guesses = menu.filter((item) => item.recipeGuess).length;
   const page = `/staff/stock/${here}`;
 
   return (
@@ -36,7 +37,7 @@ export default async function RecipesPage({ params }: PageProps<"/staff/stock/[p
       <main>
         <Head title={PLACES[here]} about="What goes into one of each dish and drink on the menu.">
           {who.can.includes("menu") && (
-            <Link href="/staff/orders/menu" className="as-button plain">
+            <Link href={`/staff/orders/menu?menu=${here}`} className="as-button plain">
               Change the menu
             </Link>
           )}
@@ -51,6 +52,15 @@ export default async function RecipesPage({ params }: PageProps<"/staff/stock/[p
             { href: `${page}?show=history`, name: "History", here: false },
           ]}
         />
+        {guesses > 0 && (
+          <p className="card">
+            <b className="warn">
+              {guesses} of {menu.length} recipes are estimates.
+            </b>{" "}
+            The chef should check each one. Press Change the recipe, correct the amounts, and save it,
+            also when it was right already.
+          </p>
+        )}
         {(["food", "drinks"] as const).map((kind) => (
           <section key={kind} className="card">
             <h2>{kind === "food" ? "Food" : "Drinks"}</h2>
@@ -64,6 +74,7 @@ export default async function RecipesPage({ params }: PageProps<"/staff/stock/[p
                     <li key={item.id}>
                       <span>
                         <b>{item.name}</b>
+                        {item.recipeGuess && <b className="warn"> Estimate</b>}
                         <br />
                         {lines.length === 0 ? (
                           <span className="warn">No recipe yet, so it takes nothing out of the stock.</span>

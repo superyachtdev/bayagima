@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { z } from "zod";
 import { markSoldOut, saveMenuItem } from "../../order-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
-import { Head } from "@/components/staff/head";
+import { Head, Tabs } from "@/components/staff/head";
 import { MenuPhoto } from "@/components/staff/menu-photo";
 import { NoRate } from "@/components/staff/no-rate";
 import { PhotoField } from "@/components/staff/photo-field";
@@ -12,20 +13,25 @@ import { Left } from "@/components/stock/left";
 import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
 import { readMenu, type MenuItem } from "@/lib/orders";
-import { readPortions } from "@/lib/stock";
+import { readPortions, type Place } from "@/lib/stock";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
 
 export const metadata: Metadata = { title: "Menu" };
 
-export default async function MenuPage() {
+/** The menu of the hotel, or of the villa with `?menu=villa`. */
+export default async function MenuPage({ searchParams }: PageProps<"/staff/orders/menu">) {
   const who = await requireStaff("orders");
   const mayChange = who.can.includes("menu");
+  const place = z
+    .enum(["hotel", "villa"])
+    .catch("hotel")
+    .parse((await searchParams).menu);
   const db = getDb();
   const [menu, { rupees: rate }, portions] = await Promise.all([
-    readMenu(db),
+    readMenu(db, place),
     readSettings(db),
-    readPortions(db),
+    readPortions(db, place),
   ]);
   const both = (lkr: number) =>
     rate ? `${rupees(lkr)} (${money(fromRupees(lkr, rate), "usd")})` : rupees(lkr);
@@ -34,9 +40,9 @@ export default async function MenuPage() {
     <>
       <Bar who={who} here="/staff/orders" />
       <main>
-        <Head title="Menu" about="What guests can order.">
-          {who.can.includes("hotel-stock") && (
-            <Link href="/staff/stock/hotel/recipes" className="as-button plain">
+        <Head title="Menu" about="What guests can order. The hotel and the villa each have their own.">
+          {who.can.includes(`${place}-stock`) && (
+            <Link href={`/staff/stock/${place}/recipes`} className="as-button plain">
               Recipes
             </Link>
           )}
@@ -44,6 +50,13 @@ export default async function MenuPage() {
             Back to the orders
           </Link>
         </Head>
+        <Tabs
+          label="Which menu"
+          tabs={[
+            { href: "/staff/orders/menu", name: "Hotel", here: place === "hotel" },
+            { href: "/staff/orders/menu?menu=villa", name: "Villa", here: place === "villa" },
+          ]}
+        />
         {!rate && <NoRate />}
         {(["drinks", "food"] as const).map((kind) => (
           <section key={kind} className="card">
@@ -74,7 +87,7 @@ export default async function MenuPage() {
                     {mayChange && (
                       <details className="wide">
                         <summary>Change</summary>
-                        <ItemForm key={item.photo} item={item} />
+                        <ItemForm key={item.photo} place={place} item={item} />
                       </details>
                     )}
                   </li>
@@ -89,8 +102,8 @@ export default async function MenuPage() {
         </datalist>
         {mayChange && (
           <section className="card">
-            <h2>Add to the menu</h2>
-            <ItemForm key={menu.length} />
+            <h2>Add to the {place}’s menu</h2>
+            <ItemForm key={`${place}${menu.length}`} place={place} />
           </section>
         )}
       </main>
@@ -98,9 +111,10 @@ export default async function MenuPage() {
   );
 }
 
-function ItemForm({ item }: { item?: MenuItem }) {
+function ItemForm({ place, item }: { place: Place; item?: MenuItem }) {
   return (
     <ResultForm action={saveMenuItem} className="row">
+      <input type="hidden" name="menu" value={place} />
       {item && <input type="hidden" name="id" value={item.id} />}
       <label>
         Name
@@ -108,7 +122,7 @@ function ItemForm({ item }: { item?: MenuItem }) {
       </label>
       <label>
         Description
-        <input name="about" maxLength={200} defaultValue={item?.about} />
+        <input name="about" maxLength={300} defaultValue={item?.about} />
       </label>
       <label>
         Kind

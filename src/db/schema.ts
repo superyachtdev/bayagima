@@ -612,6 +612,10 @@ export const roomIncome = sqliteTable(
 /** What guests can order. Prices are in rupees, and include all taxes. */
 export const menuItems = sqliteTable("menu_items", {
   id: integer().primaryKey(),
+  /** Whose menu it is on. The hotel and the villa each have their own. */
+  propertyId: text({ enum: ["hotel", "villa"] })
+    .notNull()
+    .default("hotel"),
   name: text().notNull(),
   about: text().notNull().default(""),
   /** Food goes to the kitchen, and drinks go to the bar. */
@@ -624,6 +628,8 @@ export const menuItems = sqliteTable("menu_items", {
   lkr: integer().notNull(),
   soldOut: integer({ mode: "boolean" }).notNull().default(false),
   active: integer({ mode: "boolean" }).notNull().default(true),
+  /** Its recipe is an estimate that nobody in the kitchen has checked. Saving the recipe ends that. */
+  recipeGuess: integer({ mode: "boolean" }).notNull().default(false),
 });
 
 /** Photos that staff uploaded, apart from the menu so that reading it stays quick. */
@@ -722,7 +728,7 @@ export const ingredients = sqliteTable("ingredients", {
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
 
-/** What goes into one of something on the menu, from the hotel's stock and from the villa's. */
+/** What goes into one of something on the menu, from the stock of the place whose menu it is on. */
 export const recipeLines = sqliteTable(
   "recipe_lines",
   {

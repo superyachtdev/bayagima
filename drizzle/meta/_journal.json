@@ -169,6 +169,13 @@
       "when": 1798633526129,
       "tag": "0023_clocks_in",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798633654476,
+      "tag": "0024_villa_menu",
+      "breakpoints": true
     }
   ]
 }

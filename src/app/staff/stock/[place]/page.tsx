@@ -47,6 +47,7 @@ export default async function StockPage({
     show === "orders" ? readOrderUse(db, here) : [],
   ]);
   const low = all.filter(isLow);
+  const uncounted = all.filter((i) => !i.counted).length;
   const page = `/staff/stock/${here}`;
   const job = `/staff/simple/stock/${here}`;
 
@@ -82,6 +83,13 @@ export default async function StockPage({
             { href: `${page}?show=history`, name: "History", here: show === "history" },
           ]}
         />
+        {(!show || show === "low") && uncounted > 0 && (
+          <p className="card">
+            <b className="warn">{uncounted} ingredients have not been counted yet.</b> Until someone
+            enters how much there is, they are not on the shopping list.{" "}
+            <Link href={`${job}/count`}>Count them</Link>
+          </p>
+        )}
         {show === "history" ? (
           <History moves={moves} />
         ) : show === "orders" ? (
@@ -116,7 +124,7 @@ export default async function StockPage({
                               <b>{i.name}</b>
                             </td>
                             <td>
-                              {withPacks(i.stock, i)}
+                              {i.counted ? withPacks(i.stock, i) : <b className="warn">Not counted yet</b>}
                               {isLow(i) && (
                                 <>
                                   {" "}

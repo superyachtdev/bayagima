@@ -16,7 +16,9 @@ export default async function SimpleStockPage({ params }: PageProps<"/staff/simp
   if (!place.success) notFound();
   const here = place.data;
   const who = await requireStaff(`${here}-stock`);
-  const low = (await readIngredients(getDb(), here)).filter(isLow);
+  const all = await readIngredients(getDb(), here);
+  const low = all.filter(isLow);
+  const uncounted = all.filter((i) => !i.counted).length;
   const page = `/staff/simple/stock/${here}`;
   return (
     <EasyPage who={who} title={W.stockOf[here]} back="/staff/simple">
@@ -37,8 +39,9 @@ export default async function SimpleStockPage({ params }: PageProps<"/staff/simp
         </Big>
       </div>
       <h2>{W.toBuy}</h2>
+      {uncounted > 0 && <p className="warn">{W.notCounted(uncounted)}</p>}
       {low.length === 0 ? (
-        <p>{W.nothingToBuy}</p>
+        uncounted === 0 && <p>{W.nothingToBuy}</p>
       ) : (
         <ul className="list easy__order">
           {low.map((i) => (

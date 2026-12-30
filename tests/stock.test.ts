@@ -42,6 +42,7 @@ const LATER = new Date("2027-01-31T07:00:00Z");
 let cloudflare: Awaited<ReturnType<typeof getPlatformProxy<Required<CloudflareEnv>>>>;
 let db: Db;
 let sandwich: number;
+let villaSandwich: number;
 let beer: number;
 
 beforeAll(async () => {
@@ -49,6 +50,8 @@ beforeAll(async () => {
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
   const menu = await readMenu(db);
+  const villaMenu = await readMenu(db, "villa");
+  villaSandwich = villaMenu.find((m) => m.name === "Club Sandwich")!.id;
   sandwich = menu.find((m) => m.name === "Club sandwich")!.id;
   beer = menu.find((m) => m.name === "Local beer")!.id;
   await openTable(db, "t1", "5", NOW);
@@ -67,10 +70,10 @@ beforeEach(async () => {
     db.delete(stockMoves).where(eq(stockMoves.kind, "used")),
     db.delete(stockMoves).where(eq(stockMoves.kind, "delivery")),
   ]);
-  // A delivery of nothing adds every row up again.
+  // Nothing in or out adds every row up again. A delivery would count as knowing what the villa has.
   for (const place of ["hotel", "villa"] as const) {
     const all = await readIngredients(db, place);
-    await enterStock(db, place, "delivery", all.map(({ id }) => ({ id, amount: 0 })), by("reset"), NOW);
+    await enterStock(db, place, place === "hotel" ? "delivery" : "waste", all.map(({ id }) => ({ id, amount: 0 })), by("reset"), NOW);
   }
 });
 
@@ -97,8 +100,44 @@ describe("stock", () => {
     expect(menu.length).toBe(16);
     const recipes = await readRecipes(db, "hotel");
     for (const item of menu) expect(recipes.get(item.id), item.name).toBeTruthy();
-    expect((await readRecipes(db, "villa")).size).toBeGreaterThan(10);
     expect((await readIngredients(db, "hotel")).some(isLow)).toBe(false);
+  });
+
+  it("has the villa’s own menu, apart from the hotel’s, with an estimate for every recipe", async () => {
+    const menu = await readMenu(db, "villa");
+    expect(menu.length).toBe(88);
+    const recipes = await readRecipes(db, "villa");
+    for (const item of menu) {
+      expect(recipes.get(item.id), item.name).toBeTruthy();
+      expect([item.recipeGuess, item.category !== "", item.lkr >= 15000]).toEqual([true, true, true]);
+    }
+    expect(menu.find((m) => m.name === "Tuna Tartare")).toMatchObject({ lkr: 340000, category: "Dinner starters" });
+    // Two of one name are only fine when they are the same thing.
+    const doubles = menu.filter((m) => menu.some((o) => o.id !== m.id && o.name === m.name));
+    expect(doubles.map((m) => [m.name, m.lkr])).toEqual([
+      ["Bayagima Beef Burger", 430000],
+      ["Bayagima Beef Burger", 430000],
+    ]);
+    const hotel = await readMenu(db);
+    expect(hotel.some((h) => menu.some((m) => m.id === h.id))).toBe(false);
+    expect([...recipes.keys()].some((id) => hotel.some((h) => h.id === id))).toBe(false);
+    // Every ingredient is used, and nobody has counted any.
+    const used = new Set([...recipes.values()].flat().map((l) => l.id));
+    const all = await readIngredients(db, "villa");
+    expect(all.filter((i) => !used.has(i.id) || i.counted || i.stock !== 0)).toEqual([]);
+  });
+
+  it("warns about the villa’s stock only once it was counted, and ends an estimate when it is saved", async () => {
+    const drink = (await readMenu(db, "villa")).find((m) => m.name === "Coca-cola")!.id;
+    const cola = await idOf("Coca-Cola", "villa");
+    const read = async () => (await readIngredients(db, "villa")).find((i) => i.id === cola)!;
+    expect([isLow(await read()), (await readPortions(db, "villa")).get(drink)]).toEqual([false, undefined]);
+    await enterStock(db, "villa", "count", [{ id: cola, amount: 990_000 }], by("cola"), NOW);
+    expect([isLow(await read()), (await readPortions(db, "villa")).get(drink)]).toEqual([true, 3]);
+    await db.delete(stockMoves).where(eq(stockMoves.ref, "cola"));
+
+    await saveRecipe(db, "villa", drink, [{ id: cola, amount: 330_000 }]);
+    expect((await readMenu(db, "villa")).filter((m) => !m.recipeGuess).map((m) => m.id)).toEqual([drink]);
   });
 
   it("takes an order out of the hotel’s stock once, and leaves the villa’s alone", async () => {
@@ -167,7 +206,7 @@ describe("stock", () => {
         db,
         { id, bookingId: to, room: "The Villa", place: "", note: "", who: "W" },
         1,
-        [{ item: sandwich, name: "Club sandwich", kind: "food", cents: 1200, lkr: 360000, count: 2 }],
+        [{ item: villaSandwich, name: "Club sandwich", kind: "food", cents: 1200, lkr: 360000, count: 2 }],
         now,
       );
     // Airbnb's guests stay until the 3rd. Nights that we blocked ourselves are no guests.
@@ -181,7 +220,7 @@ describe("stock", () => {
     await openVillaTab(db, "v1", NOW);
     expect(await Promise.all([send("v1", "v1"), send("v1", "v1", LATER)])).toEqual([true, true]);
     expect(await send("v2", "v1", LATER)).toBe(true);
-    expect(await stockOf("Bread", "villa")).toBe(4);
+    expect(await stockOf("Bread", "villa")).toBe(-12);
     expect(await stockOf("Bread")).toBe(bread);
 
     // One tab, apart from the tables, and the kitchen sees the orders.
@@ -205,7 +244,7 @@ describe("stock", () => {
     // What was made and then cancelled is off the bill, and is waste.
     await moveOrder(db, "v2", [0], "ready", "W", NOW);
     expect(await cancelLine(db, "v2", 0, "W", LATER)).toBe(true);
-    expect(await stockOf("Bread", "villa")).toBe(4);
+    expect(await stockOf("Bread", "villa")).toBe(-12);
     const bill = await readTableBill(db, (await readTable(db, "v1"))!);
     expect(bill.owedCents).toBe(2400);
     const payment = { bookingId: "v1", bill: 1, cents: 2400, lkr: 720000, rate: 300, who: "W" };
@@ -261,7 +300,7 @@ describe("stock", () => {
 
   it("changes a recipe in one place, from the next order on", async () => {
     const bread = await idOf("Bread");
-    const before = (await readRecipes(db, "villa")).get(sandwich);
+    const before = (await readRecipes(db, "villa")).get(villaSandwich);
     const old = (await readRecipes(db, "hotel")).get(sandwich)!;
     await order("o1");
     // The villa's bread is not the hotel's, and the same twice is added up.
@@ -271,7 +310,7 @@ describe("stock", () => {
       { id: await idOf("Bread", "villa"), amount: 9000 },
     ]);
     expect((await readRecipes(db, "hotel")).get(sandwich)).toMatchObject([{ name: "Bread", amount: 2000 }]);
-    expect((await readRecipes(db, "villa")).get(sandwich)).toEqual(before);
+    expect((await readRecipes(db, "villa")).get(villaSandwich)).toEqual(before);
     await cancelLine(db, "o1", 0, "W", LATER);
     expect(await stockOf("Bread")).toBe(96);
     await saveRecipe(db, "hotel", sandwich, old);
