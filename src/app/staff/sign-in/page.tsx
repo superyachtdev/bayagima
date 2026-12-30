@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { connection } from "next/server";
 import { enter } from "../actions";
 import { DropDeskList } from "@/components/staff/save-desk-list";
 import { ResultForm } from "@/components/staff/result-form";
@@ -7,8 +6,8 @@ import { ownerPassword } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function SignInPage() {
-  await connection();
+export default async function SignInPage({ searchParams }: PageProps<"/staff/sign-in">) {
+  const { for: next } = await searchParams;
   return (
     <main className="door">
       <DropDeskList />
@@ -17,6 +16,7 @@ export default async function SignInPage() {
         <p>Sign in to the backend.</p>
         {ownerPassword() ? (
           <ResultForm action={enter}>
+            {next === "screen" && <input type="hidden" name="for" value="screen" />}
             <label>
               Username
               <input name="username" autoComplete="username" autoCapitalize="none" required />

@@ -5,6 +5,7 @@ import { cancelItem } from "../../../order-actions";
 import { requireStaff } from "../../../session";
 import { payTable } from "../../../table-actions";
 import { BillLines } from "@/components/simple/bill-lines";
+import { AcceptBill } from "@/components/simple/accept-bill";
 import { EasyPage } from "@/components/simple/easy";
 import { Sum } from "@/components/simple/pay";
 import { W } from "@/components/simple/words";
@@ -13,6 +14,7 @@ import { PrintButton } from "@/components/staff/print-button";
 import { ResultForm } from "@/components/staff/result-form";
 import { Slip } from "@/components/staff/slip";
 import { getDb } from "@/db";
+import { readAccepts } from "@/lib/customer-screen";
 import { readSettings } from "@/lib/hotel-settings";
 import { inRupees } from "@/lib/rupees";
 import { readTable, readTableBill } from "@/lib/tables";
@@ -27,6 +29,7 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
   const table = await readTable(db, id);
   if (!table) redirect("/staff/simple/tables");
   const [bill, settings] = await Promise.all([readTableBill(db, table), readSettings(db)]);
+  const accepts = await readAccepts(db, bill, id);
   const rate = settings.rupees;
   const isBack = bill.owedCents < 0;
 
@@ -59,6 +62,8 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
           <Sum bill={bill} currency={table.currency} rate={rate} />
           {isBack && !who.can.includes("payments") ? (
             <p className="bad">{W.askManager}</p>
+          ) : !accepts.isReady ? (
+            <AcceptBill id={id} accepts={accepts} />
           ) : (
             <PayBill
               id={id}
