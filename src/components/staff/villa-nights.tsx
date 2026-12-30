@@ -17,15 +17,16 @@ export const whyTaken = ({ kind, reserved, booking }: Taken) =>
         ? "Reserved on Airbnb"
         : "Closed on Airbnb";
 
-type Props = { who: StaffMember; today: Day; taken: Taken[]; rates: Rates };
+type Props = { who: StaffMember; today: Day; taken: Taken[]; rates: Rates; swipes?: boolean };
 
-/** The villa's calendar, the same in the normal view and in simple mode. */
-export const VillaNights = ({ who, today, taken, rates }: Props) => (
+/** The villa's calendar. Simple mode shows it one month at a time. */
+export const VillaNights = ({ who, today, taken, rates, swipes }: Props) => (
   <>
     <h2>Nights and prices</h2>
     <p>
-      Click the first night, then the last. Guests can’t book blocked nights here or on Airbnb.
-      Prices are for our website only.
+      {swipes
+        ? "Tap the first night, then the last. Swipe or use the arrows for other months."
+        : "Click the first night, then the last. Guests can’t book blocked nights here or on Airbnb. Prices are for our website only."}
     </p>
     <p className="turns">
       <span className="key key--website">Our website</span>
@@ -37,6 +38,7 @@ export const VillaNights = ({ who, today, taken, rates }: Props) => (
       <NightsCalendar
         today={today}
         rates={rates}
+        swipes={swipes}
         canPrice={who.can.includes("villa-rates")}
         taken={taken.map((t) => ({
           startsOn: t.startsOn,
