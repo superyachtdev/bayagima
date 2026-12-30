@@ -5,10 +5,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { getPlatformProxy } from "wrangler";
 import { openDb, type Db } from "@/db";
 import {
+  billAccepts,
   billNames,
   bookingNights,
   bookings,
   charges,
+  customerScreen,
   dayCloses,
   guests,
   invoices,
@@ -60,6 +62,14 @@ import {
   undoDesk,
   type NewStay,
 } from "@/lib/front-desk";
+import {
+  acceptAsGuest,
+  acceptBill,
+  readAccepts,
+  readView,
+  setUpScreen,
+  showOnScreen,
+} from "@/lib/customer-screen";
 import { addDays } from "@/lib/dates";
 import { HOTEL } from "@/lib/hotel";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
@@ -125,6 +135,8 @@ afterAll(() => cloudflare.dispose());
 
 beforeEach(async () => {
   await db.batch([
+    db.delete(customerScreen),
+    db.delete(billAccepts),
     db.delete(roomIncome),
     db.delete(dayCloses),
     db.delete(invoices),
@@ -610,6 +622,49 @@ describe("tables and rupees", () => {
     const { arriving, leaving, owing } = await readDay(db, FIRST);
     expect([...arriving, ...leaving, ...owing]).toEqual([]);
     expect(await readLooseEnds(db, SECOND)).toEqual([]);
+  });
+
+  it("lets the guest and staff accept a bill on the iPad before it is paid", async () => {
+    const t = await table();
+    const state = async () => readAccepts(db, await readTableBill(db, t), t.id);
+    const show = async (key = "ipad", now = NOW) => (await readView(db, key, now)).show;
+    expect((await state()).isReady).toBe(true); // No iPad yet.
+
+    await setUpScreen(db, "old", "W", NOW);
+    await setUpScreen(db, "ipad", "W", NOW);
+    expect([await show("old"), await show("ipad"), (await state()).isReady]).toEqual(["setup", "idle", false]);
+    await showOnScreen(db, t.id, NOW);
+    expect(await show("someone else")).toBe("setup");
+    expect(await readView(db, "ipad", NOW)).toMatchObject({ show: "bill", accepted: false, name: "Table 5" });
+
+    // Another order in between: what the guest saw is not the bill any more, and all are asked again.
+    const { seen } = await state();
+    expect(await acceptBill(db, t, "staff", seen, NOW)).toBe(true);
+    await order(t.id, "more");
+    expect(await acceptAsGuest(db, "ipad", seen, NOW)).toBe(false);
+    const next = (await state()).seen;
+    expect(await acceptAsGuest(db, "someone else", next, NOW)).toBe(false);
+    expect(await acceptAsGuest(db, "ipad", next, NOW)).toBe(true);
+    expect(await state()).toMatchObject({ guest: true, staff: false, isReady: false });
+    expect(await acceptBill(db, t, "staff", next, NOW)).toBe(true);
+    expect([(await state()).isReady, await show()]).toEqual([true, "thanks"]);
+
+    const p = { bookingId: t.id, bill: 1, method: "card machine" as const, who: "W" };
+    await takePayment(db, { ...p, cents: 1000 }, NOW);
+    expect((await state()).isReady).toBe(true);
+    await takePayment(db, { ...p, cents: 668 }, NOW);
+    const later = new Date(NOW.getTime() + 60_000);
+    expect([await show(), await show("ipad", later)]).toEqual(["thanks", "idle"]);
+  });
+
+  it("goes on without the iPad when staff say so", async () => {
+    const t = await table();
+    await setUpScreen(db, "ipad", "W", NOW);
+    await showOnScreen(db, t.id, NOW);
+    const read = async () => readAccepts(db, await readTableBill(db, t), t.id);
+    await acceptBill(db, t, "skipped", (await read()).seen, NOW);
+    expect((await read()).isReady).toBe(true);
+    expect((await readView(db, "ipad", NOW)).show).toBe("idle");
   });
 
   it("shows what a room ordered as a running tab, until it is paid", async () => {

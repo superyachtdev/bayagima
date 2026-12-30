@@ -69,7 +69,7 @@ export async function enter(_: Result, form: FormData): Promise<Result> {
     path: "/staff",
     maxAge: SESSION_SECONDS,
   });
-  redirect("/staff/today");
+  redirect(form.get("for") === "screen" ? "/staff/simple/screen" : "/staff/today");
 }
 
 export async function leave(): Promise<void> {

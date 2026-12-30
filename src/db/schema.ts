@@ -420,6 +420,31 @@ export const payments = sqliteTable(
   (t) => [index("payments_booking").on(t.bookingId), index("payments_day").on(t.day)],
 );
 
+/** The iPad that shows outside guests their bill. There is one, so this table has one row. */
+export const customerScreen = sqliteTable("customer_screen", {
+  id: integer().primaryKey(),
+  /** A hash of what that iPad keeps, so that no other device can see bills. */
+  key: text().notNull(),
+  at: time().notNull(),
+  who: text().notNull(),
+  /** The table on it now. */
+  bookingId: text().references(() => bookings.id),
+  shownAt: time(),
+});
+
+/** Who has agreed to the bill of a table. Only then can staff take the money. */
+export const billAccepts = sqliteTable("bill_accepts", {
+  bookingId: text()
+    .primaryKey()
+    .references(() => bookings.id),
+  /** The last line on the bill they agreed to. With another line on it, both are asked again. */
+  lastLine: integer().notNull(),
+  guestAt: time(),
+  staffAt: time(),
+  /** Set when staff went on without the iPad. */
+  skippedAt: time(),
+});
+
 /** Who a bill is for, when it is not simply the guest. */
 export const billNames = sqliteTable(
   "bill_names",

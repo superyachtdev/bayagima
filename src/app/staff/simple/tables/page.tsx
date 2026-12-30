@@ -33,6 +33,9 @@ export default async function TablesPage() {
       <Link href="/staff/simple/order?for=outside" className="as-button">
         {W.newTableOrder}
       </Link>
+      <Link href="/staff/simple/screen" className="as-button plain" prefetch={false}>
+        {W.screen}
+      </Link>
       {paid.length > 0 && (
         <details className="easy__more">
           <summary>{W.paidTables}</summary>

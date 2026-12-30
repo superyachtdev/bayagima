@@ -224,6 +224,7 @@ How it fits together:
 - What staff do with bookings is in `src/lib/front-desk.ts`, and guest profiles are in `src/lib/guests.ts`.
 - Lines on a bill and payments are only ever added. A mistake is taken off with a second line, and an invoice locks its bill until a credit note cancels it (`src/lib/bills.ts`).
 - The books are in dollars. The menu is in rupees, and every bill shows both with one rate. It comes online every morning at four Sri Lanka time, from Frankfurter or else ExchangeRate-API. When both are down the last rate stays, and a big jump needs both to agree (`src/lib/exchange-rate.ts`). A payment stores its rate, so a paid bill never changes (`src/lib/rupees.ts`).
+- Outside guests accept their bill on an iPad at `/outsideguest-tab` before staff take the money (`src/lib/customer-screen.ts`). Staff set the iPad up once: open that address on it, sign in and press “Use this iPad for customers”. Without an iPad, payments work as before.
 - An outside guest has no room. Their table is a booking with the status `walk-in`, so bills, payments and reports work the same (`src/lib/tables.ts`).
 - Staff only take the card machine. Cash and bank transfers from before stay readable.
 - Closing a day stores its report. Whatever is added later counts for the next day, so a closed day never changes (`src/lib/day-close.ts`).
