@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { saveExtra, saveInvoiceSettings, saveRate } from "../desk-actions";
+import { saveExtra, saveInvoiceSettings } from "../desk-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -9,6 +9,7 @@ import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import type { extras as extrasTable } from "@/db/schema";
 import { readExtras } from "@/lib/bills";
+import { addDays, formatDay, todayInSriLanka } from "@/lib/dates";
 import { readSettings } from "@/lib/hotel-settings";
 import { OWNER_ID } from "@/lib/staff";
 
@@ -18,6 +19,8 @@ export default async function SettingsPage() {
   const who = await requireStaff("settings");
   const db = getDb();
   const [s, extras] = await Promise.all([readSettings(db), readExtras(db)]);
+
+  const isOld = s.rateDay !== "" && s.rateDay < addDays(todayInSriLanka(), -2);
 
   return (
     <>
@@ -34,24 +37,24 @@ export default async function SettingsPage() {
         <section className="card" id="rate">
           <h2>Exchange rate</h2>
           <p>
-            The menu is in rupees, and rooms are in dollars. Staff see both everywhere, worked out
-            with this rate. Bills that are paid already keep the rate they were paid at.
+            {s.rupees > 0 ? (
+              <>
+                One US dollar is <b>{s.rupees.toFixed(2)} rupees</b>
+                {s.rateDay && `, from ${formatDay(s.rateDay, { day: "numeric", month: "long" })}`}.
+              </>
+            ) : (
+              "We have no rate yet. It comes by itself in a few minutes."
+            )}
           </p>
-          <ResultForm action={saveRate} className="row">
-            <label>
-              Rupees for one US dollar
-              <input
-                name="rupees"
-                type="number"
-                min={50}
-                max={2000}
-                step="0.01"
-                required
-                defaultValue={s.rupees || undefined}
-              />
-            </label>
-            <button>Save</button>
-          </ResultForm>
+          {isOld && (
+            <p className="bad">We couldn’t get a new rate since then, so we still use this one.</p>
+          )}
+          <p>
+            A new rate comes every morning at four from{" "}
+            <a href="https://frankfurter.dev">Frankfurter</a>, or if that is down,{" "}
+            <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>. Paid bills
+            keep the rate they were paid at.
+          </p>
         </section>
 
         <section className="card">

@@ -45,7 +45,7 @@ export default async function NewOrderPage() {
           </Link>
         </Head>
         {!rate ? (
-          <NoRate maySet={who.can.includes("settings")} />
+          <NoRate />
         ) : stays.length === 0 ? (
           <p>
             Nobody is checked in, so there is no room to charge. For a table, choose Outside guest.

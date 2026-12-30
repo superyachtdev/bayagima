@@ -14,6 +14,7 @@ import { Cleaning, State } from "@/components/staff/state";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
 import { runClock } from "@/lib/clock";
+import { updateRate } from "@/lib/exchange-rate";
 import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import {
   countNightsSold,
@@ -53,6 +54,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
   // The timer does this too. Here it also learns the address of the site.
   const url = await siteUrl();
   after(() => runClock(db, url).catch(() => console.error("The timer’s work failed")));
+  after(() => updateRate(db).catch(() => console.error("The exchange rate failed")));
   const [found, rooms, sold, latest, { rupees: rate }] = await Promise.all([
     readDay(db, day),
     readRoomsToday(db, today),

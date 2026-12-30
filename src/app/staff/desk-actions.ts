@@ -294,7 +294,7 @@ export async function issueInvoice(_: Result, form: FormData): Promise<Result> {
   const db = getDb();
   const [settings, { bills }] = await Promise.all([readSettings(db), readBills(db, stay.booking)]);
   if (settings.confirmed && !settings.rupees) {
-    return no("A tax invoice needs the amounts in rupees, so a manager has to enter the exchange rate in Settings.");
+    return no("A tax invoice needs the amounts in rupees, and we have no exchange rate yet. Please try again in a few minutes.");
   }
   const bill = bills.find((b) => b.number === number.data);
   if (!bill || bill.totalCents <= 0) return no("There is nothing on that bill.");
@@ -383,17 +383,6 @@ export async function saveInvoiceSettings(_: Result, form: FormData): Promise<Re
     `Saved the invoice settings: service ${service}%, other tax ${otherTax}%, VAT ${vat}%, ${confirmed ? "confirmed" : "not confirmed"}`,
   );
   return yes("Saved. New invoices use this. Old ones stay as they are.");
-}
-
-export async function saveRate(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("settings");
-  // Nobody means 3 or 30000 rupees for a dollar.
-  const rate = z.coerce.number().min(50).max(2000).safeParse(form.get("rupees"));
-  if (!rate.success) return no("Please check the rate. It is the rupees for one dollar, such as 300.");
-  const db = getDb();
-  await saveSettings(db, { rupees: rate.data });
-  await log(db, who, `Set the exchange rate to ${rate.data} rupees for one dollar`);
-  return yes("Saved. Bills that are paid already keep their old rate.");
 }
 
 export async function saveExtra(_: Result, form: FormData): Promise<Result> {

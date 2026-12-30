@@ -31,7 +31,7 @@ export default async function MenuPage() {
             Back to the orders
           </Link>
         </Head>
-        {!rate && <NoRate maySet={who.can.includes("settings")} />}
+        {!rate && <NoRate />}
         {(["drinks", "food"] as const).map((kind) => (
           <section key={kind} className="card">
             <h2>{kind === "food" ? "Food" : "Drinks"}</h2>
