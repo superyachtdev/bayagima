@@ -44,7 +44,20 @@ import {
   clockIn,
   writeGroup,
 } from "@/lib/staff";
-import { bringBack, endShift, hasTeam, removePerson, savePerson } from "@/lib/team";
+import {
+  attendanceOf,
+  copyWeekBefore,
+  coversOf,
+  handOver,
+  notSick,
+  plannedMinutes,
+  planShift,
+  readRoster,
+  readWorked,
+  saveHours,
+} from "@/lib/roster";
+import { readSalaries, salaryCost, setSalary } from "@/lib/salaries";
+import { bringBack, endShift, hasTeam, removePerson, savePerson, startShift } from "@/lib/team";
 import { readRefundState, readStuckRefunds } from "@/lib/refunds";
 import { FakeStripe } from "./fake-stripe";
 import { plainPrices } from "./plain-prices";
@@ -560,7 +573,7 @@ describe("staff logins", () => {
       "Housekeeping",
       "Kitchen and pool",
     ]);
-    expect(groups[0].can).toEqual(ALL_PERMISSIONS);
+    expect(groups[0].can).toEqual(ALL_PERMISSIONS.filter((p) => p !== "salaries"));
     expect(groups.map((g) => g.simple)).toEqual([false, true, true, true]);
     expect(groups[1].can).toContain("payments");
     expect(groups[1].can).not.toContain("hotel-refunds");
@@ -619,6 +632,99 @@ describe("staff logins", () => {
     expect(await bringBack(db, nimal.id)).toMatchObject({ name: "Nimal", active: true });
     await removePerson(db, nimal.id);
     await removeStaff(db, working.id);
+  });
+
+  it("plans the roster, and swaps someone who is sick", async () => {
+    const add = async (name: string) => (await savePerson(db, null, { name, position: "Waiter" }))!.id;
+    const [ana, ben, cid] = [await add("Ana"), await add("Ben"), await add("Cid")];
+    const day = "2027-03-10"; // A Wednesday.
+    const times = { from: "07:00", until: "15:00" };
+    const on = async (d = day) => (await readRoster(db, d, d)).toSorted((a, b) => a.personId - b.personId);
+
+    await planShift(db, ana, day, times);
+    expect(await handOver(db, ana, day, ben, true)).toBe(true);
+    expect(await on()).toMatchObject([
+      { personId: ana, sick: true },
+      { personId: ben, sick: false, coversId: ana, ...times },
+    ]);
+    // Then the cover is sick too.
+    expect(await handOver(db, ben, day, cid, true)).toBe(true);
+    expect(coversOf(await on(), ana).find((s) => !s.sick)?.personId).toBe(cid);
+    expect(await handOver(db, ana, day, cid, true)).toBe(false);
+    await notSick(db, ana, day);
+    expect(await on()).toMatchObject([{ personId: ana, sick: false }]);
+    // A plain swap leaves nothing behind.
+    await handOver(db, ana, day, ben, false);
+    expect(await on()).toMatchObject([{ personId: ben, coversId: null }]);
+
+    // The next week gets the usual people, not the covers, and keeps what is there.
+    await handOver(db, ben, day, cid, true);
+    await planShift(db, ana, "2027-03-17", { from: "10:00", until: "18:00" });
+    await planShift(db, ana, day, times);
+    expect(await copyWeekBefore(db, "2027-03-15")).toBe(1);
+    expect(await on("2027-03-17")).toMatchObject([
+      { personId: ana, from: "10:00" },
+      { personId: ben, sick: false, coversId: null },
+    ]);
+    expect(plannedMinutes({ from: "23:00", until: "07:00" })).toBe(480);
+
+    // The clock next to the plan.
+    const at = (time: string, d = day) => new Date(`${d}T${time}:00+05:30`);
+    const plan = await on();
+    const seen = async (id: number, now: Date) =>
+      attendanceOf(id, day, plan, await readWorked(db, day, day, undefined, now), now);
+    expect(await seen(ana, at("07:05"))).toBeNull();
+    expect(await seen(ana, at("07:30"))).toEqual({ state: "missing", isNow: true });
+    const shift = (await startShift(db, ana, at("07:40")))!;
+    expect(await seen(ana, at("08:00"))).toMatchObject({ state: "in", isLate: true, isNow: true });
+    await endShift(db, shift, at("15:00"));
+    expect(await seen(cid, at("20:00"))).toEqual({ state: "missing", isNow: false });
+    expect(await saveHours(db, null, ana, day, { from: "14:00", until: "16:00" }, at("20:00"))).toMatch(/already/);
+    expect(await saveHours(db, null, ana, day, { from: "19:00", until: "21:00" }, at("20:00"))).toMatch(/not over/);
+    expect(await saveHours(db, shift, ana, day, { from: "07:00", until: "15:30" }, at("20:00"))).toBeNull();
+    expect((await readWorked(db, day, day, ana, at("20:00"))).map((w) => w.minutes)).toEqual([510]);
+
+    // A night goes on after the question at 4:00, and belongs to the evening before.
+    const night = "2027-03-20";
+    await planShift(db, ben, night, { from: "23:00", until: "07:00" });
+    await startShift(db, ben, at("22:55", night));
+    const second = (await startShift(db, ben, at("04:10", "2027-03-21")))!;
+    await endShift(db, second, at("07:00", "2027-03-21"));
+    const nights = await readRoster(db, night, "2027-03-21");
+    const hours = await readWorked(db, night, "2027-03-21", ben, at("12:00", "2027-03-21"));
+    expect(hours.map((w) => w.minutes)).toEqual([315, 170]);
+    expect(attendanceOf(ben, night, nights, hours)).toMatchObject({ isLate: false, until: at("07:00", "2027-03-21") });
+    expect(attendanceOf(ben, "2027-03-21", nights, hours)).toBeNull();
+    for (const id of [ana, ben, cid]) await removePerson(db, id);
+  });
+
+  it("keeps earlier salaries, and counts each day of a month", async () => {
+    const { id } = (await savePerson(db, null, { name: "Dev", position: "Chef" }))!;
+    const cost = async (start: string, end: string) => (await salaryCost(db, start, end)).get(id);
+    await setSalary(db, id, "2027-04-01", 60_000_00);
+    await setSalary(db, id, "2027-06-16", 90_000_00);
+    expect(await cost("2027-03-01", "2027-03-31")).toBeUndefined();
+    expect(await cost("2027-04-01", "2027-04-30")).toBe(60_000_00);
+    expect(await cost("2027-06-01", "2027-06-30")).toBe(75_000_00);
+    expect(await cost("2027-06-01", "2027-06-10")).toBe(20_000_00);
+
+    // The last day is paid, and someone who comes back earns the same again.
+    const at = (day: string) => new Date(`${day}T12:00:00+05:30`);
+    await removePerson(db, id, at("2027-09-10"));
+    expect(await cost("2027-09-01", "2027-09-30")).toBe(30_000_00);
+    expect(await cost("2027-10-01", "2027-10-31")).toBeUndefined();
+    await bringBack(db, id, at("2027-11-16"));
+    expect(await cost("2027-11-01", "2027-11-30")).toBe(45_000_00);
+    expect((await readSalaries(db, "2027-12-01")).get(id)).toEqual({ lkr: 90_000_00, fromDay: "2027-11-16" });
+    await removePerson(db, id, at("2027-12-01"));
+
+    // Never on a shared device, whatever its group may do.
+    const groupId = (await writeGroup(db, null, { name: "Shared", can: ["salaries"], simple: true, codeLimit: null }))!;
+    const password = await addStaff(db, { name: "Shared", username: "shared", groupId });
+    const who = (await whoIs(db, (await signIn(db, "shared", password!))!))!;
+    expect(who.can).toEqual(["team"]);
+    await removeStaff(db, who.id);
+    await removeGroup(db, groupId);
   });
 
   it("keeps managers to discount codes of 10%, but not the owner", async () => {

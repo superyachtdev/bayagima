@@ -1,7 +1,9 @@
 import "server-only";
 import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { shifts, team } from "@/db/schema";
+import { roster, shifts, team } from "@/db/schema";
+import { todayInSriLanka } from "@/lib/dates";
+import { payAgain, stopPay } from "@/lib/salaries";
 
 /** The people who work here, and when they clocked in and out. Logins are in `staff.ts`. */
 export type Person = typeof team.$inferSelect;
@@ -9,6 +11,8 @@ export type Person = typeof team.$inferSelect;
 const DAY = 24 * 60 * 60 * 1000;
 /** 4:00 in Sri Lanka, in UTC. By then the evening is over and the morning has not begun. */
 const DAY_BEGINS = 22.5 * 60 * 60 * 1000;
+
+const NIGHT_GOES_ON = 2 * 60 * 60 * 1000;
 
 /** When the working day began. A shift from before that no longer counts as clocked in. */
 export const dayStart = (now: Date) =>
@@ -57,22 +61,25 @@ export async function savePerson(
   return saved ?? null;
 }
 
-/** Takes someone off the list. Their shift ends, and any device they use asks who is there. */
+/** Takes someone off the list and off the roster from today. Their shift ends, and any device they use asks who is there. */
 export async function removePerson(db: Db, id: number, now = new Date()): Promise<Person | null> {
   const [[gone]] = await db.batch([
     db.update(team).set({ active: false }).where(and(eq(team.id, id), eq(team.active, true))).returning(),
     db.update(shifts).set({ endedAt: now }).where(and(eq(shifts.personId, id), openShift(now))),
+    db.delete(roster).where(and(eq(roster.personId, id), gte(roster.day, todayInSriLanka(now)))),
   ]);
+  if (gone) await stopPay(db, id, todayInSriLanka(now));
   return gone ?? null;
 }
 
 /** Null if someone else with that name works here now. */
-export async function bringBack(db: Db, id: number): Promise<Person | null> {
+export async function bringBack(db: Db, id: number, now = new Date()): Promise<Person | null> {
   const person = (await readTeam(db)).find((p) => p.id === id);
   if (!person || !(await savePerson(db, id, { name: person.name, position: person.position }))) {
     return null;
   }
   const [back] = await db.update(team).set({ active: true }).where(eq(team.id, id)).returning();
+  if (back) await payAgain(db, id, todayInSriLanka(now));
   return back ?? null;
 }
 
@@ -91,6 +98,20 @@ export async function startShift(db: Db, personId: number, now: Date): Promise<n
     .from(shifts)
     .where(and(eq(shifts.personId, personId), openShift(now)));
   if (open) return open.id;
+  // On a night shift the question comes at 4:00, in the middle of the work. Answering it soon after
+  // carries on where the first part ended, so no hours are lost.
+  if (now.getTime() - dayStart(now).getTime() < NIGHT_GOES_ON) {
+    await db
+      .update(shifts)
+      .set({ endedAt: now })
+      .where(
+        and(
+          eq(shifts.personId, personId),
+          isNull(shifts.endedAt),
+          gte(shifts.startedAt, new Date(now.getTime() - DAY / 2)),
+        ),
+      );
+  }
   const [started] = await db.insert(shifts).values({ personId, startedAt: now }).returning();
   return started.id;
 }

@@ -33,6 +33,8 @@ export type StaffMember = {
   codeLimit: number | null;
   /** The shift of the person who clocked in on this device. Only in simple mode. */
   shiftId?: number;
+  /** That person's number in the team. */
+  personId?: number;
 };
 const member = {
   id: staff.id,
@@ -58,7 +60,9 @@ function withAccess(
   if (row.id === OWNER_ID) {
     return { ...row, group: "Owner", can: ALL_PERMISSIONS, simple: false, codeLimit: null };
   }
-  const can = complete(row.can ?? []);
+  const all = complete(row.can ?? []);
+  // People share the devices in simple mode, so salaries never show there.
+  const can = row.simple ? all.filter((p) => p !== "salaries") : all;
   return { ...row, group: row.group ?? "No group", can, simple: row.simple ?? false };
 }
 
@@ -149,7 +153,7 @@ export async function whoIs(
 ): Promise<StaffMember | null> {
   if (!token || !ownerPassword()) return null;
   const [person] = await db
-    .select({ ...member, shiftId: shifts.id, clockedIn: team.name })
+    .select({ ...member, shiftId: shifts.id, clockedIn: team.name, personId: team.id })
     .from(staffSessions)
     .innerJoin(staff, eq(staff.id, staffSessions.staffId))
     .leftJoin(staffGroups, eq(staffGroups.id, staff.groupId))
@@ -171,9 +175,11 @@ export async function whoIs(
       ),
     );
   if (!person) return null;
-  const { shiftId, clockedIn, ...login } = person;
+  const { shiftId, clockedIn, personId, ...login } = person;
   const who = withAccess(login);
-  return who.simple && shiftId && clockedIn ? { ...who, name: clockedIn, shiftId } : who;
+  return who.simple && shiftId && clockedIn && personId
+    ? { ...who, name: clockedIn, shiftId, personId }
+    : who;
 }
 
 /** Puts this browser in the hands of someone from the team. False if they don't work here. */

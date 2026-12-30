@@ -6,12 +6,15 @@ import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { Icon } from "@/components/staff/icon";
 import { ReportTables } from "@/components/staff/report";
+import { SalaryCard } from "@/components/staff/salary-card";
 import { getDb } from "@/db";
 import { formatDay, monthAt, todayInSriLanka } from "@/lib/dates";
 import { incomeOf, readMonth, type Report } from "@/lib/day-close";
 import { readHotel } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
 import { countNights, money } from "@/lib/rates";
+import { salaryCost } from "@/lib/salaries";
+import { readTeam } from "@/lib/team";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -22,6 +25,16 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
   const month = Month.catch(today.slice(0, 7)).parse((await searchParams).month);
   const [settings, { types }] = await Promise.all([readSettings(db), readHotel(db)]);
   const { closes, live, total } = await readMonth(db, month, settings, today);
+  const { days } = monthAt(`${month}-01`, 0);
+  const isNow = days.includes(today);
+  const pay =
+    who.can.includes("salaries") && days[0] <= today
+      ? await Promise.all([
+          readTeam(db),
+          salaryCost(db, days[0], days.at(-1)!),
+          salaryCost(db, days[0], isNow ? today : days.at(-1)!),
+        ])
+      : null;
   const currency = types[0]?.currency ?? "usd";
   const short = (day: string) => formatDay(day, { day: "numeric", month: "short" });
   const beside = (offset: number) => monthAt(`${month}-01`, offset).days[0].slice(0, 7);
@@ -91,6 +104,18 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
             )}
             <ReportTables report={total} currency={currency} settings={settings} />
           </>
+        )}
+
+        {pay && pay[1].size > 0 && (
+          <SalaryCard
+            team={pay[0]}
+            month={pay[1]}
+            soFar={pay[2]}
+            today={isNow ? today : null}
+            income={total ? incomeOf(total) : 0}
+            currency={currency}
+            rate={settings.rupees}
+          />
         )}
 
         {closes.length > 0 && (

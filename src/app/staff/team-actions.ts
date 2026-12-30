@@ -7,7 +7,9 @@ import { Id, no, yes, type Result } from "./forms";
 import { currentStaff, requireStaff, SESSION_COOKIE } from "./session";
 import { getDb } from "@/db";
 import { clockIn, log } from "@/lib/staff";
-import { bringBack, endShift, removePerson, savePerson } from "@/lib/team";
+import { todayInSriLanka } from "@/lib/dates";
+import { setSalary } from "@/lib/salaries";
+import { bringBack, endShift, readTeam, removePerson, savePerson } from "@/lib/team";
 
 /** Someone picks their name on a shared device. The only action open before that. */
 export async function chooseName(form: FormData): Promise<void> {
@@ -34,15 +36,28 @@ const PersonFields = z.object({
 });
 const TAKEN = "Someone here already has that name. Add a last name, so you can tell them apart.";
 
+/** "85,000" or "Rs 85,000" as cents. */
+const Salary = z
+  .string()
+  .transform((value) => value.replace(/lkr|rs\.?|[,\s]/gi, ""))
+  .pipe(z.string().regex(/^\d{1,8}(\.\d{1,2})?$/))
+  .transform((value) => Math.round(Number(value) * 100))
+  .refine((lkr) => lkr > 0);
+
 export async function saveTeamMember(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("team");
   const input = PersonFields.safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please enter a name and a position.");
   const id = Id.safeParse(form.get("id"));
+  const salary = Salary.or(z.literal("")).safeParse(form.get("salary") ?? "");
+  if (!salary.success) return no("Please check the salary, or leave it empty for now.");
   const db = getDb();
   const saved = await savePerson(db, id.success ? id.data : null, input.data);
   if (!saved) return no(TAKEN);
   const { name, position } = saved;
+  if (salary.data && !id.success && who.can.includes("salaries")) {
+    await setSalary(db, saved.id, todayInSriLanka(), salary.data);
+  }
   await log(db, who, `${id.success ? "Changed" : "Added"} the staff member ${name}, ${position}`);
   return yes(id.success ? "Saved." : `${name} is on the list.`);
 }
@@ -62,4 +77,22 @@ export async function bringBackTeamMember(_: Result, form: FormData): Promise<Re
   if (!back) return no(TAKEN);
   await log(db, who, `Put the staff member ${back.name} back on the list`);
   return yes("Back on the list.");
+}
+
+/** The activity log says that it changed, but not the amount, because more people can read that. */
+export async function saveSalary(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("salaries");
+  const input = z
+    .object({ id: Id, salary: Salary, from: z.iso.date() })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success || input.data.from > todayInSriLanka()) {
+    return no("Please check the salary and the day.");
+  }
+  const { id, salary, from } = input.data;
+  const db = getDb();
+  const person = (await readTeam(db)).find((p) => p.active && p.id === id);
+  if (!person) return no("They no longer work here.");
+  await setSalary(db, id, from, salary);
+  await log(db, who, `Set the salary of ${person.name}`);
+  return yes("Saved.");
 }
