@@ -8,8 +8,10 @@ import { Head, Tabs } from "@/components/staff/head";
 import { OrderBell } from "@/components/staff/order-bell";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { ResultForm } from "@/components/staff/result-form";
+import { Moments, StepTimes } from "@/components/staff/times";
 import { getDb } from "@/db";
-import { readOrders, waitingKeys, type OpenOrder, type OrderItem } from "@/lib/orders";
+import { formatTime } from "@/lib/dates";
+import { readOrders, waitingKeys, type OpenOrder, type OrderItem, type OrderLine } from "@/lib/orders";
 
 export const metadata: Metadata = { title: "Orders" };
 
@@ -19,12 +21,6 @@ const PLACES = [
   { name: "Bar", kind: "drinks" },
 ] as const;
 const STATUS = { new: "", ready: "Ready", served: "Served", cancelled: "Cancelled" };
-const time = (at: Date) =>
-  at.toLocaleTimeString("en-GB", {
-    timeZone: "Asia/Colombo",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 /** What the kitchen and the bar have to make, and what has to be brought to guests. */
 export default async function OrdersPage({ searchParams }: PageProps<"/staff/orders">) {
@@ -87,14 +83,14 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
               {done.map(({ order: o, name, lines }) => (
                 <li key={o.id}>
                   <span>
-                    {o.room}, {name}, {time(o.at)}
-                    <br />
-                    {lines
-                      .map(
-                        (l) =>
-                          `${l.count} ${l.name}${l.status === "cancelled" ? " (cancelled)" : ""}`,
-                      )
-                      .join(", ")}
+                    {o.room}, {name}
+                    <Moments all={[{ what: "Ordered", at: o.at, who: o.who }]} />
+                    {lines.map((l) => (
+                      <span key={l.line} className="done-line">
+                        {l.count} {l.name}
+                        <StepTimes steps={l.steps} />
+                      </span>
+                    ))}
                   </span>
                   {lines.some((l) => l.status === "served") && (
                     <Move
@@ -120,7 +116,7 @@ function Order({
   lines,
 }: {
   open: OpenOrder;
-  lines: OrderItem[];
+  lines: OrderLine[];
 }) {
   const fresh = lines.filter((l) => l.status === "new");
   const ready = lines.filter((l) => l.status === "ready");
@@ -128,7 +124,7 @@ function Order({
     <article>
       <h3>{o.place || o.room}</h3>
       <p>
-        {o.room}, {name}. Ordered at {time(o.at)} by {o.who}
+        {o.room}, {name}. Ordered {formatTime(o.at)} by {o.who}
       </p>
       {allergies && (
         <p>
@@ -141,6 +137,7 @@ function Order({
             <span>
               <b>{line.count}</b> {line.name}
               {line.note && <b className="line-note">{line.note}</b>}
+              <StepTimes steps={line.steps} />
             </span>
             {STATUS[line.status] && <span>{STATUS[line.status]}</span>}
           </li>

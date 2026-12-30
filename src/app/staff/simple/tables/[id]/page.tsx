@@ -13,9 +13,11 @@ import { PayBill } from "@/components/staff/pay-bill";
 import { PrintButton } from "@/components/staff/print-button";
 import { ResultForm } from "@/components/staff/result-form";
 import { Slip } from "@/components/staff/slip";
+import { Moments } from "@/components/staff/times";
 import { getDb } from "@/db";
 import { readAccepts } from "@/lib/customer-screen";
 import { readSettings } from "@/lib/hotel-settings";
+import { readStepsOn } from "@/lib/orders";
 import { inRupees } from "@/lib/rupees";
 import { isVilla, readTable, readTableBill, titleOf } from "@/lib/tables";
 
@@ -29,7 +31,7 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
   const table = await readTable(db, id);
   if (!table) redirect("/staff/simple/tables");
   const [bill, settings] = await Promise.all([readTableBill(db, table), readSettings(db)]);
-  const accepts = await readAccepts(db, bill, id);
+  const [accepts, steps] = await Promise.all([readAccepts(db, bill, id), readStepsOn(db, id)]);
   const villa = isVilla(table);
   const rate = settings.rupees;
   const isBack = bill.owedCents < 0;
@@ -38,6 +40,7 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
     <EasyPage who={who} title={titleOf(table)} back={villa ? "/staff/simple/tabs" : "/staff/simple/tables"}>
       <BillLines
         bills={[bill]}
+        steps={steps}
         currency={table.currency}
         rate={rate}
         action={(line) => {
@@ -55,6 +58,13 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
             )
           );
         }}
+      />
+      <Moments
+        all={[
+          { what: W.customerAccepted, at: accepts.guestAt, who: "" },
+          { what: W.staffAccepted, at: accepts.staffAt, who: accepts.staffWho },
+          { what: W.noScreenUsed, at: accepts.skippedAt, who: accepts.skippedWho },
+        ].filter((m) => m.at)}
       />
       {bill.owedCents === 0 ? (
         <p className="good">{W.allPaid}</p>

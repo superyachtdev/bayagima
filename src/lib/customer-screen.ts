@@ -6,6 +6,7 @@ import { billAccepts, customerScreen } from "@/db/schema";
 import type { Bill } from "./bills";
 import type { Booking } from "./bookings";
 import type { ScreenView } from "./customer-view";
+import { formatTime } from "./dates";
 import { readSettings } from "./hotel-settings";
 import { money } from "./rates";
 import { inRupees, rupees } from "./rupees";
@@ -55,6 +56,12 @@ export async function readAccepts(db: Db, bill: Bill, tableId: string) {
     guest,
     staff,
     skipped,
+    /** When, and by whom, for this bill. */
+    guestAt: now?.guestAt ?? null,
+    staffAt: now?.staffAt ?? null,
+    staffWho: now?.staffWho ?? "",
+    skippedAt: now?.skippedAt ?? null,
+    skippedWho: now?.skippedWho ?? "",
     isShown: screen?.bookingId === tableId,
     isReady: !screen || skipped || (guest && staff),
   };
@@ -68,11 +75,12 @@ export async function acceptBill(
   side: "guest" | "staff" | "skipped",
   seen: number,
   now = new Date(),
+  who?: string,
 ): Promise<boolean> {
   if (lastLine(await readTableBill(db, table)) !== seen) return false;
-  const mine = { [`${side}At`]: now };
+  const mine = { [`${side}At`]: now, ...(side !== "guest" && { [`${side}Who`]: who ?? "" }) };
   // What was accepted for an older bill does not count any more.
-  const keep = (column: "guestAt" | "staffAt" | "skippedAt") =>
+  const keep = (column: "guestAt" | "staffAt" | "staffWho" | "skippedAt" | "skippedWho") =>
     sql`case when ${billAccepts.lastLine} = ${seen} then ${billAccepts[column]} end`;
   await db
     .insert(billAccepts)
@@ -83,7 +91,9 @@ export async function acceptBill(
         lastLine: seen,
         guestAt: keep("guestAt"),
         staffAt: keep("staffAt"),
+        staffWho: keep("staffWho"),
         skippedAt: keep("skippedAt"),
+        skippedWho: keep("skippedWho"),
         ...mine,
       },
     });
@@ -134,7 +144,7 @@ export async function readView(db: Db, key: string | undefined, now = new Date()
     name: table.name,
     lines: bill.charges
       .filter((c) => c.takesOffId === null && !takenOff.has(c.id))
-      .map((c) => ({ id: c.id, what: c.what, ...price(c.cents, lkr?.of(c)) })),
+      .map((c) => ({ id: c.id, what: c.what, when: formatTime(c.at), ...price(c.cents, lkr?.of(c)) })),
     paid: bill.paidCents > 0 ? price(bill.paidCents, lkr?.paid) : null,
     toPay: price(bill.owedCents, lkr?.owed),
   };

@@ -11,6 +11,7 @@ import { W } from "@/components/simple/words";
 import { PrintButton } from "@/components/staff/print-button";
 import { ResultForm } from "@/components/staff/result-form";
 import { Slip } from "@/components/staff/slip";
+import { readStepsOn } from "@/lib/orders";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
 import { todayInSriLanka, leavesOn } from "@/lib/dates";
@@ -129,6 +130,7 @@ export default async function LeavePage({
       <EasyPage who={who} title={W.theirBill} about={W.billHelp} back={here}>
         <BillLines
           bills={bills}
+          steps={await readStepsOn(db, b.id)}
           currency={b.currency}
           rate={rate}
           room={room.name}

@@ -28,6 +28,10 @@ export function todayInSriLanka(now = new Date()): Day {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" }).format(now);
 }
 
+/** A moment in Sri Lanka, such as "30 Dec 2026, 16:34". */
+export const formatTime = (at: Date): string =>
+  at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
+
 /** The month `offset` months after the one `from` falls in. */
 export function monthAt(from: Day, offset: number) {
   const year = Number(from.slice(0, 4));

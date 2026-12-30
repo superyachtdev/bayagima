@@ -15,6 +15,7 @@ import {
   guests,
   invoices,
   orderItems,
+  orderSteps,
   orders,
   payments,
   properties,
@@ -91,6 +92,7 @@ import {
   removeMenuPhoto,
   saveMenuPhoto,
   readOrders,
+  readStepsOn,
   undoOrder,
   waitingKeys,
 } from "@/lib/orders";
@@ -538,14 +540,39 @@ describe("food and drinks", () => {
   it("goes from new to served, and a cancelled line comes off the bill once", async () => {
     const id = await arrived();
     await order(id);
-    expect(await moveOrder(db, "o1", [0], "ready")).toBe(true);
-    expect(await moveOrder(db, "o1", [0], "served")).toBe(true);
+    expect(await moveOrder(db, "o1", [0], "ready", "W", NOW)).toBe(true);
+    expect(await moveOrder(db, "o1", [0], "served", "W", NOW)).toBe(true);
     await Promise.all([cancelLine(db, "o1", 1, "W", NOW), cancelLine(db, "o1", 1, "W", NOW)]);
-    expect(await moveOrder(db, "o1", [1], "served")).toBe(false);
+    expect(await moveOrder(db, "o1", [1], "served", "W", NOW)).toBe(false);
     expect(await readBooking(db, id)).toMatchObject({ extrasCents: 2400 });
     const { open, done } = await readOrders(db, NOW);
     expect(open).toEqual([]);
     expect(done[0].lines.map((l) => l.status)).toEqual(["served", "cancelled"]);
+  });
+
+  it("keeps when each step happened and who did it, once however often it is tapped", async () => {
+    const id = await arrived();
+    await order(id);
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+    await Promise.all([
+      moveOrder(db, "o1", [0], "ready", "Cook", at(5)),
+      moveOrder(db, "o1", [0], "ready", "Cook", at(5)),
+    ]);
+    await moveOrder(db, "o1", [0], "served", "Waiter", at(9));
+    await moveOrder(db, "o1", [0], "ready", "Waiter", at(10));
+    await Promise.all([cancelLine(db, "o1", 1, "W", at(3)), cancelLine(db, "o1", 1, "W", at(3))]);
+    const steps = await readStepsOn(db, id);
+    expect(steps.get("o1:0")).toMatchObject([
+      { status: "ready", at: at(5), who: "Cook" },
+      { status: "served", at: at(9), who: "Waiter" },
+      { status: "ready", at: at(10), who: "Waiter" },
+    ]);
+    expect(steps.get("o1:1")).toMatchObject([{ status: "cancelled", at: at(3), who: "W" }]);
+    expect((await readOrders(db, NOW)).open[0].lines[0].steps).toHaveLength(3);
+
+    // From before the times were kept: what it is, and no time.
+    await db.delete(orderSteps);
+    expect((await readStepsOn(db, id)).get("o1:0")).toEqual([{ status: "ready", at: null, who: "" }]);
   });
 
   it("rings only for what is new, for the kitchen and the bar apart", async () => {
@@ -555,14 +582,14 @@ describe("food and drinks", () => {
       waitingKeys((await readOrders(db, NOW)).open, kind);
     expect(await waiting()).toEqual(["o1:food", "o1:drinks"]);
     expect(await waiting("drinks")).toEqual(["o1:drinks"]);
-    await moveOrder(db, "o1", [0], "ready");
+    await moveOrder(db, "o1", [0], "ready", "W", NOW);
     expect(await waiting()).toEqual(["o1:drinks"]);
   });
 
   it("undoes an order that was just sent, but not what is made already", async () => {
     const id = await arrived();
     await order(id);
-    await moveOrder(db, "o1", [0], "ready");
+    await moveOrder(db, "o1", [0], "ready", "W", NOW);
     expect(await undoOrder(db, "o1", "W")).toBe(1);
     expect(await undoOrder(db, "o1", "W")).toBe(0);
     expect(await readBooking(db, id)).toMatchObject({ extrasCents: 2400 });
@@ -670,7 +697,8 @@ describe("tables and rupees", () => {
     expect(await acceptAsGuest(db, "someone else", next, NOW)).toBe(false);
     expect(await acceptAsGuest(db, "ipad", next, NOW)).toBe(true);
     expect(await state()).toMatchObject({ guest: true, staff: false, isReady: false });
-    expect(await acceptBill(db, t, "staff", next, NOW)).toBe(true);
+    expect(await acceptBill(db, t, "staff", next, NOW, "W")).toBe(true);
+    expect(await state()).toMatchObject({ guestAt: NOW, staffAt: NOW, staffWho: "W", skippedAt: null });
     expect([(await state()).isReady, await show()]).toEqual([true, "thanks"]);
 
     const p = { bookingId: t.id, bill: 1, method: "card machine" as const, who: "W" };
@@ -721,7 +749,7 @@ describe("tables and rupees", () => {
     const paid = await Promise.all([takePayment(db, all, NOW), takePayment(db, all, NOW)]);
     expect(paid.filter(Boolean)).toHaveLength(1);
     expect(await problems()).toEqual([]);
-    expect([await openTables(db), (await paidTables(db)).length]).toEqual([[], 1]);
+    expect([await openTables(db), (await paidTables(db)).map((p) => p.paidAt)]).toEqual([[], [NOW]]);
     expect(inRupees(await readTableBill(db, t), 400)).toMatchObject({ rate: 300, total: 250000, owed: 0 });
     const { report } = await readReport(db, { start: FIRST, end: FIRST }, rich);
     expect(report).toMatchObject({

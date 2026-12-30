@@ -1691,3 +1691,25 @@
 .adm .grid details[open] {
   min-width: 260px;
 }
+
+/* What happened to a line of an order, and when. */
+.adm .times small,
+.adm .done-line {
+  display: block;
+}
+.adm .times small {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* Still readable on a line that is crossed out. */
+.adm .is-gone .times {
+  display: inline-block;
+  width: 100%;
+}
+.adm .grid .times small {
+  white-space: nowrap;
+}
+.adm .guest-bill td small {
+  display: block;
+  color: inherit;
+}

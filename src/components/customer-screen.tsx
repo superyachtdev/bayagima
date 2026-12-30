@@ -120,7 +120,10 @@ export function CustomerScreen({ first }: { first: ScreenView }) {
       <ul>
         {view.lines.map((line) => (
           <li key={line.id}>
-            <span>{line.what}</span>
+            <span>
+              {line.what}
+              <small className="screen__when">{line.when}</small>
+            </span>
             <Price {...line} />
           </li>
         ))}

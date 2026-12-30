@@ -24,6 +24,7 @@ import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday } from "@/lib/housekeeping";
+import { readStepsOn } from "@/lib/orders";
 import type { Permission } from "@/lib/permissions";
 import { money, stayLength } from "@/lib/rates";
 import { inRupees, rupees } from "@/lib/rupees";
@@ -44,12 +45,13 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
   const { booking: b, type, room } = stay;
   const may = (p: Permission) => who.can.includes(p);
   const today = todayInSriLanka();
-  const [{ bills, papers }, people, rooms, extras, settings] = await Promise.all([
+  const [{ bills, papers }, people, rooms, extras, settings, steps] = await Promise.all([
     readBills(db, b),
     readPeople(db, id),
     b.status === "confirmed" ? readRoomsToday(db, today) : [],
     readExtras(db),
     readSettings(db),
+    readStepsOn(db, id),
   ]);
   const say = (cents: number) => money(cents, b.currency);
   const owedLkr = bills.reduce(
@@ -142,6 +144,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                 <Bills
                   booking={b}
                   bills={bills}
+                  steps={steps}
                   papers={papers}
                   extras={extras}
                   settings={settings}
