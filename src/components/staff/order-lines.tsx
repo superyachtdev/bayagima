@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Left } from "@/components/stock/left";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
+import { MenuBlocks } from "./menu-blocks";
 
 type Item = { id: number; name: string; about: string; lkr: number; soldOut: boolean; left?: number };
 type Props = { groups: { name: string; items: Item[] }[]; rate: number };
@@ -19,54 +19,9 @@ export function OrderLines({ groups, rate }: Props) {
 
   return (
     <>
-      {groups.map((group) => (
-        <div key={group.name}>
-          <h2>{group.name}</h2>
-          <ul className="list">
-            {group.items.map((item) => {
-              const count = counts[item.id] ?? 0;
-              return (
-                <li key={item.id} className="dish">
-                  <span>
-                    {item.name}, {rupees(item.lkr)}
-                    <Left left={item.left} />
-                    {item.about && (
-                      <>
-                        <br />
-                        <small>{item.about}</small>
-                      </>
-                    )}
-                  </span>
-                  {item.soldOut ? (
-                    <span>Sold out</span>
-                  ) : (
-                    <span className="count">
-                      <button
-                        type="button"
-                        className="plain"
-                        aria-label={`One ${item.name} less`}
-                        disabled={count === 0}
-                        onClick={() => add(item.id, -1)}
-                      >
-                        −
-                      </button>
-                      <output aria-label={`${item.name}, how many`}>{count}</output>
-                      <button
-                        type="button"
-                        className="plain"
-                        aria-label={`One ${item.name} more`}
-                        onClick={() => add(item.id, 1)}
-                      >
-                        +
-                      </button>
-                      <input type="hidden" name={`item-${item.id}`} value={count} />
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+      <MenuBlocks groups={groups} counts={counts} onAdd={add} />
+      {items.map((item) => (
+        <input key={item.id} type="hidden" name={`item-${item.id}`} value={counts[item.id] ?? 0} />
       ))}
       <label>
         Anything the kitchen or the bar should know

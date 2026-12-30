@@ -111,7 +111,7 @@ export default async function ClosePage({ searchParams }: PageProps<"/staff/clos
             )}
             {tables.length > 0 && (
               <div className="bad">
-                <p>Tables with an open bill:</p>
+                <p>Tables and villa tabs with an open bill:</p>
                 <ul>
                   {tables.map((t) => (
                     <li key={t.id}>

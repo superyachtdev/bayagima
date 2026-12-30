@@ -4,7 +4,7 @@ import { useState } from "react";
 import { sendOrder } from "@/app/staff/order-actions";
 import { Icon } from "@/components/staff/icon";
 import { ResultForm } from "@/components/staff/result-form";
-import { Left } from "@/components/stock/left";
+import { MenuBlocks } from "@/components/staff/menu-blocks";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
 import { W } from "./words";
@@ -17,38 +17,64 @@ type Item = {
   soldOut: boolean;
   /** How many the stock is enough for, if it has a recipe. */
   left?: number;
+  /** The same for the villa's own stock. */
+  villaLeft?: number;
 };
+type Group = { name: string; items: Item[] };
 type Stay = { id: string; room: string; name: string; allergies: string | null };
 /** A table with an open bill. */
 type Tab = { id: string; name: string; owed: string };
-/** Who pays: a room, or a table with or without a bill. */
-type Payer = { stay: Stay } | { table: string; tab?: string };
+/** An open tab of the villa. `ended` is for guests who leave today or have left. */
+type VillaTab = Tab & { ended: boolean };
+/** Who pays: a room, a table with or without a bill, or the villa with or without a tab. */
+type Payer =
+  | { stay: Stay }
+  | { table: string; tab?: string }
+  | { villa: "on" | "new"; name: string; tab?: string };
 type Props = {
   stays: Stay[];
   tables: Tab[];
-  groups: { name: string; items: Item[] }[];
+  villa: VillaTab[];
+  groups: Group[];
   /** Rupees for one dollar. */
   rate: number;
-  /** Start with the table number. */
-  outside: boolean;
-  /** Start with the menu, for the table with this bill. */
+  /** Start with the table number, or with the villa. */
+  start?: "outside" | "villa";
+  /** Start with the menu, for the table or the villa with this bill. */
   tab?: string;
   /** Start with where it goes, for the guest with this booking. */
   room?: string;
 };
-type Step = "room" | "table" | "place" | "items" | "check";
+type Step = "room" | "table" | "villa" | "place" | "items" | "check";
 type Place = "room" | "pool" | "other";
 
+const villaStock = (group: Group): Group => ({
+  ...group,
+  items: group.items.map((item) => ({ ...item, left: item.villaLeft })),
+});
+/** The tab that an order for the villa goes on, or null if staff have to say who it is for. */
+const villaPayer = (tabs: VillaTab[]): Payer | null =>
+  tabs.length === 0
+    ? { villa: "on", name: W.villa }
+    : tabs.length === 1 && !tabs[0].ended
+      ? { villa: "on", name: tabs[0].name, tab: tabs[0].id }
+      : null;
+
 /** An order in four screens: who pays, where it goes, what they want, and reading it back. */
-export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: Props) {
+export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, start, tab, room }: Props) {
   const more = tables.find((t) => t.id === tab);
   const guest = stays.find((s) => s.id === room);
-  const [step, setStep] = useState<Step>(
-    more ? "items" : guest ? "place" : outside ? "table" : "room",
-  );
-  const [payer, setPayer] = useState<Payer | null>(
-    more ? { table: more.name, tab: more.id } : guest ? { stay: guest } : null,
-  );
+  const [payer, setPayer] = useState<Payer | null>(() => {
+    if (more) return { table: more.name, tab: more.id };
+    if (guest) return { stay: guest };
+    const mine = villaTabs.find((t) => t.id === tab);
+    if (mine) return { villa: "on", name: mine.name, tab: mine.id };
+    return start === "villa" ? villaPayer(villaTabs) : null;
+  });
+  const [step, setStep] = useState<Step>(() => {
+    if (payer) return "table" in payer ? "items" : "place";
+    return start === "outside" ? "table" : (start ?? "room");
+  });
   const [table, setTable] = useState("");
   // The order has its number before it is sent, so sending it twice makes one order.
   const [order, setOrder] = useState(() => crypto.randomUUID());
@@ -68,11 +94,12 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
     window.scrollTo(0, 0);
   };
   const stay = payer && "stay" in payer ? payer.stay : null;
+  const villa = payer && "villa" in payer ? payer : null;
   const pick = (who: Payer) => {
     setPayer(who);
     // Another payer makes it another order.
     setOrder(crypto.randomUUID());
-    go("stay" in who ? "place" : "items");
+    go("table" in who ? "items" : "place");
   };
   const where =
     place === "pool"
@@ -132,6 +159,34 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
     );
   }
 
+  if (step === "villa") {
+    return (
+      <>
+        <h2>{W.villaWho}</h2>
+        <p className="warn">{W.villaEnded}</p>
+        <div className="easy__turns">
+          {villaTabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => pick({ villa: "on", name: t.name, tab: t.id })}
+            >
+              {t.name}. {W.sameGuests}, {t.owed}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="plain"
+            onClick={() => pick({ villa: "new", name: W.villa })}
+          >
+            {W.newGuests}
+          </button>
+          {back("room")}
+        </div>
+      </>
+    );
+  }
+
   if (step === "room" || !payer) {
     return (
       <>
@@ -140,6 +195,21 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
           <span>
             <b>{W.outsideGuest}</b>
             <small>{W.outsideHelp}</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="big big--villa"
+          onClick={() => {
+            const who = villaPayer(villaTabs);
+            if (who) pick(who);
+            else go("villa");
+          }}
+        >
+          <Icon name="villa" />
+          <span>
+            <b>{W.villa}</b>
+            <small>{W.villaTap}</small>
           </span>
         </button>
         <h2>{W.whichRoom}</h2>
@@ -165,7 +235,7 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
         <div className="picks">
           {(
             [
-              ["room", W.toRoom],
+              ["room", villa ? W.toVilla : W.toRoom],
               ["pool", W.toPool],
               ["other", W.toOther],
             ] as const
@@ -211,57 +281,16 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
       <>
         <h2>{W.whatWant}</h2>
         {allergies}
-        {groups.map((group) => (
-          <section key={group.name}>
-            <h3>{group.name}</h3>
-            <ul className="list">
-              {group.items.map((item) => {
-                const count = counts[item.id] ?? 0;
-                return (
-                  <li key={item.id} className="dish">
-                    <span>
-                      <b>{item.name}</b>
-                      <br />
-                      <small>
-                        {rupees(item.lkr)}
-                        {item.about && `, ${item.about}`}
-                      </small>
-                      <Left left={item.left} />
-                    </span>
-                    {item.soldOut ? (
-                      <span>{W.soldOut}</span>
-                    ) : (
-                      <span className="count">
-                        <button
-                          type="button"
-                          className="plain"
-                          aria-label={W.oneLess(item.name)}
-                          disabled={count === 0}
-                          onClick={() => add(item.id, -1)}
-                        >
-                          −
-                        </button>
-                        <output aria-label={W.howMany(item.name)}>{count}</output>
-                        <button
-                          type="button"
-                          aria-label={W.oneMore(item.name)}
-                          onClick={() => add(item.id, 1)}
-                        >
-                          +
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
+        <MenuBlocks
+          groups={villa ? groups.map(villaStock) : groups}
+          counts={counts}
+          onAdd={add}
+        />
         <div className="easy__turns easy__turns--stay">
           <button type="button" disabled={pieces === 0} onClick={() => go("check")}>
-            {pieces === 0 ? W.chooseSomething : W.checkOrder(pieces)}
+            {pieces === 0 ? W.chooseSomething : W.checkOrder(pieces, rupees(total))}
           </button>
-          {back(stay ? "place" : "table")}
+          {back("table" in payer ? "table" : "place")}
         </div>
       </>
     );
@@ -275,10 +304,16 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
           <input type="hidden" name="id" value={payer.stay.id} />
           <input type="hidden" name="place" value={where} />
         </>
+      ) : villa ? (
+        <>
+          <input type="hidden" name="villa" value={villa.villa} />
+          {villa.tab && <input type="hidden" name="tab" value={villa.tab} />}
+          <input type="hidden" name="place" value={where} />
+        </>
       ) : payer.tab ? (
         <input type="hidden" name="tab" value={payer.tab} />
       ) : (
-        <input type="hidden" name="table" value={payer.table} />
+        <input type="hidden" name="table" value={"table" in payer ? payer.table : ""} />
       )}
       <input type="hidden" name="simple" value="on" />
       <h2>{W.readBack}</h2>
@@ -308,6 +343,11 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
               {payer.stay.room}, {payer.stay.name}
             </b>
             .
+          </>
+        ) : "villa" in payer ? (
+          <>
+            {W.bringTo} <b>{where ? `${W.villa}: ${where}` : W.villa}</b>. {W.paysRoom}{" "}
+            <b>{payer.name}</b>.
           </>
         ) : (
           <>

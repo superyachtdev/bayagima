@@ -21,8 +21,8 @@ export default async function SimpleStockPage({ params }: PageProps<"/staff/simp
   return (
     <EasyPage who={who} title={W.stockOf[here]} back="/staff/simple">
       <div className="bigs">
-        {here === "villa" && (
-          <Big href="/staff/simple/villa-orders" icon="orders" name={W.villaOrder}>
+        {here === "villa" && who.can.includes("orders") && (
+          <Big href="/staff/simple/order?for=villa" icon="orders" name={W.takeOrder}>
             {W.orderTakesStock}
           </Big>
         )}

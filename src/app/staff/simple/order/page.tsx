@@ -10,7 +10,7 @@ import { guestsInHouse } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
 import { readMenu } from "@/lib/orders";
 import { readPortions } from "@/lib/stock";
-import { readOpenBills } from "@/lib/tables";
+import { hasEnded, openVillaTabs, readOpenBills, readOwed, titleOf } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Take an order" };
 
@@ -18,11 +18,13 @@ export default async function OrderPage({ searchParams }: PageProps<"/staff/simp
   const who = await requireStaff("orders");
   const db = getDb();
   const { rupees: rate } = await readSettings(db);
-  const [stays, menu, tables, portions, query] = await Promise.all([
+  const [stays, menu, tables, villa, portions, villaPortions, query] = await Promise.all([
     guestsInHouse(db, todayInSriLanka()),
     readMenu(db),
     readOpenBills(db, rate),
+    openVillaTabs(db).then((open) => readOwed(db, open, rate)),
     readPortions(db),
+    readPortions(db, "villa"),
     searchParams,
   ]);
   const groups = (["drinks", "food"] as const).map((kind) => ({
@@ -36,6 +38,7 @@ export default async function OrderPage({ searchParams }: PageProps<"/staff/simp
         lkr,
         soldOut,
         left: portions.get(id),
+        villaLeft: villaPortions.get(id),
       })),
   }));
   return (
@@ -52,8 +55,14 @@ export default async function OrderPage({ searchParams }: PageProps<"/staff/simp
           }))}
           groups={groups.filter((group) => group.items.length > 0)}
           tables={tables.map(({ table, owed }) => ({ id: table.id, name: table.name, owed }))}
+          villa={villa.map(({ table, owed }) => ({
+            id: table.id,
+            name: titleOf(table),
+            owed,
+            ended: hasEnded(table),
+          }))}
           rate={rate}
-          outside={query.for === "outside"}
+          start={query.for === "outside" || query.for === "villa" ? query.for : undefined}
           room={typeof query.room === "string" ? query.room : undefined}
           tab={typeof query.tab === "string" ? query.tab : undefined}
         />

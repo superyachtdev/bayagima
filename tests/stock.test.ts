@@ -3,12 +3,11 @@ import { migrate } from "drizzle-orm/d1/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { openDb, type Db } from "@/db";
-import { charges, ingredients, orderItems, orders, stockMoves } from "@/db/schema";
+import { bookings, calendarBlocks, calendarFeeds, charges, ingredients, orderItems, orders, payments, stockMoves } from "@/db/schema";
 import { amountText, readAmount, withPacks } from "@/lib/amounts";
-import { cancelLine, moveOrder, placeOrder, placeVillaOrder, readMenu, readOrders, undoOrder } from "@/lib/orders";
+import { cancelLine, moveOrder, placeOrder, readMenu, readOrders, undoOrder } from "@/lib/orders";
 import {
   enterStock,
-  isVillaOrder,
   isLow,
   readIngredients,
   readMoves,
@@ -22,7 +21,21 @@ import {
   saveRecipe,
   type Place,
 } from "@/lib/stock";
-import { openTable, openTables, readTable } from "@/lib/tables";
+import { takePayment } from "@/lib/bills";
+import { readClosing } from "@/lib/day-close";
+import { readSettings } from "@/lib/hotel-settings";
+import { setOwnNights } from "@/lib/villa";
+import {
+  hasEnded,
+  openTable,
+  openTables,
+  openVillaTab,
+  openVillaTabs,
+  paidTables,
+  readTable,
+  readTableBill,
+  titleOf,
+} from "@/lib/tables";
 
 const NOW = new Date("2027-01-31T06:00:00Z");
 const LATER = new Date("2027-01-31T07:00:00Z");
@@ -147,34 +160,79 @@ describe("stock", () => {
     await db.delete(stockMoves).where(eq(stockMoves.ref, "c1"));
   });
 
-  it("takes what villa guests ordered out of the villa’s stock, once, without a bill", async () => {
+  it("runs a tab for the villa, takes it out of the villa’s stock, and ends it when they pay", async () => {
     const bread = await stockOf("Bread");
-    const send = (id: string, now = NOW) =>
-      placeVillaOrder(
+    const send = (id: string, to: string, now = NOW) =>
+      placeOrder(
         db,
-        { id, note: "", who: "W" },
+        { id, bookingId: to, room: "The Villa", place: "", note: "", who: "W" },
+        1,
         [{ item: sandwich, name: "Club sandwich", kind: "food", cents: 1200, lkr: 360000, count: 2 }],
         now,
       );
-    expect(await Promise.all([send("v1"), send("v1", LATER)])).toEqual([true, true]);
-    expect(await send("v2")).toBe(true);
+    // Airbnb's guests stay until the 3rd. Nights that we blocked ourselves are no guests.
+    await db.insert(calendarFeeds).values({ id: "villa-airbnb" }).onConflictDoNothing();
+    await db.insert(calendarFeeds).values({ id: "villa-own" }).onConflictDoNothing();
+    await setOwnNights(db, { start: "2027-01-31", end: "2027-02-09" }, true);
+    await db
+      .insert(calendarBlocks)
+      .values({ feedId: "villa-airbnb", startsOn: "2027-01-30", endsOn: "2027-02-03", reserved: true });
+    await openVillaTab(db, "v1", NOW);
+    await openVillaTab(db, "v1", NOW);
+    expect(await Promise.all([send("v1", "v1"), send("v1", "v1", LATER)])).toEqual([true, true]);
+    expect(await send("v2", "v1", LATER)).toBe(true);
     expect(await stockOf("Bread", "villa")).toBe(4);
     expect(await stockOf("Bread")).toBe(bread);
-    expect(await db.select().from(charges)).toEqual([]);
-    expect((await openTables(db)).map((t) => t.id)).not.toContain("villa");
-    expect(await readTable(db, "villa")).toBeNull();
-    // The hotel's kitchen has nothing to do with it.
-    expect(await readOrders(db, LATER)).toEqual({ open: [], done: [] });
-    expect(await readMade(db, "villa", LATER)).toMatchObject([{ name: "Club sandwich", today: 4 }]);
-    expect(await isVillaOrder(db, "v2")).toBe(true);
 
-    // It was only typed wrong, so it is no waste.
+    // One tab, apart from the tables, and the kitchen sees the orders.
+    const [tab, ...others] = await openVillaTabs(db);
+    expect(others).toEqual([]);
+    expect(tab).toMatchObject({ id: "v1", endsOn: "2027-02-03", extrasCents: 4800 });
+    expect(titleOf(tab)).toBe("Villa guests");
+    expect((await openTables(db)).map((t) => t.id)).not.toContain("v1");
+    expect((await readOrders(db, LATER)).open.map((o) => o.order.id)).toEqual(["v1", "v2"]);
+    expect(await readMade(db, "villa", LATER)).toMatchObject([{ name: "Club sandwich", today: 4 }]);
+    expect(await readMade(db, "hotel", LATER)).toEqual([]);
+    expect([hasEnded(tab, NOW), hasEnded(tab, new Date("2027-02-03T06:00:00Z"))]).toEqual([false, true]);
+
+    // Closing a day only asks about it once they have left.
+    const settings = await readSettings(db);
+    const asks = async (end: string) =>
+      (await readClosing(db, null, { start: "2027-01-31", end }, settings)).tables.map((t) => t.id);
+    expect(await asks("2027-02-02")).not.toContain("v1");
+    expect(await asks("2027-02-03")).toContain("v1");
+
+    // What was made and then cancelled is off the bill, and is waste.
+    await moveOrder(db, "v2", [0], "ready");
     expect(await cancelLine(db, "v2", 0, "W", LATER)).toBe(true);
-    await cancelLine(db, "v2", 0, "W", LATER);
-    expect(await stockOf("Bread", "villa")).toBe(10);
-    expect((await readMoves(db, "villa")).filter((m) => m.move.kind === "waste")).toEqual([]);
-    await order("o1");
-    expect(await isVillaOrder(db, "o1")).toBe(false);
+    expect(await stockOf("Bread", "villa")).toBe(4);
+    const bill = await readTableBill(db, (await readTable(db, "v1"))!);
+    expect(bill.owedCents).toBe(2400);
+    const payment = { bookingId: "v1", bill: 1, cents: 2400, lkr: 720000, rate: 300, who: "W" };
+    expect(await takePayment(db, { ...payment, method: "card machine" }, LATER)).toBe(true);
+    expect(await openVillaTabs(db)).toEqual([]);
+    expect((await paidTables(db, "villa")).map((t) => t.id)).toEqual(["v1"]);
+    expect((await paidTables(db)).map((t) => t.id)).not.toContain("v1");
+    await db.batch([db.delete(payments), db.delete(calendarBlocks)]);
+  });
+
+  it("names the villa’s tab after a guest who booked on our website", async () => {
+    await openVillaTab(db, "v3", NOW);
+    const [first] = await db.select().from(bookings).where(eq(bookings.id, "v3"));
+    // Nothing in the calendar, so we only know about today.
+    expect(first).toMatchObject({ name: "Villa guests", endsOn: "2027-02-01" });
+    await db.insert(bookings).values({
+      ...first,
+      id: "stay",
+      reference: "STAY",
+      status: "confirmed",
+      name: "Dana Smith",
+      endsOn: "2027-02-05",
+    });
+    await openVillaTab(db, "v4", NOW);
+    const tab = (await readTable(db, "v4"))!;
+    expect([titleOf(tab), tab.endsOn]).toEqual(["The Villa, Dana Smith", "2027-02-05"]);
+    await db.delete(bookings).where(eq(bookings.id, "stay"));
   });
 
   it("shows what orders made and used, and what had no recipe", async () => {

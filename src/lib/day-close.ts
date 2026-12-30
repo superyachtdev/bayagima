@@ -19,7 +19,7 @@ import { addDays, nightsBetween, type Day } from "./dates";
 import { HOTEL } from "./hotel";
 import type { HotelSettings } from "./hotel-settings";
 import { money } from "./rates";
-import { openTables } from "./tables";
+import { openTables, openVillaTabs, titleOf } from "./tables";
 import { taxesInside, type TaxParts } from "./taxes";
 
 /** How some days went. Money is in cents, and `end` is the last day, not the morning after. */
@@ -379,10 +379,11 @@ export async function readClosing(
   days: { start: Day; end: Day },
   settings: HotelSettings,
 ) {
-  const [{ report }, looseEnds, tables, mismatches, [type]] = await Promise.all([
+  const [{ report }, looseEnds, open, villa, mismatches, [type]] = await Promise.all([
     readReport(db, days, settings),
     readLooseEnds(db, days.end),
     openTables(db, days.end),
+    openVillaTabs(db),
     stripe
       ? compareWithStripe(db, stripe, days).catch((error: unknown) => {
           console.error("Could not compare with Stripe:", nameOf(error));
@@ -391,6 +392,11 @@ export async function readClosing(
       : [],
     db.select().from(roomTypes).where(eq(roomTypes.propertyId, HOTEL)).limit(1),
   ]);
+  // The villa pays when its guests leave, so its tab may run until then.
+  const tables = [...open, ...villa.filter((t) => t.endsOn <= days.end)].map((t) => ({
+    ...t,
+    name: titleOf(t),
+  }));
   const currency = type?.currency ?? "usd";
   const say = (cents: number) => money(cents, currency);
   const problems = looseEnds.map((b) =>

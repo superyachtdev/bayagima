@@ -8,7 +8,7 @@ import { W } from "@/components/simple/words";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { readOrders } from "@/lib/orders";
-import { readTable } from "@/lib/tables";
+import { readTable, titleOf } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Order sent" };
 
@@ -36,7 +36,7 @@ export default async function SentPage({ searchParams }: PageProps<"/staff/simpl
       <div className="easy__turns">
         {table && (
           <Link href={`/staff/simple/tables/${table.id}`} className="as-button plain">
-            {W.tableBill(table.name)}
+            {W.tableBill(titleOf(table))}
           </Link>
         )}
         <Link href="/staff/simple/order" className="as-button">
