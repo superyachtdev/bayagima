@@ -4,7 +4,7 @@ import { useState } from "react";
 import { sendOrder } from "@/app/staff/order-actions";
 import { Icon } from "@/components/staff/icon";
 import { ResultForm } from "@/components/staff/result-form";
-import { MenuBlocks } from "@/components/staff/menu-blocks";
+import { OrderMenu } from "@/components/staff/order-menu";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
 import { W } from "./words";
@@ -13,6 +13,9 @@ type Item = {
   id: number;
   name: string;
   about: string;
+  kind: "food" | "drinks";
+  category: string;
+  photo: string;
   lkr: number;
   soldOut: boolean;
   /** How many the stock is enough for, if it has a recipe. */
@@ -44,6 +47,8 @@ type Props = {
   tab?: string;
   /** Start with where it goes, for the guest with this booking. */
   room?: string;
+  /** Go on to the simple screens after sending. */
+  simple: boolean;
 };
 type Step = "room" | "table" | "villa" | "place" | "items" | "check";
 type Place = "room" | "pool" | "other";
@@ -60,8 +65,8 @@ const villaPayer = (tabs: VillaTab[]): Payer | null =>
       ? { villa: "on", name: tabs[0].name, tab: tabs[0].id }
       : null;
 
-/** An order in four screens: who pays, where it goes, what they want, and reading it back. */
-export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, start, tab, room }: Props) {
+/** An order: who pays, where it goes, and then the menu with the order beside it. */
+export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, start, tab, room, simple }: Props) {
   const more = tables.find((t) => t.id === tab);
   const guest = stays.find((s) => s.id === room);
   const [payer, setPayer] = useState<Payer | null>(() => {
@@ -82,6 +87,8 @@ export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, star
   const [spot, setSpot] = useState("");
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [note, setNote] = useState("");
+  /** For one dish or drink. An empty one is a field that nobody has typed in yet. */
+  const [notes, setNotes] = useState<Record<number, string | undefined>>({});
 
   const items = groups.flatMap((group) => group.items);
   const chosen = items.filter((item) => counts[item.id] > 0);
@@ -276,28 +283,9 @@ export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, star
     );
   }
 
-  if (step === "items") {
-    return (
-      <>
-        <h2>{W.whatWant}</h2>
-        {allergies}
-        <MenuBlocks
-          groups={villa ? groups.map(villaStock) : groups}
-          counts={counts}
-          onAdd={add}
-        />
-        <div className="easy__turns easy__turns--stay">
-          <button type="button" disabled={pieces === 0} onClick={() => go("check")}>
-            {pieces === 0 ? W.chooseSomething : W.checkOrder(pieces, rupees(total))}
-          </button>
-          {back("table" in payer ? "table" : "place")}
-        </div>
-      </>
-    );
-  }
-
+  const isChecking = step === "check";
   return (
-    <ResultForm action={sendOrder}>
+    <ResultForm action={sendOrder} className="pos-form">
       <input type="hidden" name="order" value={order} />
       {"stay" in payer ? (
         <>
@@ -315,60 +303,135 @@ export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, star
       ) : (
         <input type="hidden" name="table" value={"table" in payer ? payer.table : ""} />
       )}
-      <input type="hidden" name="simple" value="on" />
-      <h2>{W.readBack}</h2>
-      {allergies}
-      <ul className="list easy__order">
-        {chosen.map((item) => (
-          <li key={item.id}>
-            <span>
-              <b>{counts[item.id]}</b> {item.name}
-            </span>
-            <span>{rupees(item.lkr * counts[item.id])}</span>
-            <input type="hidden" name={`item-${item.id}`} value={counts[item.id]} />
-          </li>
-        ))}
-        <li>
-          <b>{W.total}</b>
-          <b>
-            {rupees(total)} <small>({money(fromRupees(total, rate), "usd")})</small>
-          </b>
-        </li>
-      </ul>
-      <p>
-        {"stay" in payer ? (
-          <>
-            {W.bringTo} <b>{where || payer.stay.room}</b>. {W.paysRoom}{" "}
-            <b>
-              {payer.stay.room}, {payer.stay.name}
-            </b>
-            .
-          </>
-        ) : "villa" in payer ? (
-          <>
-            {W.bringTo} <b>{where ? `${W.villa}: ${where}` : W.villa}</b>. {W.paysRoom}{" "}
-            <b>{payer.name}</b>.
-          </>
-        ) : (
-          <>
-            {W.bringTo} <b>{payer.table}</b>.
-          </>
-        )}
-      </p>
-      <label>
-        {W.note}
-        <textarea
-          name="note"
-          rows={2}
-          maxLength={300}
-          placeholder={W.noteExample}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </label>
-      <div className="easy__turns">
-        <button>{W.sendOrder}</button>
-        {back("items")}
+      {simple && <input type="hidden" name="simple" value="on" />}
+      <div
+        className={isChecking ? "pos is-checking" : "pos"}
+        onKeyDown={(event) => {
+          // Enter in the search or in a note would send the order.
+          if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <OrderMenu groups={villa ? groups.map(villaStock) : groups} counts={counts} onAdd={add} />
+        <section className="pos__order" aria-label={W.theOrder}>
+          <header>
+            <div>
+              <h2>{stay ? stay.room : "table" in payer ? payer.table : villa?.name}</h2>
+              <p>
+                {stay && `${stay.name}. `}
+                {W.bringTo} {where || (stay ? W.theirRoom : villa ? W.theVilla : W.theirTable)}
+              </p>
+            </div>
+            <button type="button" className="plain" onClick={() => go("room")}>
+              {W.change}
+            </button>
+          </header>
+          {allergies}
+          {chosen.length === 0 ? (
+            <p className="pos__empty">{W.tapToAdd}</p>
+          ) : (
+            <ul className="pos__lines">
+              {chosen.map((item) => {
+                const count = counts[item.id];
+                return (
+                  <li key={item.id}>
+                    <input type="hidden" name={`item-${item.id}`} value={count} />
+                    <div className="pos__what">
+                      <b>{item.name}</b>
+                      <button
+                        type="button"
+                        className="plain pos__icon pos__remove"
+                        aria-label={W.removeAll(item.name)}
+                        onClick={() => {
+                          add(item.id, -count);
+                          setNotes((now) => ({ ...now, [item.id]: undefined }));
+                        }}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    </div>
+                    <p>
+                      {rupees(item.lkr)} × {count} = <b>{rupees(item.lkr * count)}</b>
+                    </p>
+                    <div className="pos__do">
+                      <button
+                        type="button"
+                        className="plain pos__icon"
+                        aria-label={W.oneLess(item.name)}
+                        onClick={() => add(item.id, -1)}
+                      >
+                        −
+                      </button>
+                      <output aria-label={W.howMany(item.name)}>{count}</output>
+                      <button
+                        type="button"
+                        className="pos__icon"
+                        aria-label={W.oneMoreOf(item.name)}
+                        onClick={() => add(item.id, 1)}
+                      >
+                        +
+                      </button>
+                      {notes[item.id] === undefined && (
+                        <button
+                          type="button"
+                          className="plain pos__note"
+                          onClick={() => setNotes((now) => ({ ...now, [item.id]: "" }))}
+                        >
+                          <Icon name="note" /> {W.addNote}
+                        </button>
+                      )}
+                    </div>
+                    {notes[item.id] !== undefined && (
+                      <input
+                        name={`note-${item.id}`}
+                        aria-label={W.noteFor(item.name)}
+                        placeholder={W.itemExample}
+                        value={notes[item.id]}
+                        onChange={(event) => {
+                          const { value } = event.target;
+                          setNotes((now) => ({ ...now, [item.id]: value }));
+                        }}
+                        maxLength={120}
+                        autoComplete="off"
+                        autoFocus={!notes[item.id]}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <footer>
+            <label>
+              {W.note}
+              <input
+                name="note"
+                maxLength={300}
+                placeholder={W.noteExample}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                autoComplete="off"
+              />
+            </label>
+            <p className="pos__total">
+              <b>{W.total}</b>
+              <b>
+                {rupees(total)} <small>{money(fromRupees(total, rate), "usd")}</small>
+              </b>
+            </p>
+            <button disabled={pieces === 0}>{W.sendOrder}</button>
+            <button type="button" className="plain pos__back" onClick={() => go("items")}>
+              {W.addMore}
+            </button>
+          </footer>
+        </section>
+        {/* On a phone the order is a screen of its own, behind this. */}
+        <div className="pos__bar">
+          <button type="button" disabled={pieces === 0} onClick={() => go("check")}>
+            {pieces === 0 ? W.chooseSomething : W.checkOrder(pieces, rupees(total))}
+          </button>
+        </div>
       </div>
     </ResultForm>
   );

@@ -2,6 +2,7 @@ import "server-only";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { addDays } from "@/lib/dates";
+import { isJpeg, LARGEST_PHOTO } from "@/lib/housekeeping";
 
 /** What the staff forms have in common: how they answer, and how they read what people type. */
 
@@ -27,5 +28,16 @@ export const Period = z
   .object({ first: z.iso.date(), last: z.iso.date() })
   .refine((p) => p.first <= p.last)
   .transform((p) => ({ start: p.first, end: addDays(p.last, 1) }));
+const JPEG = "data:image/jpeg;base64,";
+/** What `PhotoField` sends: a photo, null if there is none, or undefined if it can't be used. */
+export const Photo = z
+  .string()
+  .default("")
+  .transform((sent) => {
+    if (!sent) return null;
+    if (sent.length > Math.ceil((LARGEST_PHOTO * 4) / 3) + JPEG.length) return undefined;
+    const jpeg = sent.startsWith(JPEG) ? Buffer.from(sent.slice(JPEG.length), "base64") : null;
+    return jpeg && isJpeg(jpeg) ? jpeg : undefined;
+  });
 /** Like "2027-01". */
 export const Month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/);

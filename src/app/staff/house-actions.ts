@@ -1,15 +1,13 @@
 "use server";
 
 import { z } from "zod";
-import { Id, Money, no, yes, type Result } from "./forms";
+import { Id, Money, no, Photo, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { cashIn, closeDays, readClosing } from "@/lib/day-close";
 import { todayInSriLanka } from "@/lib/dates";
 import { readSettings } from "@/lib/hotel-settings";
 import {
-  isJpeg,
-  LARGEST_PHOTO,
   readRoomsToday,
   reportFault,
   setCleaner,
@@ -51,8 +49,6 @@ export async function assignRoom(_: Result, form: FormData): Promise<Result> {
   return yes(person ? `${person.name} cleans ${room.name}.` : `Nobody is down for ${room.name}.`);
 }
 
-const JPEG = "data:image/jpeg;base64,";
-
 export async function reportRepair(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("repairs");
   const input = z
@@ -60,21 +56,14 @@ export async function reportRepair(_: Result, form: FormData): Promise<Result> {
       room: z.literal("").or(Id),
       what: z.string().trim().min(3).max(500),
       urgent: z.literal("on").optional(),
-      photo: z
-        .string()
-        .max(Math.ceil((LARGEST_PHOTO * 4) / 3) + JPEG.length)
-        .default(""),
+      photo: Photo,
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please write what is wrong.");
-  const { room: roomId, what, urgent, photo: sent } = input.data;
+  const { room: roomId, what, urgent, photo } = input.data;
   const room = roomId === "" ? null : await roomOf(roomId);
   if (room === undefined) return no("That room no longer exists.");
-  let photo: Buffer | null = null;
-  if (sent) {
-    photo = sent.startsWith(JPEG) ? Buffer.from(sent.slice(JPEG.length), "base64") : null;
-    if (!photo || !isJpeg(photo)) return no("That photo can’t be used. Please try another.");
-  }
+  if (photo === undefined) return no("That photo can’t be used. Please try another.");
   const db = getDb();
   await reportFault(db, {
     roomId: room?.id ?? null,

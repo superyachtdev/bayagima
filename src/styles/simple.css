@@ -493,99 +493,393 @@
   vertical-align: 2px;
 }
 
-/* ---------- the menu as blocks, also on the normal page for a new order */
-.adm .blocks {
+/* ---------- taking an order: the menu, with the order beside it where there is room */
+.adm main.easy:has(.pos) {
+  max-width: 1320px;
+  padding-bottom: 16px;
+}
+/* The same screens on a normal page, next to the menu on the left. */
+.adm:not(:has(.easybar)) main.easy {
+  max-width: none;
+  margin-left: var(--side);
+}
+.adm:not(:has(.easybar)) main.easy > * {
+  max-width: 1240px;
+}
+.adm:not(:has(.easybar)) main.easy .as-button {
+  min-height: 0;
+  font-size: 15px;
+}
+.pos-form {
+  --top: 64px;
+  --foot: 0px;
+  margin-top: 14px;
+  container-type: inline-size;
+}
+.pos {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
-  gap: 10px;
-  margin: 10px 0 22px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.pos-form > fieldset {
+  min-width: 0;
+}
+.pos__find {
+  position: sticky;
+  top: var(--top);
+  z-index: 5;
+  margin: 0 -4px;
+  padding: 8px 4px 10px;
+  background: var(--page);
+}
+.adm .easy .pos__find label {
+  position: relative;
+  display: block;
+  margin: 0;
+}
+.pos__find label .icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  translate: 0 -50%;
+}
+.adm .easy .pos__find label input {
+  width: 100%;
+  min-height: 50px;
+  margin: 0;
+  padding: 8px 14px 8px 44px;
+  border-radius: 10px;
+  font-size: 17px;
+}
+.pos__cats {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.adm .easy .pos__cats button {
+  flex: none;
+  min-height: 44px;
+  padding: 6px 16px;
+  font-size: 16px;
+}
+.adm .easy .pos__cats button[aria-pressed="true"],
+.adm .easy .pos__cats button[aria-pressed="true"]:hover {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.adm .pos__tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 12px;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
-.adm .block {
-  position: relative;
+.pos__tiles li {
   display: grid;
 }
-.adm .block .block__add,
-.adm .block .block__add:hover:not(:disabled) {
+.adm .easy .dish-tile,
+.adm .easy .dish-tile:hover:not(:disabled) {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 3px;
+  gap: 2px;
   width: 100%;
-  min-height: 138px;
-  padding: 14px;
-  border: 2px solid #c9d1cc;
+  min-height: 0;
+  padding: 0 12px 12px;
+  border: 1px solid #c9d1cc;
   border-radius: 14px;
   background: #fff;
   color: var(--ink);
   font-weight: 400;
   text-align: left;
-  white-space: normal;
   /* Two quick taps are two drinks, not a zoom. */
   touch-action: manipulation;
 }
-.adm .block .block__add:hover:not(:disabled) {
+.adm .easy .dish-tile:hover:not(:disabled) {
   border-color: var(--brand);
 }
-.adm .block .block__add:active:not(:disabled) {
+.adm .easy .dish-tile:active:not(:disabled) {
   background: var(--mist);
 }
-.adm .block.is-chosen .block__add,
-.adm .block.is-chosen .block__add:hover:not(:disabled) {
+.adm .easy .dish-tile.is-chosen,
+.adm .easy .dish-tile.is-chosen:hover:not(:disabled) {
   border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+.menu-photo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
   background: var(--mist);
 }
-.adm .block b {
-  font-size: 18px;
-  line-height: 1.2;
+.menu-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
-.adm .block small {
+.dish-tile .menu-photo {
+  align-self: stretch;
+  aspect-ratio: 4 / 3;
+  margin: 0 -12px 8px;
+  border-radius: 13px 13px 0 0;
+}
+.adm .dish-tile .menu-photo .icon {
+  width: 44px;
+  height: 44px;
+  color: var(--brand);
+  opacity: 0.55;
+  stroke-width: 1.2;
+}
+.adm .list .menu-photo {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+}
+.adm .list .menu-line {
+  flex: 1;
+  min-width: 160px;
+}
+.dish-tile b {
+  font-size: 17px;
+  line-height: 1.25;
+}
+.adm .easy .dish-tile small {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.3;
 }
-.adm .block small.warn {
+.adm .easy .dish-tile small.warn {
   color: var(--warn);
 }
-.adm .block__add > span {
-  display: flex;
-  align-items: flex-end;
-  min-height: 46px;
+.dish-tile__price {
   margin-top: auto;
-  padding-bottom: 2px;
+  padding-top: 4px;
+  color: var(--booked);
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
 }
-.adm .block .block__less,
-.adm .block .block__less:hover:not(:disabled) {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 48px;
-  min-height: 48px;
-  padding: 0;
-  border: 1px solid #c9d1cc;
-  border-radius: 10px;
-  background: #fff;
-  color: var(--ink);
-  font-size: 26px;
-  touch-action: manipulation;
+.dish-tile:disabled .dish-tile__price {
+  color: var(--bad);
 }
-.adm .block output {
+.dish-tile__count {
   position: absolute;
-  top: -8px;
-  right: -6px;
+  top: 8px;
+  right: 8px;
   min-width: 34px;
   height: 34px;
-  padding: 0 8px;
+  padding: 0 9px;
   border-radius: 17px;
   background: var(--brand);
   color: #fff;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 34px;
   text-align: center;
-  pointer-events: none;
+}
+
+.pos__order {
+  display: none;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: #fff;
+}
+.pos.is-checking .pos__order {
+  display: block;
+}
+.pos.is-checking :is(.pos__menu, .pos__bar) {
+  display: none;
+}
+.pos__order > * {
+  padding-inline: 16px;
+}
+.pos__order header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 14px 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.adm .easy .pos__order h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.adm .easy .pos__order p {
+  margin: 0;
+  font-size: 15px;
+}
+.adm .easy .pos__order header p {
+  color: var(--muted);
+}
+.adm .easy .pos__order header button {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+.adm .easy .pos__order > .bad {
+  margin: 12px 16px 0;
+}
+.adm .easy .pos__order .pos__empty {
+  padding-block: 34px;
+  color: var(--muted);
+  text-align: center;
+}
+.adm .pos__lines {
+  margin: 0;
+  padding-block: 12px;
+  list-style: none;
+}
+.pos__lines li {
+  padding: 10px 12px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.pos__lines li + li {
+  margin-top: 10px;
+}
+.pos__what,
+.pos__do {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pos__what b {
+  flex: 1;
+  font-size: 17px;
+  line-height: 1.25;
+}
+.adm .easy .pos__order .pos__icon {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 22px;
+  touch-action: manipulation;
+}
+.adm .easy .pos__order .pos__remove,
+.adm .easy .pos__order .pos__remove:hover {
+  border-color: transparent;
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.pos__do {
+  margin-top: 8px;
+}
+.pos__do output {
+  min-width: 30px;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+.adm .easy .pos__order .pos__note {
+  min-height: 44px;
+  margin-left: auto;
+  padding: 6px 12px;
+  font-size: 15px;
+}
+.adm .easy .pos__order input {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  font-size: 16px;
+}
+.adm .easy .pos__lines input {
+  margin-top: 10px;
+}
+.pos__order footer {
+  padding-block: 12px 16px;
+  border-top: 1px solid var(--edge);
+}
+.adm .easy .pos__order footer label {
+  margin: 0;
+  font-size: 15px;
+}
+.adm .easy .pos__order .pos__total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0 12px;
+  font-size: 21px;
+}
+.pos__total small {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.adm .easy .pos__order footer button {
+  width: 100%;
+}
+.adm .easy .pos__order footer .pos__back {
+  margin-top: 10px;
+}
+.pos__bar {
+  position: sticky;
+  bottom: var(--foot);
+  z-index: 5;
+  margin: 0 -4px;
+  padding: 10px 4px;
+  background: var(--page);
+}
+.adm .easy .pos__bar button {
+  width: 100%;
+}
+@media (max-width: 900px) {
+  .adm:not(:has(.easybar)) .pos-form {
+    --foot: calc(58px + env(safe-area-inset-bottom));
+  }
+}
+@container (min-width: 640px) {
+  .pos {
+    grid-template-columns: minmax(0, 1fr) clamp(290px, 34%, 390px);
+    align-items: start;
+  }
+  .pos__cats {
+    flex-wrap: wrap;
+  }
+  .pos.is-checking .pos__menu {
+    display: block;
+  }
+  .pos .pos__order,
+  .pos.is-checking .pos__order {
+    position: sticky;
+    top: calc(var(--top) + 8px);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--top) - var(--foot) - 20px);
+  }
+  .pos__order > * {
+    flex: none;
+  }
+  /* A long order scrolls, and the total stays in view. */
+  .adm .pos__lines {
+    flex: 0 1 auto;
+    min-height: 120px;
+    overflow-y: auto;
+  }
+  .pos .pos__bar,
+  .adm .easy .pos__order footer .pos__back {
+    display: none;
+  }
+}
+/* What a guest wants different, under the dish on the kitchen's screens. */
+.adm .line-note {
+  display: block;
+  color: var(--bad);
+}
+@media (max-width: 900px) {
+  /* Room for the buttons at the bottom of the normal pages. */
+  .adm:not(:has(.easybar)) main.easy:has(.pos) {
+    padding-bottom: 76px;
+  }
 }
