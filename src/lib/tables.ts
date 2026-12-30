@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookings, payments, roomTypes } from "@/db/schema";
+import { VILLA } from "./availability";
 import { isOwing, readBills } from "./bills";
 import { newReference, readBooking, type Booking } from "./bookings";
 import { addDays, todayInSriLanka, type Day } from "./dates";
@@ -50,7 +51,8 @@ export async function openTable(db: Db, id: string, table: string, now = new Dat
 
 export async function readTable(db: Db, id: string): Promise<Booking | null> {
   const booking = await readBooking(db, id);
-  return booking?.status === "walk-in" ? booking : null;
+  // All orders for the villa are on one like this too, and it has no bill.
+  return booking?.status === "walk-in" && booking.id !== VILLA ? booking : null;
 }
 
 /** Tables that still have to pay, the oldest first. */

@@ -22,14 +22,9 @@ export default async function SimpleStockPage({ params }: PageProps<"/staff/simp
     <EasyPage who={who} title={W.stockOf[here]} back="/staff/simple">
       <div className="bigs">
         {here === "villa" && (
-          <>
-            <Big href={`${page}/dishes`} icon="orders" name={W.jobs.dishes.name}>
-              {W.jobs.dishes.button}
-            </Big>
-            <Big href={`${page}/used`} icon="stock" name={W.jobs.used.name}>
-              {W.jobs.used.button}
-            </Big>
-          </>
+          <Big href="/staff/simple/villa-orders" icon="orders" name={W.villaOrder}>
+            {W.orderTakesStock}
+          </Big>
         )}
         <Big href={`${page}/delivery`} icon="plus" name={W.jobs.delivery.name}>
           {W.jobs.delivery.button}

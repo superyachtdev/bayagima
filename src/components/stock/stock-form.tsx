@@ -10,8 +10,7 @@ type Row = {
   id: number;
   name: string;
   about?: string;
-  /** Left out for dishes and drinks, which only have a number. */
-  unit?: Unit;
+  unit: Unit;
   pack?: string;
 };
 type Props = {
@@ -62,22 +61,16 @@ export function StockForm({ place, job, entry, groups }: Props) {
                         </>
                       )}
                     </span>
-                    {row.unit ? (
-                      <span className="stock-row__in">
-                        {row.pack && (
-                          <Amount name={`packs-${row.id}`} of={row.name} unit={row.pack} />
-                        )}
-                        <Amount
-                          name={`loose-${row.id}`}
-                          of={row.name}
-                          unit={row.unit === "piece" ? W.pieces : row.unit}
-                        />
-                      </span>
-                    ) : (
-                      <span className="stock-row__in">
-                        <Amount name={`item-${row.id}`} of={row.name} unit={W.made} />
-                      </span>
-                    )}
+                    <span className="stock-row__in">
+                      {row.pack && (
+                        <Amount name={`packs-${row.id}`} of={row.name} unit={row.pack} />
+                      )}
+                      <Amount
+                        name={`loose-${row.id}`}
+                        of={row.name}
+                        unit={row.unit === "piece" ? W.pieces : row.unit}
+                      />
+                    </span>
                   </li>
                 ))}
               </ul>

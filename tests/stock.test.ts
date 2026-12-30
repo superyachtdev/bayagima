@@ -5,22 +5,24 @@ import { getPlatformProxy } from "wrangler";
 import { openDb, type Db } from "@/db";
 import { charges, ingredients, orderItems, orders, stockMoves } from "@/db/schema";
 import { amountText, readAmount, withPacks } from "@/lib/amounts";
-import { cancelLine, moveOrder, placeOrder, readMenu, undoOrder } from "@/lib/orders";
+import { cancelLine, moveOrder, placeOrder, placeVillaOrder, readMenu, readOrders, undoOrder } from "@/lib/orders";
 import {
   enterStock,
+  isVillaOrder,
   isLow,
-  neededFor,
   readIngredients,
   readMoves,
   readPortions,
   readRecipes,
-  readWeek,
+  readMade,
+  readOrderUse,
+  readUsed,
   removeIngredient,
   saveIngredient,
   saveRecipe,
   type Place,
 } from "@/lib/stock";
-import { openTable } from "@/lib/tables";
+import { openTable, openTables, readTable } from "@/lib/tables";
 
 const NOW = new Date("2027-01-31T06:00:00Z");
 const LATER = new Date("2027-01-31T07:00:00Z");
@@ -93,7 +95,7 @@ describe("stock", () => {
     expect(await stockOf("Bacon")).toBe(1920);
     expect(await stockOf("Local beer (bottles)")).toBe(71);
     expect(await stockOf("Bread", "villa")).toBe(villa);
-    expect((await readWeek(db, NOW)).get(await idOf("Bread"))).toBe(6000);
+    expect((await readUsed(db, NOW)).get(await idOf("Bread"))).toEqual({ today: 6000, week: 6000 });
   });
 
   it("brings a cancelled line back, once", async () => {
@@ -117,7 +119,7 @@ describe("stock", () => {
       amount: -6000,
       note: "Club sandwich",
     });
-    expect((await readWeek(db, NOW)).get(await idOf("Bread"))).toBe(0);
+    expect((await readUsed(db, NOW)).get(await idOf("Bread"))?.week).toBe(0);
   });
 
   it("still takes orders when there is not enough, and says so", async () => {
@@ -145,16 +147,58 @@ describe("stock", () => {
     await db.delete(stockMoves).where(eq(stockMoves.ref, "c1"));
   });
 
-  it("lets the villa write down what it cooked", async () => {
+  it("takes what villa guests ordered out of the villa’s stock, once, without a bill", async () => {
     const bread = await stockOf("Bread");
-    const need = await neededFor(db, "villa", [
-      { item: sandwich, count: 2 },
-      { item: beer, count: 3 },
-    ]);
-    await enterStock(db, "villa", "used", need, by("u1", "Lunch"), NOW);
-    expect(await stockOf("Bread", "villa")).toBe(10);
-    expect(await stockOf("Local beer (bottles)", "villa")).toBe(9);
+    const send = (id: string, now = NOW) =>
+      placeVillaOrder(
+        db,
+        { id, note: "", who: "W" },
+        [{ item: sandwich, name: "Club sandwich", kind: "food", cents: 1200, lkr: 360000, count: 2 }],
+        now,
+      );
+    expect(await Promise.all([send("v1"), send("v1", LATER)])).toEqual([true, true]);
+    expect(await send("v2")).toBe(true);
+    expect(await stockOf("Bread", "villa")).toBe(4);
     expect(await stockOf("Bread")).toBe(bread);
+    expect(await db.select().from(charges)).toEqual([]);
+    expect((await openTables(db)).map((t) => t.id)).not.toContain("villa");
+    expect(await readTable(db, "villa")).toBeNull();
+    // The hotel's kitchen has nothing to do with it.
+    expect(await readOrders(db, LATER)).toEqual({ open: [], done: [] });
+    expect(await readMade(db, "villa", LATER)).toMatchObject([{ name: "Club sandwich", today: 4 }]);
+    expect(await isVillaOrder(db, "v2")).toBe(true);
+
+    // It was only typed wrong, so it is no waste.
+    expect(await cancelLine(db, "v2", 0, "W", LATER)).toBe(true);
+    await cancelLine(db, "v2", 0, "W", LATER);
+    expect(await stockOf("Bread", "villa")).toBe(10);
+    expect((await readMoves(db, "villa")).filter((m) => m.move.kind === "waste")).toEqual([]);
+    await order("o1");
+    expect(await isVillaOrder(db, "o1")).toBe(false);
+  });
+
+  it("shows what orders made and used, and what had no recipe", async () => {
+    const YESTERDAY = new Date(NOW.getTime() - 24 * 3600_000);
+    await order("o0", YESTERDAY);
+    await order("o1");
+    await cancelLine(db, "o1", 1, "W", LATER);
+    const water = [{ item: 999, name: "Water", kind: "drinks" as const, cents: 100, lkr: 30000, count: 1 }];
+    const to = { id: "o2", bookingId: "t1", room: "Outside guest", place: "Table 5", note: "", who: "W" };
+    expect(await placeOrder(db, to, 1, water, LATER)).toBe(true);
+    expect(await readMade(db, "hotel", LATER)).toEqual([
+      { name: "Club sandwich", kind: "food", today: 2, week: 4 },
+      { name: "Local beer", kind: "drinks", today: 0, week: 1 },
+      { name: "Water", kind: "drinks", today: 1, week: 1 },
+    ]);
+    const use = await readOrderUse(db, "hotel");
+    expect(use.map((u) => [u.item.name, u.taken.length])).toEqual([
+      ["Water", 0],
+      ["Club sandwich", 8],
+      ["Local beer", 1],
+      ["Club sandwich", 8],
+      ["Local beer", 1],
+    ]);
+    expect(await readMade(db, "villa", LATER)).toEqual([]);
   });
 
   it("changes a recipe in one place, from the next order on", async () => {

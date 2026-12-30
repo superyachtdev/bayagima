@@ -14,14 +14,16 @@ import {
   PLACES,
   readIngredients,
   readMoves,
-  readWeek,
+  readMade,
+  readOrderUse,
+  readUsed,
   type Ingredient,
   type Move,
 } from "@/lib/stock";
 
 export const metadata: Metadata = { title: "Stock" };
 
-const KINDS = { delivery: "Delivery", waste: "Waste", count: "Count", used: "Used", order: "", back: "" };
+const KINDS = { delivery: "Delivery", waste: "Waste", count: "Corrected", used: "Used", order: "", back: "" };
 const time = (at: Date) =>
   at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
 
@@ -35,12 +37,14 @@ export default async function StockPage({
   const here = place.data;
   const who = await requireStaff(`${here}-stock`);
   const mayChange = who.can.includes("recipes");
-  const show = z.enum(["low", "history"]).optional().catch(undefined).parse((await searchParams).show);
+  const show = z.enum(["orders", "low", "history"]).optional().catch(undefined).parse((await searchParams).show);
   const db = getDb();
-  const [all, week, moves] = await Promise.all([
+  const [all, used, moves, made, latest] = await Promise.all([
     readIngredients(db, here),
-    readWeek(db),
+    readUsed(db),
     show === "history" ? readMoves(db, here) : [],
+    show === "orders" ? readMade(db, here) : [],
+    show === "orders" ? readOrderUse(db, here) : [],
   ]);
   const low = all.filter(isLow);
   const page = `/staff/stock/${here}`;
@@ -54,22 +58,12 @@ export default async function StockPage({
           title={PLACES[here]}
           about={
             here === "hotel"
-              ? "Orders take their ingredients out by themselves."
-              : "The villa has no orders here, so write down what was used."
+              ? "Every order for a room or an outside guest takes its ingredients out by itself. Enter only what is delivered or thrown away."
+              : "Add what guests ordered, and the ingredients come out by themselves."
           }
         >
-          {here === "villa" && (
-            <>
-              <Link href={`${job}/dishes`} className="as-button">
-                Dishes made
-              </Link>
-              <Link href={`${job}/used`} className="as-button plain">
-                Ingredients used
-              </Link>
-            </>
-          )}
           <Link href={`${job}/count`} className="as-button plain">
-            Count
+            Correct an amount
           </Link>
           <Link href={`${job}/waste`} className="as-button plain">
             Waste
@@ -77,11 +71,17 @@ export default async function StockPage({
           <Link href={`${job}/delivery`} className={here === "hotel" ? "as-button" : "as-button plain"}>
             Delivery
           </Link>
+          {here === "villa" && (
+            <Link href="/staff/simple/villa-orders" className="as-button">
+              Add what guests ordered
+            </Link>
+          )}
         </Head>
         <Tabs
           label="What to show"
           tabs={[
             { href: page, name: "Ingredients", here: !show },
+            { href: `${page}?show=orders`, name: "Made from orders", here: show === "orders" },
             { href: `${page}?show=low`, name: "Shopping list", count: low.length, here: show === "low" },
             { href: `${page}/recipes`, name: "Recipes", here: false },
             { href: `${page}?show=history`, name: "History", here: show === "history" },
@@ -89,6 +89,8 @@ export default async function StockPage({
         />
         {show === "history" ? (
           <History moves={moves} />
+        ) : show === "orders" ? (
+          <FromOrders made={made} latest={latest} />
         ) : show === "low" && low.length === 0 ? (
           <p className="card none">Nothing is running low.</p>
         ) : (
@@ -107,7 +109,8 @@ export default async function StockPage({
                           <th>Ingredient</th>
                           <th>In stock</th>
                           <th>Buy below</th>
-                          <th>Used in 7 days</th>
+                          <th>Used today</th>
+                          <th>In 7 days</th>
                           {mayChange && <th />}
                         </tr>
                       </thead>
@@ -127,7 +130,8 @@ export default async function StockPage({
                               )}
                             </td>
                             <td>{i.low > 0 ? amountText(i.low, i.unit) : ""}</td>
-                            <td>{amountText(week.get(i.id) ?? 0, i.unit)}</td>
+                            <td>{amountText(used.get(i.id)?.today ?? 0, i.unit)}</td>
+                            <td>{amountText(used.get(i.id)?.week ?? 0, i.unit)}</td>
                             {mayChange && (
                               <td>
                                 <details>
@@ -153,6 +157,91 @@ export default async function StockPage({
           </section>
         )}
       </main>
+    </>
+  );
+}
+
+type FromOrdersProps = {
+  made: Awaited<ReturnType<typeof readMade>>;
+  latest: Awaited<ReturnType<typeof readOrderUse>>;
+};
+
+/** Nobody types any of this in. */
+function FromOrders({ made, latest }: FromOrdersProps) {
+  if (latest.length === 0) {
+    return (
+      <p className="card none">
+        No orders yet. What people order shows up here, with the ingredients it used.
+      </p>
+    );
+  }
+  return (
+    <>
+      {made.length > 0 && (
+        <section className="card card--flush">
+          <div className="card__head">
+            <h2>Dishes and drinks made</h2>
+          </div>
+          <div className="scroll">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>Dish or drink</th>
+                  <th>Today</th>
+                  <th>In 7 days</th>
+                </tr>
+              </thead>
+              <tbody>
+                {made.map((m) => (
+                  <tr key={`${m.kind} ${m.name}`}>
+                    <td>
+                      <b>{m.name}</b>
+                    </td>
+                    <td>{m.today}</td>
+                    <td>{m.week}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      <section className="card card--flush">
+        <div className="card__head">
+          <h2>Latest orders, and what they used</h2>
+        </div>
+        <div className="scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>For</th>
+                <th>Ordered</th>
+                <th>Taken out of the stock</th>
+              </tr>
+            </thead>
+            <tbody>
+              {latest.map(({ order: o, item, taken }) => (
+                <tr key={`${o.id}:${item.line}`}>
+                  <td className="nowrap">{time(o.at)}</td>
+                  <td>{o.room === "Outside guest" ? o.place : o.room}</td>
+                  <td>
+                    {item.count} {item.name}
+                  </td>
+                  <td>
+                    {taken.length === 0 ? (
+                      <span className="warn">Nothing, it had no recipe at the time</span>
+                    ) : (
+                      taken.map((t) => `${t.name} ${amountText(-t.amount, t.unit)}`).join(", ")
+                    )}
+                    {item.status === "cancelled" && <b className="warn"> Cancelled</b>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </>
   );
 }
