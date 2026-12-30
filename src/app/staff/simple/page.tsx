@@ -57,8 +57,8 @@ export default async function SimplePage() {
       title={W.hello(who.name)}
       about={who.can.length > 0 ? W.whatNow : undefined}
       beside={
-        may("villa-dates") && (
-          <Link href="/staff/simple/villa" prefetch={false} className="as-button easy__calendar">
+        may("bookings") && (
+          <Link href="/staff/calendar" prefetch={false} className="as-button easy__calendar">
             <Icon name="calendar" /> {W.seeCalendar}
           </Link>
         )
