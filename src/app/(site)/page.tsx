@@ -26,8 +26,9 @@ export default function Home() {
           <h1>A private villa in Ahangama</h1>
           <div className="open__side">
             <p>
-              Bayagima is a restored colonial house on the south coast of Sri Lanka, with six
-              bedrooms, a 22-metre pool and a chef. The beach is two minutes’ walk away.
+              Bayagima is a beautifully restored colonial villa on the south coast of Sri Lanka,
+              with six bedrooms, a 22-metre pool, your own personal staff including a chef. The
+              beach is just two minutes’ walk away.
             </p>
             <div className="acts">
               <Link href="/reserve" className="go">
@@ -50,12 +51,13 @@ export default function Home() {
         <Reveal className="story__page">
           <h2>The house</h2>
           <p>
-            Bayagima is a walawwa, the local name for a large house that usually belonged to the
-            head of the village. The restoration kept its character and added modern comforts.
+            Bayagima is a walawwa, the local name for a large villa that usually belonged to the
+            head of the village. The restoration of Bayagima has kept its lovely colonial character
+            and added modern comforts.
           </p>
           <p>
-            You book the whole villa, so the house, pool and garden are yours for the stay. It
-            sleeps up to 12, which suits families and groups of friends.
+            You book the whole villa, so the house, pool and garden are all yours for the stay. It
+            sleeps up to 12, which suits families and large groups of friends.
           </p>
         </Reveal>
       </section>
@@ -127,11 +129,13 @@ export default function Home() {
           <h2>The beach and Ahangama</h2>
           <div>
             <p>
-              The beach is at the bottom of our road. It has white sand, and a breakwater shelters
-              the water, so it’s a good place to swim.
+              The famous secret beach is at the bottom of our road. It has lovely white sand, and a
+              breakwater that shelters the bay, so it’s a good place to swim for both kids and
+              adults.
             </p>
             <p>
-              Ahangama town is close by. If you want to go further, the staff can arrange transport.
+              Ahangama town is very close by. If you want to go further afield, the staff can
+              arrange transport.
             </p>
             <a className="ln" href={site.map} target="_blank" rel="noopener">
               Open in Google Maps
