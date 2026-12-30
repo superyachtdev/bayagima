@@ -211,7 +211,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Guest register | Everyone written down at check-in, with a download for the authorities |
 | Staff roster | The week, one row for each person. Tap a day to plan a shift, or to give it to someone else when a person is sick. Hours worked adds up clocking in and out, and managers correct it there (`src/lib/roster.ts`) |
 | Staff register | Full names, positions and salaries |
-| Manage staff | Who works here and their positions, for the list at clock-in. People who leave can be brought back. Salaries are set here, in rupees a month from a day on, and show under Reports. Only the owner and groups with that permission see them, and never a login in simple mode (`src/lib/salaries.ts`) |
+| Manage staff | Who works here and their positions, for the list at clock-in. Not everyone uses an iPad: without "Clocks in on the iPad" a person is only on the roster, and their shifts there count as their hours. People who leave can be brought back. Salaries are set here, in rupees a month from a day on, and show under Reports. Only the owner and groups with that permission see them, and never a login in simple mode (`src/lib/salaries.ts`) |
 | Settings | Extras and their prices, taxes, invoice details, how long to keep passport details |
 | Groups | What each group of staff can see and do (only the owner) |
 

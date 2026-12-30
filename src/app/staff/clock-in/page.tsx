@@ -26,7 +26,7 @@ export default async function ClockInPage({ searchParams }: PageProps<"/staff/cl
   const who = await currentStaff();
   if (!who) redirect("/staff/sign-in");
   const forScreen = (await searchParams).for === "screen";
-  const people = (await readTeam(getDb())).filter((p) => p.active);
+  const people = (await readTeam(getDb())).filter((p) => p.active && p.clocksIn);
   if (!who.simple || people.length === 0) {
     redirect(forScreen ? "/staff/simple/screen" : who.simple ? "/staff/simple" : "/staff/today");
   }

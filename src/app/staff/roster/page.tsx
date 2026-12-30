@@ -48,7 +48,10 @@ export default async function RosterPage({ searchParams }: PageProps<"/staff/ros
         position: p.position,
         active: p.active,
         hours: hoursText(minutes),
-        clocked: days.map((day) => clockText(attendanceOf(p.id, day, around, worked))),
+        clocked: days.map((day) => {
+          const seen = attendanceOf(p.id, day, around, worked);
+          return seen?.state === "missing" && !p.clocksIn ? null : clockText(seen);
+        }),
         shifts: days.map((day) => {
           const shift = own.find((s) => s.day === day);
           if (!shift) return null;

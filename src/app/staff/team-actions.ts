@@ -52,7 +52,10 @@ export async function saveTeamMember(_: Result, form: FormData): Promise<Result>
   const salary = Salary.or(z.literal("")).safeParse(form.get("salary") ?? "");
   if (!salary.success) return no("Please check the salary, or leave it empty for now.");
   const db = getDb();
-  const saved = await savePerson(db, id.success ? id.data : null, input.data);
+  const saved = await savePerson(db, id.success ? id.data : null, {
+    ...input.data,
+    clocksIn: form.get("clocksIn") === "on",
+  });
   if (!saved) return no(TAKEN);
   const { name, position } = saved;
   if (salary.data && !id.success && who.can.includes("salaries")) {

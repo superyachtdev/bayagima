@@ -45,6 +45,7 @@ import {
   writeGroup,
 } from "@/lib/staff";
 import {
+  assumedShifts,
   attendanceOf,
   copyWeekBefore,
   coversOf,
@@ -695,7 +696,16 @@ describe("staff logins", () => {
     expect(hours.map((w) => w.minutes)).toEqual([315, 170]);
     expect(attendanceOf(ben, night, nights, hours)).toMatchObject({ isLate: false, until: at("07:00", "2027-03-21") });
     expect(attendanceOf(ben, "2027-03-21", nights, hours)).toBeNull();
+
+    // A gardener doesn't clock in, so shifts count once they are over.
+    const gus = (await savePerson(db, null, { name: "Gus", position: "Gardener", clocksIn: false }))!.id;
+    expect(await startShift(db, gus, at("07:00"))).toBeNull();
+    await planShift(db, gus, day, times);
+    const counts = async (now: Date) => assumedShifts(gus, await on(), [], now).length;
+    expect([await counts(at("14:59")), await counts(at("15:00"))]).toEqual([0, 1]);
     for (const id of [ana, ben, cid]) await removePerson(db, id);
+    expect(await hasTeam(db)).toBe(false);
+    await removePerson(db, gus);
   });
 
   it("keeps earlier salaries, and counts each day of a month", async () => {

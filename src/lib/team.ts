@@ -18,8 +18,11 @@ const NIGHT_GOES_ON = 2 * 60 * 60 * 1000;
 export const dayStart = (now: Date) =>
   new Date(Math.floor((now.getTime() - DAY_BEGINS) / DAY) * DAY + DAY_BEGINS);
 
+const canClockIn = and(eq(team.active, true), eq(team.clocksIn, true));
+
+/** Whether there is anyone to choose on the iPads. */
 export async function hasTeam(db: Db): Promise<boolean> {
-  const [one] = await db.select({ id: team.id }).from(team).where(eq(team.active, true)).limit(1);
+  const [one] = await db.select({ id: team.id }).from(team).where(canClockIn).limit(1);
   return Boolean(one);
 }
 
@@ -42,7 +45,7 @@ export async function readAtWork(db: Db, now = new Date()): Promise<Map<number, 
 export async function savePerson(
   db: Db,
   id: number | null,
-  person: { name: string; position: string },
+  person: { name: string; position: string; clocksIn?: boolean },
 ): Promise<Person | null> {
   const [same] = await db
     .select({ id: team.id })
@@ -84,14 +87,14 @@ export async function bringBack(db: Db, id: number, now = new Date()): Promise<P
 }
 
 /**
- * Returns the shift, or null if they don't work here. Someone who is clocked in on another device
+ * Returns the shift, or null if they don't work here or don't clock in. Someone who is clocked in on another device
  * keeps the same shift, so that their hours count once.
  */
 export async function startShift(db: Db, personId: number, now: Date): Promise<number | null> {
   const [person] = await db
     .select({ id: team.id })
     .from(team)
-    .where(and(eq(team.id, personId), eq(team.active, true)));
+    .where(and(eq(team.id, personId), canClockIn));
   if (!person) return null;
   const [open] = await db
     .select({ id: shifts.id })

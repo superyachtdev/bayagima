@@ -314,6 +314,8 @@ export const team = sqliteTable("team", {
   id: integer().primaryKey(),
   name: text().notNull(),
   position: text().notNull(),
+  /** They use an iPad, so they are in the list there. For others the roster counts as their hours. */
+  clocksIn: integer({ mode: "boolean" }).notNull().default(true),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
 

@@ -11,8 +11,8 @@ import { RosterTabs } from "@/components/staff/roster-tabs";
 import { getDb } from "@/db";
 import { formatDay, monthAt, timeInSriLanka, todayInSriLanka } from "@/lib/dates";
 import { hoursText } from "@/lib/hours-text";
-import { plannedMinutes, readRoster, readWorked, type Worked } from "@/lib/roster";
-import { readTeam } from "@/lib/team";
+import { assumedShifts, plannedMinutes, readRoster, readWorked, type Worked } from "@/lib/roster";
+import { readTeam, type Person } from "@/lib/team";
 
 export const metadata: Metadata = { title: "Hours worked" };
 
@@ -39,6 +39,11 @@ export default async function HoursPage({ searchParams }: PageProps<"/staff/rost
   const beside = (offset: number) => monthAt(`${month}-01`, offset).days[0].slice(0, 7);
   const at = (m: string) => `/staff/roster/hours?month=${m}${chosen ? `&person=${chosen.id}` : ""}`;
   const own = worked.filter((w) => w.personId === chosen?.id);
+  const assumed = (p: Person) =>
+    p.clocksIn
+      ? []
+      : assumedShifts(p.id, planned, worked).map((s) => ({ ...s, minutes: plannedMinutes(s) }));
+  const fromPlan = chosen ? assumed(chosen) : [];
 
   return (
     <>
@@ -102,7 +107,8 @@ export default async function HoursPage({ searchParams }: PageProps<"/staff/rost
                           )}
                         </td>
                         <td className="num">
-                          <b>{hoursText(total(mine))}</b>
+                          <b>{hoursText(total(mine) + total(assumed(p)))}</b>
+                          {!p.clocksIn && <small>from the roster</small>}
                         </td>
                         <td className="num">{plan.filter((s) => s.sick).length}</td>
                       </tr>
@@ -121,9 +127,24 @@ export default async function HoursPage({ searchParams }: PageProps<"/staff/rost
               <Link href={`/staff/roster/hours?month=${month}`}>Everyone</Link>
             </p>
             <section className="card">
-              <h2>{hoursText(total(own))} worked</h2>
-              {own.length === 0 && <p>No hours in this month.</p>}
+              <h2>{hoursText(total(own) + total(fromPlan))} worked</h2>
+              {!chosen.clocksIn && (
+                <p>
+                  {chosen.name} doesn’t clock in, so each shift on the roster counts once it is
+                  over. To correct a day, change it on the <Link href="/staff/roster">roster</Link>.
+                </p>
+              )}
+              {own.length + fromPlan.length === 0 && <p>No hours in this month.</p>}
               <ul className="list">
+                {fromPlan.map((s) => (
+                  <li key={s.day}>
+                    <span>
+                      <b>{formatDay(s.day, { weekday: "short", day: "numeric", month: "short" })}</b>
+                      <br />
+                      {s.from} to {s.until}, {hoursText(s.minutes)}
+                    </span>
+                  </li>
+                ))}
                 {own.map((w) => (
                   <li key={w.id}>
                     <span>
@@ -160,19 +181,21 @@ export default async function HoursPage({ searchParams }: PageProps<"/staff/rost
                 ))}
               </ul>
             </section>
-            <section className="card">
-              <h2>Add hours</h2>
-              <p>For a day when {chosen.name} forgot to clock in.</p>
-              <ResultForm action={correctHours} className="row" key={own.length}>
-                <input type="hidden" name="person" value={chosen.id} />
-                <label>
-                  Day
-                  <input name="day" type="date" required max={today} />
-                </label>
-                <TimesFields />
-                <button>Add</button>
-              </ResultForm>
-            </section>
+            {chosen.clocksIn && (
+              <section className="card">
+                <h2>Add hours</h2>
+                <p>For a day when {chosen.name} forgot to clock in.</p>
+                <ResultForm action={correctHours} className="row" key={own.length}>
+                  <input type="hidden" name="person" value={chosen.id} />
+                  <label>
+                    Day
+                    <input name="day" type="date" required max={today} />
+                  </label>
+                  <TimesFields />
+                  <button>Add</button>
+                </ResultForm>
+              </section>
+            )}
           </>
         )}
       </main>

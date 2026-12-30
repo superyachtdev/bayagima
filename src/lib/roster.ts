@@ -166,6 +166,19 @@ export async function readWorked(
   });
 }
 
+/**
+ * The shifts that count as hours for someone who doesn't clock in: all that are over, except on
+ * days when they did clock in after all.
+ */
+export const assumedShifts = (personId: number, plan: Planned[], worked: Worked[], now = new Date()) =>
+  plan.filter(
+    (s) =>
+      s.personId === personId &&
+      !s.sick &&
+      momentInSriLanka(s.day, s.from).getTime() + plannedMinutes(s) * 60_000 <= now.getTime() &&
+      !worked.some((w) => w.personId === personId && w.day === s.day),
+  );
+
 /** Adds hours by hand, or corrects them when there is an id. Says what is wrong, or null. */
 export async function saveHours(
   db: Db,

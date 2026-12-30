@@ -35,7 +35,7 @@ export default async function TeamPage() {
       <main>
         <Head
           title="Manage staff"
-          about="These names are in the list when someone clocks in on a shared iPad."
+          about="Everyone who works here. Those who use an iPad are in its list when they clock in."
         />
         <datalist id="positions">
           {positions.map((p) => (
@@ -72,6 +72,12 @@ export default async function TeamPage() {
                     <>
                       <br />
                       {pay.has(p.id) ? `${rupees(pay.get(p.id)!.lkr)} a month` : "No salary yet"}
+                    </>
+                  )}
+                  {!p.clocksIn && (
+                    <>
+                      <br />
+                      <small>Doesn’t clock in</small>
                     </>
                   )}
                   {atWork.has(p.id) && (
@@ -183,6 +189,10 @@ const Fields = ({ person }: { person?: Person }) => (
         list="positions"
         defaultValue={person?.position}
       />
+    </label>
+    <label className="tick">
+      <input type="checkbox" name="clocksIn" defaultChecked={person?.clocksIn ?? true} />
+      Clocks in on the iPad
     </label>
   </>
 );

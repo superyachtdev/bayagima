@@ -1,0 +1,1 @@
+ALTER TABLE `team` ADD `clocks_in` integer DEFAULT true NOT NULL;
