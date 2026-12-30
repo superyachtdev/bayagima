@@ -30,7 +30,7 @@ const rate = async () => (await readSettings(db)).rupees;
 const at = (day: string, time = "04:30") => new Date(`${day}T${time}:00Z`);
 
 beforeAll(async () => {
-  cloudflare = await getPlatformProxy<Required<CloudflareEnv>>({ persist: false });
+  cloudflare = await getPlatformProxy<Required<CloudflareEnv>>({ persist: false, remoteBindings: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
 });

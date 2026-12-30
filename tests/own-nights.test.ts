@@ -10,7 +10,7 @@ let cloudflare: Awaited<ReturnType<typeof getPlatformProxy<Required<CloudflareEn
 let db: Db;
 
 beforeAll(async () => {
-  cloudflare = await getPlatformProxy({ persist: false });
+  cloudflare = await getPlatformProxy({ persist: false, remoteBindings: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
   await db

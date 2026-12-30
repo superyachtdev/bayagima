@@ -18,7 +18,7 @@ let db: Db;
 const airbnb = vi.fn<typeof fetch>();
 
 beforeAll(async () => {
-  cloudflare = await getPlatformProxy({ persist: false });
+  cloudflare = await getPlatformProxy({ persist: false, remoteBindings: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
 }, 30_000);

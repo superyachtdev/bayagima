@@ -622,8 +622,10 @@ export const menuItems = sqliteTable("menu_items", {
   kind: text({ enum: ["food", "drinks"] }).notNull(),
   /** The button it is under when staff take an order, such as "Cocktails". */
   category: text().notNull().default(""),
-  /** The address of the photo that staff uploaded, or empty. */
+  /** The address of the photo that staff uploaded or had made, or empty. */
   photo: text().notNull().default(""),
+  /** What a photo made with AI shows. If it is empty, that is the name and the description. */
+  photoIdea: text().notNull().default(""),
   /** In cents of a rupee, so 150000 is LKR 1,500. */
   lkr: integer().notNull(),
   soldOut: integer({ mode: "boolean" }).notNull().default(false),

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Id, Money, no, Photo, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
+import { makePhoto } from "@/lib/ai-photo";
 import { menuItems } from "@/db/schema";
 import { owedOf, readBills } from "@/lib/bills";
 import { todayInSriLanka } from "@/lib/dates";
@@ -210,6 +211,7 @@ export async function saveMenuItem(_: Result, form: FormData): Promise<Result> {
     .object({
       name: text(80).pipe(z.string().min(1)),
       about: text(300),
+      photoIdea: text(300),
       kind: z.enum(["food", "drinks"]),
       category: text(30),
       lkr: Money.refine((lkr) => lkr > 0),
@@ -227,5 +229,29 @@ export async function saveMenuItem(_: Result, form: FormData): Promise<Result> {
   else if (form.get("noPhoto") === "on") await removeMenuPhoto(db, saved.id);
   const price = rupees(input.data.lkr);
   await log(db, who, `${id.success ? "Changed" : "Added"} ${input.data.name}, ${price}, on the menu`);
+  return yes("Saved.");
+}
+
+/** Makes a photo of something on the menu with AI, in place of the one it has. */
+export async function makeMenuPhoto(item: number): Promise<Result> {
+  const who = await requireStaff("menu");
+  const db = getDb();
+  const id = Id.safeParse(item);
+  const [found] = id.success
+    ? await db.select().from(menuItems).where(eq(menuItems.id, id.data))
+    : [];
+  if (!found?.active) return no("That is no longer on the menu.");
+  try {
+    await saveMenuPhoto(db, found.id, await makePhoto(found));
+  } catch (error) {
+    console.error("A photo could not be made:", error);
+    const reason = error instanceof Error ? error.message : "";
+    return no(
+      /neurons|allocation/i.test(reason)
+        ? "Today’s free photos are used up. The rest can be made after 5:30 in the morning."
+        : `No photo could be made. ${reason.slice(0, 200)}`,
+    );
+  }
+  await log(db, who, `Had a photo made of ${found.name}`);
   return yes("Saved.");
 }
