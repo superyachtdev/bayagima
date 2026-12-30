@@ -1,0 +1,274 @@
+import "server-only";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import type { Db } from "@/db";
+import { ingredients, menuItems, orderItems, recipeLines, stockMoves } from "@/db/schema";
+import { HOTEL } from "./hotel";
+
+/** The stock of the hotel and of the villa, each on its own. See `stock_moves` for how it adds up. */
+
+export const PLACES = { hotel: "Hotel stock", villa: "Villa stock" } as const;
+export type Place = keyof typeof PLACES;
+export type Ingredient = typeof ingredients.$inferSelect;
+export type Move = typeof stockMoves.$inferSelect;
+/** What staff enter by hand. */
+export type Job = "used" | "delivery" | "waste" | "count";
+
+const DAY = 24 * 3600_000;
+
+/** Brings the stock in line with its rows, for whatever `which` moved. Goes in the same batch. */
+const addUp = (db: Db, which: ReturnType<typeof sql>) =>
+  db
+    .update(ingredients)
+    .set({
+      stock: sql`(select coalesce(sum(m.amount), 0) from ${stockMoves} as m where m.ingredient_id = ${ingredients}.id)`,
+    })
+    .where(sql`${ingredients.id} in (select ingredient_id from ${stockMoves} where ${which})`);
+
+/** The rows of all lines of one order. A ref is "order:line", and ";" comes right after ":". */
+const ofOrder = (orderId: string) => sql`ref >= ${`${orderId}:`} and ref < ${`${orderId};`}`;
+
+// ---------------------------------------------------------------- orders
+
+/** What an order takes out of the hotel's stock, if `when` holds. For the batch that places it. */
+export const takeForOrder = (
+  db: Db,
+  orderId: string,
+  items: string,
+  who: string,
+  when: ReturnType<typeof sql>,
+  now: Date,
+) =>
+  [
+    db
+      .insert(stockMoves)
+      .select(
+        sql`select null, r.ingredient_id, ${now.getTime()}, ${who}, 'order',
+          -r.amount * (value ->> 'count'), value ->> 'name', ${orderId} || ':' || (value ->> 'line')
+          from json_each(${items})
+          join ${recipeLines} as r on r.menu_item_id = value ->> 'item'
+          join ${ingredients} as i on i.id = r.ingredient_id and i.property_id = ${HOTEL} and i.active
+          where ${when}`,
+      )
+      .onConflictDoNothing(),
+    addUp(db, ofOrder(orderId)),
+  ] as const;
+
+/**
+ * Brings back what a line took out, if `when` holds. What was made already goes out again as
+ * waste. For the batch that cancels it, before its status changes.
+ */
+export const bringBack = (
+  db: Db,
+  orderId: string,
+  line: number,
+  who: string,
+  when: ReturnType<typeof sql>,
+  now: Date,
+) => {
+  const ref = `${orderId}:${line}`;
+  const isMade = sql`exists (select 1 from ${orderItems} where ${orderItems.orderId} = ${orderId}
+    and ${orderItems.line} = ${line} and ${orderItems.status} in ('ready', 'served'))`;
+  const row = (kind: "back" | "waste", amount: ReturnType<typeof sql>, and: ReturnType<typeof sql>) =>
+    db
+      .insert(stockMoves)
+      .select(
+        sql`select null, m.ingredient_id, ${now.getTime()}, ${who}, ${kind}, ${amount}, m.note, m.ref
+          from ${stockMoves} as m where m.ref = ${ref} and m.kind = 'order' and ${when} and ${and}`,
+      )
+      .onConflictDoNothing();
+  return [
+    row("back", sql`-m.amount`, sql`true`),
+    row("waste", sql`m.amount`, isMade),
+    addUp(db, sql`ref = ${ref}`),
+  ] as const;
+};
+
+/** How many of each thing on the menu the stock is enough for. Without a recipe it isn't in there. */
+export async function readPortions(db: Db, place: Place = "hotel"): Promise<Map<number, number>> {
+  const rows = await db
+    .select({
+      id: recipeLines.menuItemId,
+      left: sql<number>`max(min(${ingredients.stock} / ${recipeLines.amount}), 0)`,
+    })
+    .from(recipeLines)
+    .innerJoin(ingredients, eq(ingredients.id, recipeLines.ingredientId))
+    .where(and(eq(ingredients.propertyId, place), eq(ingredients.active, true)))
+    .groupBy(recipeLines.menuItemId);
+  return new Map(rows.map((r) => [r.id, r.left]));
+}
+
+// ---------------------------------------------------------------- by hand
+
+type Entry = { id: number; amount: number };
+type Entered = { name: string; unit: Ingredient["unit"]; amount: number };
+
+/**
+ * Writes down what came in, what was used or thrown away, or what is really there. Returns how much
+ * each one changed. Sending the same `ref` again changes nothing.
+ */
+export async function enterStock(
+  db: Db,
+  place: Place,
+  job: Job,
+  entries: Entry[],
+  by: { who: string; note: string; ref: string },
+  now = new Date(),
+): Promise<Entered[]> {
+  const amount = {
+    delivery: sql`(value ->> 'amount')`,
+    used: sql`-(value ->> 'amount')`,
+    waste: sql`-(value ->> 'amount')`,
+    count: sql`(value ->> 'amount') - i.stock`,
+  }[job];
+  const [moved] = await db.batch([
+    db
+      .insert(stockMoves)
+      .select(
+        sql`select null, i.id, ${now.getTime()}, ${by.who}, ${job}, ${amount}, ${by.note}, ${by.ref}
+          from json_each(${JSON.stringify(entries)})
+          join ${ingredients} as i on i.id = value ->> 'id' and i.property_id = ${place} and i.active
+          where true`,
+      )
+      .onConflictDoNothing()
+      .returning({ id: stockMoves.ingredientId, amount: stockMoves.amount }),
+    addUp(db, sql`ref = ${by.ref}`),
+  ]);
+  const all = await readIngredients(db, place);
+  return all.flatMap(({ id, name, unit }) => {
+    const move = moved.find((m) => m.id === id);
+    return move ? [{ name, unit, amount: move.amount }] : [];
+  });
+}
+
+/** What a number of dishes and drinks uses, by their recipes. For the villa, which has no orders. */
+export async function neededFor(db: Db, place: Place, dishes: { item: number; count: number }[]) {
+  const recipes = await readRecipes(db, place);
+  const need = new Map<number, number>();
+  for (const { item, count } of dishes) {
+    for (const line of recipes.get(item) ?? []) {
+      need.set(line.id, (need.get(line.id) ?? 0) + line.amount * count);
+    }
+  }
+  return [...need].map(([id, amount]) => ({ id, amount }));
+}
+
+// ---------------------------------------------------------------- reading
+
+export const readIngredients = (db: Db, place: Place) =>
+  db
+    .select()
+    .from(ingredients)
+    .where(and(eq(ingredients.propertyId, place), eq(ingredients.active, true)))
+    .orderBy(desc(ingredients.kind), asc(sql`lower(${ingredients.name})`));
+
+export const isLow = (i: Ingredient) => i.stock < i.low || i.stock < 0;
+
+/** How much of each was used in the last seven days, waste left out. */
+export async function readWeek(db: Db, now = new Date()): Promise<Map<number, number>> {
+  const rows = await db
+    .select({ id: stockMoves.ingredientId, used: sql<number>`-sum(${stockMoves.amount})` })
+    .from(stockMoves)
+    .where(
+      and(
+        inArray(stockMoves.kind, ["order", "back", "used"]),
+        sql`${stockMoves.at} >= ${now.getTime() - 7 * DAY}`,
+      ),
+    )
+    .groupBy(stockMoves.ingredientId);
+  // What was brought back to go out as waste is not used either, so this may be 0.
+  return new Map(rows.map((r) => [r.id, r.used]));
+}
+
+/** What staff entered, and what was made for nothing, the latest first. */
+export const readMoves = (db: Db, place: Place) =>
+  db
+    .select({ move: stockMoves, name: ingredients.name, unit: ingredients.unit })
+    .from(stockMoves)
+    .innerJoin(ingredients, eq(ingredients.id, stockMoves.ingredientId))
+    .where(
+      and(
+        eq(ingredients.propertyId, place),
+        inArray(stockMoves.kind, ["used", "delivery", "waste", "count"]),
+      ),
+    )
+    .orderBy(desc(stockMoves.at), asc(stockMoves.id))
+    .limit(150);
+
+export type RecipeLine = { id: number; name: string; unit: Ingredient["unit"]; amount: number };
+
+/** What goes in, by the number of the thing on the menu. */
+export async function readRecipes(db: Db, place: Place): Promise<Map<number, RecipeLine[]>> {
+  const rows = await db
+    .select({
+      item: recipeLines.menuItemId,
+      id: ingredients.id,
+      name: ingredients.name,
+      unit: ingredients.unit,
+      amount: recipeLines.amount,
+    })
+    .from(recipeLines)
+    .innerJoin(ingredients, eq(ingredients.id, recipeLines.ingredientId))
+    .where(and(eq(ingredients.propertyId, place), eq(ingredients.active, true)))
+    .orderBy(asc(sql`lower(${ingredients.name})`));
+  const recipes = new Map<number, RecipeLine[]>();
+  for (const { item, ...line } of rows) recipes.set(item, [...(recipes.get(item) ?? []), line]);
+  return recipes;
+}
+
+// ---------------------------------------------------------------- changing
+
+/** Replaces a recipe in one place. The other place keeps its own. Earlier orders stay as they are. */
+export async function saveRecipe(db: Db, place: Place, item: number, lines: Entry[]) {
+  const here = sql`(select id from ${ingredients} where property_id = ${place})`;
+  await db.batch([
+    db
+      .delete(recipeLines)
+      .where(and(eq(recipeLines.menuItemId, item), sql`${recipeLines.ingredientId} in ${here}`)),
+    db.insert(recipeLines).select(
+      sql`select ${item}, value ->> 'id', sum(value ->> 'amount') from json_each(${JSON.stringify(lines)})
+        where value ->> 'id' in ${here} group by value ->> 'id'`,
+    ),
+  ]);
+}
+
+type NewIngredient = Pick<Ingredient, "name" | "kind" | "unit" | "pack" | "packSize" | "low">;
+
+/** Adds or changes an ingredient. The unit of an old one stays. False if the name is taken. */
+export async function saveIngredient(db: Db, place: Place, id: number | null, i: NewIngredient) {
+  const [same] = await db
+    .select({ id: ingredients.id })
+    .from(ingredients)
+    .where(
+      and(
+        eq(ingredients.propertyId, place),
+        eq(ingredients.active, true),
+        sql`lower(${ingredients.name}) = lower(${i.name})`,
+        ne(ingredients.id, id ?? 0),
+      ),
+    );
+  if (same) return false;
+  if (id) {
+    const { name, kind, pack, packSize, low } = i;
+    await db
+      .update(ingredients)
+      .set({ name, kind, pack, packSize, low })
+      .where(and(eq(ingredients.id, id), eq(ingredients.propertyId, place)));
+  } else await db.insert(ingredients).values({ ...i, propertyId: place });
+  return true;
+}
+
+/** Takes an ingredient off the list. Returns what still needs it, and then it stays. */
+export async function removeIngredient(db: Db, place: Place, id: number): Promise<string[]> {
+  const uses = await db
+    .select({ name: menuItems.name })
+    .from(recipeLines)
+    .innerJoin(menuItems, eq(menuItems.id, recipeLines.menuItemId))
+    .where(and(eq(recipeLines.ingredientId, id), eq(menuItems.active, true)));
+  if (uses.length === 0) {
+    await db
+      .update(ingredients)
+      .set({ active: false })
+      .where(and(eq(ingredients.id, id), eq(ingredients.propertyId, place)));
+  }
+  return uses.map((u) => u.name);
+}

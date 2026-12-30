@@ -12,6 +12,7 @@ import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
 import { readMenu } from "@/lib/orders";
+import { readPortions } from "@/lib/stock";
 
 export const metadata: Metadata = { title: "New order" };
 
@@ -19,11 +20,13 @@ export const metadata: Metadata = { title: "New order" };
 export default async function NewOrderPage() {
   const who = await requireStaff("orders");
   const db = getDb();
-  const [stays, menu, { rupees: rate }] = await Promise.all([
+  const [stays, dishes, { rupees: rate }, portions] = await Promise.all([
     guestsInHouse(db, todayInSriLanka()),
     readMenu(db),
     readSettings(db),
+    readPortions(db),
   ]);
+  const menu = dishes.map((item) => ({ ...item, left: portions.get(item.id) }));
   const groups = [
     { name: "Drinks", items: menu.filter((item) => item.kind === "drinks") },
     { name: "Food", items: menu.filter((item) => item.kind === "food") },

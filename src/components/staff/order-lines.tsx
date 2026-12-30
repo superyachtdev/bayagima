@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { Left } from "@/components/stock/left";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
 
-type Item = { id: number; name: string; about: string; lkr: number; soldOut: boolean };
+type Item = { id: number; name: string; about: string; lkr: number; soldOut: boolean; left?: number };
 type Props = { groups: { name: string; items: Item[] }[]; rate: number };
 
 /** The menu with a count for each item, and the button that sends the order. */
@@ -28,6 +29,7 @@ export function OrderLines({ groups, rate }: Props) {
                 <li key={item.id} className="dish">
                   <span>
                     {item.name}, {rupees(item.lkr)}
+                    <Left left={item.left} />
                     {item.about && (
                       <>
                         <br />

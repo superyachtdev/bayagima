@@ -12,6 +12,7 @@ import { readRepairs, readRoomsToday } from "@/lib/housekeeping";
 import { readOrders } from "@/lib/orders";
 import type { Permission } from "@/lib/permissions";
 import { OWNER_ID } from "@/lib/staff";
+import { isLow, readIngredients } from "@/lib/stock";
 import { openTables } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Home" };
@@ -24,6 +25,8 @@ const HAS_SIMPLE = new Set([
   "/staff/orders",
   "/staff",
   "/staff/dates",
+  "/staff/stock/hotel",
+  "/staff/stock/villa",
 ]);
 
 /** Simple mode starts here: one big button for each job, only the jobs this person may do. */
@@ -32,12 +35,14 @@ export default async function SimplePage() {
   const may = (p: Permission) => who.can.includes(p);
   const db = getDb();
   const today = todayInSriLanka();
-  const [day, rooms, orders, repairs, tables] = await Promise.all([
+  const [day, rooms, orders, repairs, tables, hotelStock, villaStock] = await Promise.all([
     may("check-in") ? readDay(db, today) : null,
     may("housekeeping") ? readRoomsToday(db, today) : null,
     may("orders") ? readOrders(db) : null,
     may("repairs") ? readRepairs(db) : null,
     may("orders") ? openTables(db) : [],
+    may("hotel-stock") ? readIngredients(db, "hotel") : null,
+    may("villa-stock") ? readIngredients(db, "villa") : null,
   ]);
   const others = [
     ...(may("book") ? [{ href: "/staff/bookings/new", name: "New booking" }] : []),
@@ -111,6 +116,23 @@ export default async function SimplePage() {
             {repairs && (
               <Big href="/staff/simple/repairs" icon="repairs" name={W.repairs}>
                 {W.repairsCount(repairs.open.length)}
+              </Big>
+            )}
+          </div>
+        </section>
+      )}
+      {(hotelStock || villaStock) && (
+        <section>
+          <h2>{W.stock}</h2>
+          <div className="bigs">
+            {hotelStock && (
+              <Big href="/staff/simple/stock/hotel" icon="stock" name={W.stockOf.hotel}>
+                {W.stockButton(hotelStock.filter(isLow).length)}
+              </Big>
+            )}
+            {villaStock && (
+              <Big href="/staff/simple/stock/villa" icon="stock" name={W.stockOf.villa}>
+                {W.stockButton(villaStock.filter(isLow).length)}
               </Big>
             )}
           </div>

@@ -33,6 +33,13 @@ export const MENU: { name: string; pages: Page[] }[] = [
     ],
   },
   {
+    name: "Stock",
+    pages: [
+      { href: "/staff/stock/hotel", name: "Hotel stock", icon: "stock", needs: "hotel-stock" },
+      { href: "/staff/stock/villa", name: "Villa stock", icon: "stock", needs: "villa-stock" },
+    ],
+  },
+  {
     name: "Rooms and sales",
     pages: [
       { href: "/staff/rates?room=hotel", name: "Rates", icon: "rates", needs: "hotel-rates" },

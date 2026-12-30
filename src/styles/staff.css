@@ -1641,3 +1641,53 @@
     border: 0;
   }
 }
+
+/* Stock: amounts to fill in, and recipes. */
+.adm .list .stock-row {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.adm .list .stock-row[hidden] {
+  display: none;
+}
+.stock-row__in {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+.adm .stock-row__in label,
+.adm .easy .stock-row__in label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+}
+.adm .stock-row__in input {
+  width: 84px;
+  text-align: center;
+}
+.recipe__row {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) 84px 52px auto;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.recipe__row button {
+  justify-self: start;
+}
+/* The answer to a long list, in sight above the button that stays at the bottom. */
+.adm .stock-form > :is(.good, .bad) {
+  position: sticky;
+  bottom: 92px;
+  z-index: 1;
+}
+.stock-left {
+  display: block;
+}
+.adm .grid details {
+  margin: 0;
+}
+.adm .grid details[open] {
+  min-width: 260px;
+}

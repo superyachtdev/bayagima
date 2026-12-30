@@ -9,6 +9,7 @@ import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
 import { readMenu } from "@/lib/orders";
+import { readPortions } from "@/lib/stock";
 import { readOpenBills } from "@/lib/tables";
 
 export const metadata: Metadata = { title: "Take an order" };
@@ -17,17 +18,25 @@ export default async function OrderPage({ searchParams }: PageProps<"/staff/simp
   const who = await requireStaff("orders");
   const db = getDb();
   const { rupees: rate } = await readSettings(db);
-  const [stays, menu, tables, query] = await Promise.all([
+  const [stays, menu, tables, portions, query] = await Promise.all([
     guestsInHouse(db, todayInSriLanka()),
     readMenu(db),
     readOpenBills(db, rate),
+    readPortions(db),
     searchParams,
   ]);
   const groups = (["drinks", "food"] as const).map((kind) => ({
     name: W[kind],
     items: menu
       .filter((item) => item.kind === kind)
-      .map(({ id, name, about, lkr, soldOut }) => ({ id, name, about, lkr, soldOut })),
+      .map(({ id, name, about, lkr, soldOut }) => ({
+        id,
+        name,
+        about,
+        lkr,
+        soldOut,
+        left: portions.get(id),
+      })),
   }));
   return (
     <EasyPage who={who} title={W.takeOrder}>
