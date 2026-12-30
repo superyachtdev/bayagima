@@ -126,7 +126,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
 }
 
 export async function moveLines(_: Result, form: FormData): Promise<Result> {
-  await requireStaff("orders");
+  const who = await requireStaff("orders");
   const input = z
     .object({
       order: z.uuid(),
@@ -140,7 +140,7 @@ export async function moveLines(_: Result, form: FormData): Promise<Result> {
     });
   if (!input.success) return no("That didn’t work. Please try again.");
   const { order, lines, status } = input.data;
-  if (!(await moveOrder(getDb(), order, lines, status))) return no("That was cancelled.");
+  if (!(await moveOrder(getDb(), order, lines, status, who.name))) return no("That was cancelled.");
   return yes("Saved.");
 }
 

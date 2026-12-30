@@ -26,13 +26,15 @@ export async function readTabs(db: Db, rate: number, now = new Date()) {
     .orderBy(asc(charges.id));
   const takenOff = new Set(all.map((c) => c.takesOffId));
   return stays.map(({ booking, room }) => {
-    const lines = all
-      .filter((c) => c.bookingId === booking.id && c.takesOffId === null && !takenOff.has(c.id))
-      .map((c) => ({ id: c.id, what: c.what, at: c.at, cents: c.cents, lkr: c.lkr ?? toRupees(c.cents, rate) }));
+    const own = all.filter((c) => c.bookingId === booking.id);
+    const lines = own
+      .filter((c) => c.takesOffId === null && !takenOff.has(c.id))
+      .map((c) => ({ id: c.id, what: c.what, at: c.at, who: c.who, orderLine: c.orderLine, cents: c.cents, lkr: c.lkr ?? toRupees(c.cents, rate) }));
     return {
       booking,
       room,
       lines,
+      charges: own,
       cents: lines.reduce((sum, l) => sum + l.cents, 0),
       lkr: lines.reduce((sum, l) => sum + l.lkr, 0),
       /** What is left to pay on the whole bill, which can be less when they paid some already. */

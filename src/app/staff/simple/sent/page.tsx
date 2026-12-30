@@ -7,6 +7,7 @@ import { Done, EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
+import { formatTime } from "@/lib/dates";
 import { readOrders } from "@/lib/orders";
 import { readTable, titleOf } from "@/lib/tables";
 
@@ -28,6 +29,7 @@ export default async function SentPage({ searchParams }: PageProps<"/staff/simpl
           <p>
             {order.place || order.room}: {left.map((l) => `${l.count} ${l.name}`).join(", ")}
           </p>
+          <p>{W.orderedAt(formatTime(order.at), order.who)}</p>
           <p>{W.sentHelp}</p>
         </Done>
       ) : (

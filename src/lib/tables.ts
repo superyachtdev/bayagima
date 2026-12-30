@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookings, payments, roomTypes } from "@/db/schema";
 import { VILLA } from "./availability";
@@ -116,7 +116,12 @@ export const hasEnded = (tab: Booking, now = new Date()) => tab.endsOn <= todayI
 /** Bills that are paid, the latest first, to print one again. */
 export const paidTables = (db: Db, place: "hotel" | "villa" = "hotel") =>
   db
-    .select()
+    .select({
+      ...getTableColumns(bookings),
+      paidAt: sql<number>`(select max(p.at) from ${payments} as p where p.booking_id = ${bookings}.id)`.mapWith(
+        (ms) => new Date(ms),
+      ),
+    })
     .from(bookings)
     .where(
       and(

@@ -1,6 +1,6 @@
 import type { Bill } from "@/lib/bills";
 import type { Booking } from "@/lib/bookings";
-import { formatDay, todayInSriLanka } from "@/lib/dates";
+import { formatTime } from "@/lib/dates";
 import type { HotelSettings } from "@/lib/hotel-settings";
 import { money } from "@/lib/rates";
 import { inRupees, rupees } from "@/lib/rupees";
@@ -31,9 +31,12 @@ export const Slip = ({ booking: b, bills, room, settings: s }: Props) => (
         );
         const taxes = taxesInside(lkr?.total ?? bill.totalCents, s);
         const main = (cents: number) => (lkr ? rupees(cents) : money(cents, b.currency));
-        const row = (key: string | number, what: string, cents: number, own?: number) => (
+        const row = (key: string | number, what: string, cents: number, own?: number, at?: Date) => (
           <tr key={key}>
-            <td>{what}</td>
+            <td>
+              {what}
+              {at && <small>{formatTime(at)}</small>}
+            </td>
             <td>{lkr && own !== undefined ? rupees(own) : money(cents, b.currency)}</td>
           </tr>
         );
@@ -51,11 +54,7 @@ export const Slip = ({ booking: b, bills, room, settings: s }: Props) => (
                 </>
               )}
               <br />
-              {formatDay(todayInSriLanka(), {
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })}
+              {formatTime(new Date())}
               , {b.reference}
               {bills.length > 1 && `, bill ${bill.number}`}
             </p>
@@ -64,7 +63,7 @@ export const Slip = ({ booking: b, bills, room, settings: s }: Props) => (
                 {bill.roomCents !== 0 && row("room", room ?? "Room", bill.roomCents, lkr?.room)}
                 {bill.charges
                   .filter((c) => !gone.has(c.id))
-                  .map((c) => row(c.id, c.what, c.cents, lkr?.of(c)))}
+                  .map((c) => row(c.id, c.what, c.cents, lkr?.of(c), c.at))}
               </tbody>
               <tfoot>
                 {row("total", "Total", bill.totalCents, lkr?.total)}
@@ -82,7 +81,8 @@ export const Slip = ({ booking: b, bills, room, settings: s }: Props) => (
             {bill.owedCents === 0 && bill.payments.length > 0 && (
               <p>
                 <b>Paid in full</b>, by{" "}
-                {[...new Set(bill.payments.map((p) => HOW[p.method].toLowerCase()))].join(" and ")}
+                {[...new Set(bill.payments.map((p) => HOW[p.method].toLowerCase()))].join(" and ")},{" "}
+                {formatTime(bill.payments.at(-1)!.at)}
               </p>
             )}
             {s.confirmed && (

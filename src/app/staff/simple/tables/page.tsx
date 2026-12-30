@@ -5,7 +5,7 @@ import { Big, EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
-import { formatDay, todayInSriLanka } from "@/lib/dates";
+import { formatTime } from "@/lib/dates";
 import { readSettings } from "@/lib/hotel-settings";
 import { paidTables, readOpenBills } from "@/lib/tables";
 
@@ -15,7 +15,6 @@ export const metadata: Metadata = { title: "Outside guests" };
 export default async function TablesPage() {
   const who = await requireStaff("orders");
   const db = getDb();
-  const today = todayInSriLanka();
   const { rupees: rate } = await readSettings(db);
   const [open, paid] = await Promise.all([readOpenBills(db, rate), paidTables(db)]);
   return (
@@ -25,8 +24,7 @@ export default async function TablesPage() {
         {open.map(({ table: t, owed }) => (
           <Big key={t.id} href={`/staff/simple/tables/${t.id}`} name={t.name}>
             {owedOf(t) > 0 ? W.payTitle(owed) : W.backTitle(owed)}
-            {t.startsOn < today &&
-              `. ${W.since(formatDay(t.startsOn, { day: "numeric", month: "long" }))}`}
+            {`. ${W.since(formatTime(t.createdAt))}`}
           </Big>
         ))}
       </div>
@@ -43,12 +41,7 @@ export default async function TablesPage() {
             {paid.map((t) => (
               <li key={t.id}>
                 <Link href={`/staff/simple/tables/${t.id}`} prefetch={false}>
-                  {t.name}, {formatDay(t.startsOn, { day: "numeric", month: "long" })},{" "}
-                  {t.createdAt.toLocaleTimeString("en-GB", {
-                    timeZone: "Asia/Colombo",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {t.name}, {W.paidAt(formatTime(t.paidAt))}
                 </Link>
               </li>
             ))}

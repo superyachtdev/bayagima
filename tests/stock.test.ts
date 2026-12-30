@@ -123,7 +123,7 @@ describe("stock", () => {
 
   it("counts what was made and then cancelled as waste", async () => {
     await order("o1");
-    await moveOrder(db, "o1", [0], "ready");
+    await moveOrder(db, "o1", [0], "ready", "W", NOW);
     await cancelLine(db, "o1", 0, "W", LATER);
     await cancelLine(db, "o1", 0, "W", LATER);
     expect(await stockOf("Bread")).toBe(90);
@@ -203,7 +203,7 @@ describe("stock", () => {
     expect(await asks("2027-02-03")).toContain("v1");
 
     // What was made and then cancelled is off the bill, and is waste.
-    await moveOrder(db, "v2", [0], "ready");
+    await moveOrder(db, "v2", [0], "ready", "W", NOW);
     expect(await cancelLine(db, "v2", 0, "W", LATER)).toBe(true);
     expect(await stockOf("Bread", "villa")).toBe(4);
     const bill = await readTableBill(db, (await readTable(db, "v1"))!);

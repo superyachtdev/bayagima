@@ -42,6 +42,7 @@ body:has(.screen) {
   flex: none;
   text-align: right;
 }
+.screen__when,
 .screen__price small {
   display: block;
   color: var(--muted);

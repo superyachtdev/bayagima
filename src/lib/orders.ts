@@ -5,12 +5,15 @@ import { bookings, charges, guests, menuItems, menuPhotos, orderItems, orders } 
 import { addUp, businessDay, isUnlocked, running, takeOff } from "./bills";
 import { VILLA } from "./availability";
 import { todayInSriLanka } from "./dates";
+import { addStep, readStepsOf, type Step } from "./order-steps";
 import { bringBack, takeForOrder } from "./stock";
 
 /** Food and drinks for guests in the house, at tables and in the villa. What they order is on their bill at once. */
 
 export type MenuItem = typeof menuItems.$inferSelect;
+export { readStepsOn, type Step } from "./order-steps";
 export type OrderItem = typeof orderItems.$inferSelect;
+export type OrderLine = OrderItem & { steps: Step[] };
 export type Status = OrderItem["status"];
 
 export const readMenu = (db: Db) =>
@@ -117,18 +120,18 @@ export async function moveOrder(
   orderId: string,
   lines: number[],
   status: "new" | "ready" | "served",
+  who: string,
+  now = new Date(),
 ): Promise<boolean> {
-  const moved = await db
-    .update(orderItems)
-    .set({ status })
-    .where(
-      and(
-        eq(orderItems.orderId, orderId),
-        inArray(orderItems.line, lines),
-        inArray(orderItems.status, ["new", "ready", "served"]),
-      ),
-    )
-    .returning({ line: orderItems.line });
+  const mine = and(
+    eq(orderItems.orderId, orderId),
+    inArray(orderItems.line, lines),
+    inArray(orderItems.status, ["new", "ready", "served"]),
+  )!;
+  const [, moved] = await db.batch([
+    addStep(db, status, who, mine, now),
+    db.update(orderItems).set({ status }).where(mine).returning({ line: orderItems.line }),
+  ]);
   return moved.length > 0;
 }
 
@@ -151,15 +154,17 @@ export async function cancelLine(
   await takeOff(db, charge, who, now);
   // It may also have been taken off the bill before, on the booking’s page.
   const isOff = sql`exists (select 1 from ${charges} where ${charges.takesOffId} = ${charge.id})`;
+  const mine = and(eq(orderItems.orderId, orderId), eq(orderItems.line, line), isOff)!;
   const results = await db.batch([
     ...bringBack(db, orderId, line, who, isOff, now),
+    addStep(db, "cancelled", who, mine, now),
     db
       .update(orderItems)
       .set({ status: "cancelled" })
-      .where(and(eq(orderItems.orderId, orderId), eq(orderItems.line, line), isOff))
+      .where(mine)
       .returning({ line: orderItems.line }),
   ]);
-  return results[3].length > 0;
+  return results[4].length > 0;
 }
 
 /** Orders that someone still waits for, oldest first, and the latest that are done. */
@@ -185,14 +190,20 @@ export async function readOrders(db: Db, now = new Date()) {
     list(false).orderBy(desc(orders.at)).limit(20),
   ]);
   const ids = [...open, ...done].map(({ order }) => order.id);
-  const lines =
+  const [items, steps] =
     ids.length === 0
-      ? []
-      : await db
-          .select()
-          .from(orderItems)
-          .where(inArray(orderItems.orderId, ids))
-          .orderBy(asc(orderItems.line));
+      ? [[], new Map<string, Step[]>()]
+      : await Promise.all([
+          db
+            .select()
+            .from(orderItems)
+            .where(inArray(orderItems.orderId, ids))
+            .orderBy(asc(orderItems.line)),
+          readStepsOf(db, ids),
+        ]);
+  const lines = items.map(
+    (l): OrderLine => ({ ...l, steps: steps.get(`${l.orderId}:${l.line}`) ?? [] }),
+  );
   const withLines = (rows: typeof open) =>
     rows.map((row) => ({ ...row, lines: lines.filter((l) => l.orderId === row.order.id) }));
   return { open: withLines(open), done: withLines(done) };

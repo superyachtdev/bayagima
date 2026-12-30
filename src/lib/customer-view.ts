@@ -10,7 +10,7 @@ export type ScreenView =
       seen: number;
       accepted: boolean;
       name: string;
-      lines: ({ id: number; what: string } & Price)[];
+      lines: ({ id: number; what: string; when: string } & Price)[];
       paid: Price | null;
       toPay: Price;
     };

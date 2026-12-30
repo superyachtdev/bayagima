@@ -12,9 +12,10 @@ import {
 import { PayBill } from "./pay-bill";
 import { PrintButton } from "./print-button";
 import { ResultForm } from "./result-form";
+import { LineTimes, Moments, type Steps } from "./times";
 import type { Bill, Invoice, readExtras } from "@/lib/bills";
 import type { Booking } from "@/lib/bookings";
-import { formatDay } from "@/lib/dates";
+import { formatDay, todayInSriLanka, type Day } from "@/lib/dates";
 import type { HotelSettings } from "@/lib/hotel-settings";
 import type { Permission } from "@/lib/permissions";
 import { money } from "@/lib/rates";
@@ -23,6 +24,7 @@ import { both, inRupees, rupees } from "@/lib/rupees";
 type Props = {
   booking: Booking;
   bills: Bill[];
+  steps: Steps;
   papers: Invoice[];
   extras: Awaited<ReturnType<typeof readExtras>>;
   settings: HotelSettings;
@@ -44,7 +46,13 @@ export const HOW = {
   "bank transfer": "Bank transfer",
 };
 
-export function Bills({ booking: b, bills, papers, extras, settings, can }: Props) {
+/** After the books of a day are closed, what comes in counts for the next day. */
+const countsFor = ({ day, at }: { day: Day; at: Date }) =>
+  day !== todayInSriLanka(at) && (
+    <small>In the books of {formatDay(day, { day: "numeric", month: "short" })}</small>
+  );
+
+export function Bills({ booking: b, bills, steps, papers, extras, settings, can }: Props) {
   const say = (cents: number) => money(cents, b.currency);
   const may = (p: Permission) => can.includes(p);
   const id = <input type="hidden" name="id" value={b.id} />;
@@ -97,10 +105,12 @@ export function Bills({ booking: b, bills, papers, extras, settings, can }: Prop
                       <td>
                         {line.takesOffId ? "Taken off: " : ""}
                         {line.what}
-                        <br />
-                        <small>
-                          {formatDay(line.day, { day: "numeric", month: "short" })}, {line.who}
-                        </small>
+                        {line.takesOffId ? (
+                          <Moments all={[{ what: "Taken off", at: line.at, who: line.who }]} />
+                        ) : (
+                          <LineTimes line={line} steps={steps} />
+                        )}
+                        {countsFor(line)}
                       </td>
                       <td>
                         <Two usd={say(line.cents)} lkr={lkr && lkr.of(line)} />
@@ -130,10 +140,10 @@ export function Bills({ booking: b, bills, papers, extras, settings, can }: Prop
                   <tr key={p.id}>
                     <td>
                       {p.cents < 0 ? "Given back" : "Paid"}: {HOW[p.method].toLowerCase()}
-                      <br />
-                      <small>
-                        {formatDay(p.day, { day: "numeric", month: "short" })}, {p.who}
-                      </small>
+                      <Moments
+                        all={[{ what: p.cents < 0 ? "Given back" : "Paid", at: p.at, who: p.who }]}
+                      />
+                      {countsFor(p)}
                     </td>
                     <td>
                       <Two usd={say(-p.cents)} lkr={lkr && -lkr.of(p)} />

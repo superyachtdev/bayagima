@@ -7,8 +7,10 @@ import { changeIngredient } from "../../stock-actions";
 import { Bar } from "@/components/staff/bar";
 import { Head, Tabs } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
+import { StepTimes } from "@/components/staff/times";
 import { getDb } from "@/db";
 import { amountText, UNITS, withPacks } from "@/lib/amounts";
+import { formatTime } from "@/lib/dates";
 import {
   isLow,
   PLACES,
@@ -24,8 +26,6 @@ import {
 export const metadata: Metadata = { title: "Stock" };
 
 const KINDS = { delivery: "Delivery", waste: "Waste", count: "Corrected", used: "Used", order: "", back: "" };
-const time = (at: Date) =>
-  at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
 
 /** What is on the shelves of the hotel or of the villa. */
 export default async function StockPage({
@@ -216,12 +216,17 @@ function FromOrders({ made, latest }: FromOrdersProps) {
               </tr>
             </thead>
             <tbody>
-              {latest.map(({ order: o, item, taken }) => (
+              {latest.map(({ order: o, item, steps, taken }) => (
                 <tr key={`${o.id}:${item.line}`}>
-                  <td className="nowrap">{time(o.at)}</td>
+                  <td className="nowrap">
+                    {formatTime(o.at)}
+                    <br />
+                    <small>{o.who}</small>
+                  </td>
                   <td>{o.room === "Outside guest" ? o.place : o.room}</td>
                   <td>
                     {item.count} {item.name}
+                    <StepTimes steps={steps} />
                   </td>
                   <td>
                     {taken.length === 0 ? (
@@ -263,7 +268,7 @@ function History({ moves }: { moves: { move: Move; name: string; unit: Ingredien
           <tbody>
             {moves.map(({ move: m, name, unit }) => (
               <tr key={m.id}>
-                <td className="nowrap">{time(m.at)}</td>
+                <td className="nowrap">{formatTime(m.at)}</td>
                 <td>{KINDS[m.kind]}</td>
                 <td>{name}</td>
                 <td className="nowrap">

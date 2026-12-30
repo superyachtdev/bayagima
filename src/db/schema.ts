@@ -441,8 +441,10 @@ export const billAccepts = sqliteTable("bill_accepts", {
   lastLine: integer().notNull(),
   guestAt: time(),
   staffAt: time(),
+  staffWho: text(),
   /** Set when staff went on without the iPad. */
   skippedAt: time(),
+  skippedWho: text(),
 });
 
 /** Who a bill is for, when it is not simply the guest. */
@@ -608,6 +610,26 @@ export const orderItems = sqliteTable(
     note: text().notNull().default(""),
   },
   (t) => [primaryKey({ columns: [t.orderId, t.line] }), index("order_items_status").on(t.status)],
+);
+
+/**
+ * What happened to a line of an order after it was sent, and when. Rows are only added. Orders from
+ * before this table have none, so their times are unknown.
+ */
+export const orderSteps = sqliteTable(
+  "order_steps",
+  {
+    id: integer().primaryKey(),
+    orderId: text()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    line: integer().notNull(),
+    /** What it became. "new" is for a line that was not ready after all. */
+    status: text({ enum: ["new", "ready", "served", "cancelled"] }).notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+  },
+  (t) => [index("order_steps_order").on(t.orderId)],
 );
 
 // ---------------------------------------------------------------- stock

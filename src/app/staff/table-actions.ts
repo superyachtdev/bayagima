@@ -62,7 +62,7 @@ export async function acceptTable(_: Result, form: FormData): Promise<Result> {
   } else {
     const seen = z.coerce.number().int().catch(-1).parse(form.get("seen"));
     const side = step === "skip" ? "skipped" : "staff";
-    if (!(await acceptBill(db, table, side, seen))) {
+    if (!(await acceptBill(db, table, side, seen, new Date(), who.name))) {
       return no("The bill has just changed. Please look at it again.");
     }
     await log(db, who, side === "staff" ? `Accepted ${about}` : `Went on without the customer screen for ${about}`);

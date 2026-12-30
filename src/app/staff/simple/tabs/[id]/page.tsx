@@ -4,22 +4,15 @@ import { redirect } from "next/navigation";
 import { requireStaff } from "../../../session";
 import { EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
+import { LineTimes, TakenOff } from "@/components/staff/times";
 import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
+import { readStepsOn } from "@/lib/orders";
 import { money } from "@/lib/rates";
 import { both, rupees } from "@/lib/rupees";
 import { readTabs } from "@/lib/running-tabs";
 
 export const metadata: Metadata = { title: "Running tab" };
-
-const when = (at: Date) =>
-  at.toLocaleString("en-GB", {
-    timeZone: "Asia/Colombo",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 /** The food and drinks of one room so far. */
 export default async function TabPage({ params }: PageProps<"/staff/simple/tabs/[id]">) {
@@ -29,7 +22,8 @@ export default async function TabPage({ params }: PageProps<"/staff/simple/tabs/
   const { rupees: rate } = await readSettings(db);
   const tab = (await readTabs(db, rate)).find((t) => t.booking.id === id);
   if (!tab) redirect("/staff/simple/tabs");
-  const { booking, room, lines, owedCents } = tab;
+  const { booking, room, lines, charges, owedCents } = tab;
+  const steps = await readStepsOn(db, id);
   const price = (x: { cents: number; lkr: number }) =>
     rate ? (
       <>
@@ -50,7 +44,7 @@ export default async function TabPage({ params }: PageProps<"/staff/simple/tabs/
             <li key={line.id}>
               <span>
                 {line.what}
-                <small>{when(line.at)}</small>
+                <LineTimes line={line} steps={steps} />
               </span>
               <span>{price(line)}</span>
             </li>
@@ -61,6 +55,7 @@ export default async function TabPage({ params }: PageProps<"/staff/simple/tabs/
           </li>
         </ul>
       )}
+      <TakenOff charges={charges} steps={steps} />
       {lines.length > 0 && owedCents < tab.cents && (
         <p className="good">
           {owedCents > 0 ? W.partPaid(both(owedCents, booking.currency, rate)) : W.allPaid}

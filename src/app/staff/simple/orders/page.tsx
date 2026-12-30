@@ -8,7 +8,9 @@ import { Tabs } from "@/components/staff/head";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { OrderBell } from "@/components/staff/order-bell";
 import { ResultForm } from "@/components/staff/result-form";
+import { StepTimes } from "@/components/staff/times";
 import { getDb } from "@/db";
+import { formatTime } from "@/lib/dates";
 import { readOrders, waitingKeys, type OpenOrder, type OrderItem } from "@/lib/orders";
 
 export const metadata: Metadata = { title: "Kitchen and bar" };
@@ -18,9 +20,6 @@ const PLACES = [
   { name: W.kitchen, kind: "food" },
   { name: W.bar, kind: "drinks" },
 ] as const;
-
-const time = (at: Date) =>
-  at.toLocaleTimeString("en-GB", { timeZone: "Asia/Colombo", hour: "2-digit", minute: "2-digit" });
 
 /** What to make and what to bring. Made to stay open on a tablet in the kitchen. */
 export default async function SimpleOrdersPage({
@@ -42,6 +41,9 @@ export default async function SimpleOrdersPage({
       .filter((o) => o.lines.length > 0);
   const make = having(open, "new");
   const bring = having(open, "ready");
+  const cancelled = having([...open, ...done], "cancelled")
+    .sort((a, b) => b.order.at.getTime() - a.order.at.getTime())
+    .slice(0, 5);
   const served = having([...open, ...done], "served")
     .sort((a, b) => b.order.at.getTime() - a.order.at.getTime())
     .slice(0, 5);
@@ -102,17 +104,29 @@ export default async function SimpleOrdersPage({
           </div>
         </details>
       )}
+      {cancelled.length > 0 && (
+        <details className="easy__more">
+          <summary>{W.justCancelled}</summary>
+          <div className="rooms">
+            {cancelled.map((o) => (
+              <Order key={o.order.id} open={o} />
+            ))}
+          </div>
+        </details>
+      )}
     </EasyPage>
   );
 }
 
-function Order({ open, children }: { open: OpenOrder; children: React.ReactNode }) {
+function Order({ open, children }: { open: OpenOrder; children?: React.ReactNode }) {
   const { order: o, name, allergies, lines } = open;
   return (
     <article>
       <h3>{o.place || o.room}</h3>
       <p>
         {o.room}, {name}
+        <br />
+        <small>{W.orderedAt(formatTime(o.at), o.who)}</small>
       </p>
       {allergies && <p className="bad">{W.allergies(allergies)}</p>}
       <ul className="list easy__order">
@@ -121,14 +135,12 @@ function Order({ open, children }: { open: OpenOrder; children: React.ReactNode 
             <span>
               <b>{line.count}</b> {line.name}
               {line.note && <b className="line-note">{line.note}</b>}
+              <StepTimes steps={line.steps} />
             </span>
           </li>
         ))}
       </ul>
       {o.note && <p>“{o.note}”</p>}
-      <p>
-        <small>{W.orderedAt(time(o.at), o.who)}</small>
-      </p>
       {children}
     </article>
   );

@@ -4,6 +4,7 @@ import type { Db } from "@/db";
 import { bookings, ingredients, menuItems, orderItems, orders, recipeLines, stockMoves } from "@/db/schema";
 import { VILLA } from "./availability";
 import { todayInSriLanka } from "./dates";
+import { readStepsOf } from "./order-steps";
 
 /** The stock of the hotel and of the villa, each on its own. See `stock_moves` for how it adds up. */
 
@@ -221,7 +222,12 @@ export async function readOrderUse(db: Db, place: Place) {
       ),
     )
     .orderBy(asc(ingredients.name));
-  return lines.map((line, n) => ({ ...line, taken: taken.filter((t) => t.ref === refs[n]) }));
+  const steps = await readStepsOf(db, [...new Set(lines.map(({ order }) => order.id))]);
+  return lines.map((line, n) => ({
+    ...line,
+    steps: steps.get(refs[n]) ?? [],
+    taken: taken.filter((t) => t.ref === refs[n]),
+  }));
 }
 
 /** What staff entered, and what was made for nothing, the latest first. */

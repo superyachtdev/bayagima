@@ -1,10 +1,13 @@
 import type { Bill, Charge } from "@/lib/bills";
 import { money } from "@/lib/rates";
 import { inRupees, rupees, toRupees } from "@/lib/rupees";
+import { LineTimes, PaidTimes, TakenOff, type Steps } from "../staff/times";
 import { W } from "./words";
 
 type Props = {
   bills: Bill[];
+  /** What happened to the food and drinks on them. */
+  steps: Steps;
   currency: string;
   rate: number;
   /** What the price of the room is called. Left out for a table. */
@@ -14,7 +17,7 @@ type Props = {
 };
 
 /** Everything a guest has to pay, in rupees and dollars, with all their bills as one list. */
-export function BillLines({ bills, currency, rate, room, action }: Props) {
+export function BillLines({ bills, steps, currency, rate, room, action }: Props) {
   const all = bills.map((bill) => ({ bill, lkr: inRupees(bill, rate) }));
   const add = (of: (x: (typeof all)[number]) => number) => all.reduce((sum, x) => sum + of(x), 0);
   const paid = add((x) => x.bill.paidCents);
@@ -22,13 +25,14 @@ export function BillLines({ bills, currency, rate, room, action }: Props) {
   const two = (cents: number, lkr: number) =>
     rate > 0 ? (
       <>
-        {rupees(lkr)}
-        <small>{money(cents, currency)}</small>
+          {rupees(lkr)}
+          <small>{money(cents, currency)}</small>
       </>
     ) : (
       money(cents, currency)
     );
   return (
+    <>
     <ul className="list card easy__order easy__bill">
       {room && (
         <li>
@@ -49,7 +53,10 @@ export function BillLines({ bills, currency, rate, room, action }: Props) {
           )
           .map((line) => (
             <li key={line.id}>
-              <span>{line.what}</span>
+              <span>
+                {line.what}
+                <LineTimes line={line} steps={steps} />
+              </span>
               <span className="easy__line">
                 <span>{two(line.cents, lkr?.of(line) ?? 0)}</span>
                 {action(line, bill)}
@@ -59,7 +66,16 @@ export function BillLines({ bills, currency, rate, room, action }: Props) {
       )}
       {paid !== 0 && (
         <li>
-          <span>{W.paid}</span>
+          <span>
+            {W.paid}
+            {all.map(({ bill, lkr }) => (
+              <PaidTimes
+                key={bill.number}
+                payments={bill.payments}
+                sum={(p) => (lkr ? rupees(Math.abs(lkr.of(p))) : money(Math.abs(p.cents), currency))}
+              />
+            ))}
+          </span>
           <span>
             {two(
               paid,
@@ -73,5 +89,7 @@ export function BillLines({ bills, currency, rate, room, action }: Props) {
         <b>{two(Math.abs(owed), Math.abs(add((x) => x.lkr?.owed ?? 0)))}</b>
       </li>
     </ul>
+    <TakenOff charges={bills.flatMap((bill) => bill.charges)} steps={steps} />
+    </>
   );
 }
