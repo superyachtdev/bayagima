@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAnyone } from "../session";
 import { Big, EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
+import { Icon } from "@/components/staff/icon";
 import { MENU } from "@/components/staff/menu";
 import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
@@ -55,6 +56,13 @@ export default async function SimplePage() {
       who={who}
       title={W.hello(who.name)}
       about={who.can.length > 0 ? W.whatNow : undefined}
+      beside={
+        may("villa-dates") && (
+          <Link href="/staff/simple/villa" prefetch={false} className="as-button easy__calendar">
+            <Icon name="calendar" /> {W.seeCalendar}
+          </Link>
+        )
+      }
     >
       {who.can.length === 0 && <p className="bad">{W.nothingAllowed}</p>}
       {day && (

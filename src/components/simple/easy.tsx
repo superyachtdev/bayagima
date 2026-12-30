@@ -36,10 +36,12 @@ type PageProps = {
   title?: string;
   about?: string;
   back?: string;
+  /** A button beside the title. */
+  beside?: React.ReactNode;
   children: React.ReactNode;
 };
 
-export function EasyPage({ who, title, about, back, children }: PageProps) {
+export function EasyPage({ who, title, about, back, beside, children }: PageProps) {
   return (
     <>
       <EasyBar who={who} />
@@ -49,8 +51,13 @@ export function EasyPage({ who, title, about, back, children }: PageProps) {
             <Icon name="back" /> {W.back}
           </Link>
         )}
-        {title && <h1>{title}</h1>}
-        {about && <p>{about}</p>}
+        <div className="easy__top">
+          <div>
+            {title && <h1>{title}</h1>}
+            {about && <p>{about}</p>}
+          </div>
+          {beside}
+        </div>
         {children}
       </main>
     </>
