@@ -460,10 +460,10 @@ export async function newPassword(_: LoginResult, form: FormData): Promise<Login
   const db = getDb();
   const person = await personFor(who, form);
   if (!person) return no(TOO_MUCH);
-  const { username } = person;
+  const { name, username } = person;
   const password = await resetPassword(db, person.id, typed.data);
   if (!password) return no("That login can’t be changed here.");
-  await log(db, who, `Changed the password of ${username}`);
+  await log(db, who, `Changed the password of ${name} (${username})`);
   return { ok: true, message: "The old password no longer works.", username, password };
 }
 
@@ -473,7 +473,7 @@ export async function removeLogin(form: FormData): Promise<void> {
   const person = await personFor(who, form);
   if (!person || person.id === who.id) return;
   await removeStaff(db, person.id);
-  await log(db, who, `Removed the login ${person.username}`);
+  await log(db, who, `Removed the login ${person.name} (${person.username})`);
   refresh();
 }
 
@@ -487,7 +487,7 @@ export async function changeGroup(_: Result, form: FormData): Promise<Result> {
   if (person.id === who.id) return no("You can’t change your own group.");
   const db = getDb();
   await moveToGroup(db, person.id, group.id);
-  await log(db, who, `Moved ${person.username} to the group ${group.name}`);
+  await log(db, who, `Moved ${person.name} (${person.username}) to the group ${group.name}`);
   return yes(`${person.name} is now in ${group.name}.`);
 }
 

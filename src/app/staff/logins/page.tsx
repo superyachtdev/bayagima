@@ -16,6 +16,7 @@ import {
   readGroups,
   SHORTEST_PASSWORD,
 } from "@/lib/staff";
+import { nameOnly, whatWithNames } from "@/lib/staff-names";
 
 export const metadata: Metadata = { title: "Logins" };
 
@@ -55,11 +56,11 @@ export default async function LoginsPage() {
               <p>Type a password, or leave it empty and we make up a strong one.</p>
               <ResultForm action={newLogin} className="row">
                 <label>
-                  Name
+                  Full name
                   <input name="name" required maxLength={80} />
                 </label>
                 <label>
-                  Username
+                  Username, for signing in
                   <input name="username" required maxLength={40} autoCapitalize="none" />
                 </label>
                 <label>
@@ -84,7 +85,7 @@ export default async function LoginsPage() {
                     <span>
                       <b>{p.name}</b>
                       <br />
-                      {p.username}, {p.group}
+                      {p.group}
                     </span>
                     {p.id === OWNER_ID ? (
                       <span>Password set in Cloudflare</span>
@@ -94,6 +95,9 @@ export default async function LoginsPage() {
                       <div className="turns">
                         <details>
                           <summary>Change password</summary>
+                          <p>
+                            Signs in with the username <b>{p.username}</b>.
+                          </p>
                           <ResultForm action={newPassword}>
                             <input type="hidden" name="id" value={p.id} />
                             <Password />
@@ -143,10 +147,10 @@ export default async function LoginsPage() {
               {activity.map((entry) => (
                 <li key={entry.id}>
                   <span>
-                    {entry.what}
+                    {whatWithNames(entry.what, people)}
                     <br />
                     <small>
-                      {entry.who},{" "}
+                      {nameOnly(entry.who)},{" "}
                       {entry.at.toLocaleString("en-GB", {
                         timeZone: "Asia/Colombo",
                         dateStyle: "medium",
