@@ -175,7 +175,7 @@ export const ratePeriods = sqliteTable(
  * `held` waits for the payment. `confirmed` is paid, or was taken by staff, who may collect the
  * money later. `closed` is not a guest: we keep the room empty, and `note` says why. It is here so
  * that it uses the same lock on nights. The others no longer hold any nights:
- * `walk-in` is a bill for people at a table who don't stay here: it has no room and no nights.
+ * `walk-in` is a bill for people at a table who don't stay here, or for what the villa's guests order: it has no room and no nights.
  * `expired` was never paid, `clashed` lost its dates to Airbnb and was not charged, and
  * `cancelled` was called off by the guest or by us. The price and the terms stay as the guest agreed to them.
  */

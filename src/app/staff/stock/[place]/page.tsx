@@ -59,7 +59,7 @@ export default async function StockPage({
           about={
             here === "hotel"
               ? "Every order for a room or an outside guest takes its ingredients out by itself. Enter only what is delivered or thrown away."
-              : "Add what guests ordered, and the ingredients come out by themselves."
+              : "Every order for the villa takes its ingredients out by itself. Enter only what is delivered or thrown away."
           }
         >
           <Link href={`${job}/count`} className="as-button plain">
@@ -68,14 +68,9 @@ export default async function StockPage({
           <Link href={`${job}/waste`} className="as-button plain">
             Waste
           </Link>
-          <Link href={`${job}/delivery`} className={here === "hotel" ? "as-button" : "as-button plain"}>
+          <Link href={`${job}/delivery`} className="as-button">
             Delivery
           </Link>
-          {here === "villa" && (
-            <Link href="/staff/simple/villa-orders" className="as-button">
-              Add what guests ordered
-            </Link>
-          )}
         </Head>
         <Tabs
           label="What to show"

@@ -4,6 +4,7 @@ import { formatDay, todayInSriLanka } from "@/lib/dates";
 import type { HotelSettings } from "@/lib/hotel-settings";
 import { money } from "@/lib/rates";
 import { inRupees, rupees } from "@/lib/rupees";
+import { isVilla, titleOf } from "@/lib/tables";
 import { taxesInside } from "@/lib/taxes";
 import { HOW } from "./bills";
 
@@ -43,6 +44,12 @@ export const Slip = ({ booking: b, bills, room, settings: s }: Props) => (
             {s.phone && <p>{s.phone}</p>}
             <p>
               <b>{bill.name}</b>
+              {isVilla(b) && titleOf(b) !== b.name && (
+                <>
+                  <br />
+                  The Villa
+                </>
+              )}
               <br />
               {formatDay(todayInSriLanka(), {
                 day: "numeric",

@@ -5,13 +5,10 @@ import { Id, no, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { amountText, readAmount } from "@/lib/amounts";
-import { cancelLine, placeVillaOrder, readMenu } from "@/lib/orders";
-import { readSettings } from "@/lib/hotel-settings";
-import { fromRupees } from "@/lib/rupees";
+import { readMenu } from "@/lib/orders";
 import { log, type StaffMember } from "@/lib/staff";
 import {
   enterStock,
-  isVillaOrder,
   PLACES,
   readIngredients,
   removeIngredient,
@@ -81,47 +78,6 @@ export async function saveStock(_: Result, form: FormData): Promise<Result> {
     (m) => `${m.name}, ${amountText(Math.abs(m.amount), m.unit)} ${m.amount < 0 ? "less" : "more"}`,
   );
   return yes(`Saved. Different from what we expected: ${differences.join("; ")}.`);
-}
-
-/** What villa guests had to eat and drink. Staff add it by hand, and the recipes do the rest. */
-export async function addVillaOrder(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("villa-stock");
-  const input = z.object({ order: z.uuid(), note: text(200) }).safeParse(Object.fromEntries(form));
-  if (!input.success) return no("That didn’t work. Please try again.");
-  const db = getDb();
-  const [menu, { rupees: rate }] = await Promise.all([readMenu(db), readSettings(db)]);
-  const lines = [];
-  for (const { id: item, name, kind, lkr } of menu) {
-    const count = z.coerce.number().int().min(0).max(50).safeParse(form.get(`item-${item}`) ?? 0);
-    if (!count.success) return no(`Please check how many of ${name}.`);
-    if (count.data === 0) continue;
-    lines.push({ item, name, kind, lkr, cents: rate ? fromRupees(lkr, rate) : 0, count: count.data });
-  }
-  if (lines.length === 0) return no("Please choose something first.");
-  const { order: id, note } = input.data;
-  if (!(await placeVillaOrder(db, { id, note, who: who.name }, lines))) {
-    return no("That didn’t work, so nothing was added. Please try again.");
-  }
-  const what = lines.map((l) => `${l.count} ${l.name}`).join(", ");
-  await log(db, who, `Added what villa guests ordered: ${what}`);
-  return yes(`Added: ${what}. The ingredients are out of the villa’s stock.`);
-}
-
-/** Takes back something that was added by mistake. */
-export async function takeBackVillaOrder(_: Result, form: FormData): Promise<Result> {
-  const who = await requireStaff("villa-stock");
-  const input = z
-    .object({ order: z.uuid(), line: z.coerce.number().int().min(0) })
-    .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("That didn’t work. Please try again.");
-  const { order, line } = input.data;
-  const db = getDb();
-  // This permission is not enough for the hotel's orders, which are on a bill.
-  if (!(await isVillaOrder(db, order)) || !(await cancelLine(db, order, line, who.name))) {
-    return no("That didn’t work. Please try again.");
-  }
-  await log(db, who, "Took back something villa guests ordered");
-  return yes("Removed, and back in the stock.");
 }
 
 export async function changeIngredient(_: Result, form: FormData): Promise<Result> {

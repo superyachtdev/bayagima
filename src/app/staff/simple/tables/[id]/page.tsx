@@ -17,11 +17,11 @@ import { getDb } from "@/db";
 import { readAccepts } from "@/lib/customer-screen";
 import { readSettings } from "@/lib/hotel-settings";
 import { inRupees } from "@/lib/rupees";
-import { readTable, readTableBill } from "@/lib/tables";
+import { isVilla, readTable, readTableBill, titleOf } from "@/lib/tables";
 
-export const metadata: Metadata = { title: "Outside guest" };
+export const metadata: Metadata = { title: "Bill" };
 
-/** The bill of a table: read it, print it, take the money. */
+/** The bill of a table, or the tab of the villa’s guests: read it, print it, take the money. */
 export default async function TablePage({ params }: PageProps<"/staff/simple/tables/[id]">) {
   const who = await requireStaff("orders");
   const db = getDb();
@@ -30,11 +30,12 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
   if (!table) redirect("/staff/simple/tables");
   const [bill, settings] = await Promise.all([readTableBill(db, table), readSettings(db)]);
   const accepts = await readAccepts(db, bill, id);
+  const villa = isVilla(table);
   const rate = settings.rupees;
   const isBack = bill.owedCents < 0;
 
   return (
-    <EasyPage who={who} title={table.name} back="/staff/simple/tables">
+    <EasyPage who={who} title={titleOf(table)} back={villa ? "/staff/simple/tabs" : "/staff/simple/tables"}>
       <BillLines
         bills={[bill]}
         currency={table.currency}
@@ -62,7 +63,7 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
           <Sum bill={bill} currency={table.currency} rate={rate} />
           {isBack && !who.can.includes("payments") ? (
             <p className="bad">{W.askManager}</p>
-          ) : !accepts.isReady ? (
+          ) : !villa && !accepts.isReady ? (
             <AcceptBill id={id} accepts={accepts} />
           ) : (
             <PayBill

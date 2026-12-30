@@ -14,13 +14,24 @@ import { cancelLine, moveOrder, placeOrder, readMenu, undoOrder } from "@/lib/or
 import { readSettings } from "@/lib/hotel-settings";
 import { fromRupees, rupees } from "@/lib/rupees";
 import { log } from "@/lib/staff";
-import { openTable, readTable } from "@/lib/tables";
+import {
+  hasEnded,
+  isVilla,
+  openTable,
+  openVillaTab,
+  openVillaTabs,
+  readTable,
+  titleOf,
+} from "@/lib/tables";
 
 /** Food and drink orders, and the menu. */
 
 const text = (max: number) => z.string().trim().max(max).default("");
 
-/** For a guest in the house (`id`), for a new table (`table`), or for a table with a bill (`tab`). */
+/**
+ * For a guest in the house (`id`), for a new table (`table`), for the villa (`villa`), or for a
+ * table or villa guests with a bill (`tab`). `villa` is "new" for guests who don't share the open one.
+ */
 export async function sendOrder(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("orders");
   const input = z
@@ -29,13 +40,14 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
       id: z.uuid().optional(),
       tab: z.uuid().optional(),
       table: text(20).transform((name) => name.replace(/^table\s*/i, "")),
+      villa: z.enum(["on", "new"]).optional(),
       place: text(80),
       note: text(300),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please choose the room or the table.");
-  const { order, id, tab, table, place, note } = input.data;
-  if (!id && !tab && !table) return no("Please enter the table number.");
+  const { order, id, tab, table, villa, place, note } = input.data;
+  if (!id && !tab && !table && !villa) return no("Please enter the table number.");
   const db = getDb();
   const [menu, settings] = await Promise.all([readMenu(db), readSettings(db)]);
   const rate = settings.rupees;
@@ -63,13 +75,21 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
     payer = { id, name: stay.booking.reference, room: stay.room.name, place, bill };
   } else {
     // A new bill has the number of its first order, so sending that twice makes one bill.
-    if (!tab) await openTable(db, order, table);
-    const found = await readTable(db, tab ?? order);
+    let bill = tab ?? order;
+    if (!tab && villa) {
+      // Someone else may have started the villa's tab a moment ago.
+      const running = villa === "on" && (await openVillaTabs(db)).findLast((t) => !hasEnded(t));
+      if (running) bill = running.id;
+      else await openVillaTab(db, order);
+    } else if (!tab) await openTable(db, order, table);
+    const found = await readTable(db, bill);
     if (!found) return no("That table no longer exists.");
     if (tab && owedOf(found) === 0) {
-      return no("That bill is paid already. Please go back and start a new one for the table.");
+      return no("That bill is paid already. Please go back and start a new one.");
     }
-    payer = { id: found.id, name: found.name, room: "Outside guest", place: found.name, bill: 1 };
+    payer = isVilla(found)
+      ? { id: found.id, name: titleOf(found), room: "The Villa", place: place && `Villa: ${place}`, bill: 1 }
+      : { id: found.id, name: found.name, room: "Outside guest", place: found.name, bill: 1 };
   }
   const details = {
     id: order,

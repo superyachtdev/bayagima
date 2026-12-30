@@ -26,10 +26,10 @@ export type Invoice = typeof invoices.$inferSelect;
 export const businessDay = (today: Day) =>
   sql`max(${today}, coalesce((select date(max(${dayCloses.day}), '+1 day') from ${dayCloses}), ${today}))`;
 
-/** One hotel booking that is not over, or a table, as the condition for writing something on its bill. */
+/** One hotel booking that is not over, a table, or the villa’s tab, as the condition for writing something on its bill. */
 export const running = (id: string) => sql`exists (select 1 from ${bookings}
-  where ${bookings.id} = ${id} and ${bookings.status} in ('confirmed', 'walk-in') and ${bookings.roomTypeId} in
-    (select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL}))`;
+  where ${bookings.id} = ${id} and (${bookings.status} = 'walk-in' or (${bookings.status} = 'confirmed' and ${bookings.roomTypeId} in
+    (select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL}))))`;
 
 /** An invoice locks its bill until a credit note calls it off. */
 export const isUnlocked = (id: string, bill: number) => sql`not exists (select 1

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { ingredients, menuItems, orderItems, orders, recipeLines, stockMoves } from "@/db/schema";
+import { bookings, ingredients, menuItems, orderItems, orders, recipeLines, stockMoves } from "@/db/schema";
 import { VILLA } from "./availability";
 import { todayInSriLanka } from "./dates";
 
@@ -57,7 +57,7 @@ export const takeForOrder = (
 
 /**
  * Brings back what a line took out, if `when` holds. What was made already goes out again as
- * waste, unless `mayWaste` is off. For the batch that cancels it, before its status changes.
+ * waste. For the batch that cancels it, before its status changes.
  */
 export const bringBack = (
   db: Db,
@@ -65,7 +65,6 @@ export const bringBack = (
   line: number,
   who: string,
   when: ReturnType<typeof sql>,
-  mayWaste: boolean,
   now: Date,
 ) => {
   const ref = `${orderId}:${line}`;
@@ -81,7 +80,7 @@ export const bringBack = (
       .onConflictDoNothing();
   return [
     row("back", sql`-m.amount`, sql`true`),
-    row("waste", sql`m.amount`, mayWaste ? isMade : sql`false`),
+    row("waste", sql`m.amount`, isMade),
     addUp(db, sql`ref = ${ref}`),
   ] as const;
 };
@@ -175,13 +174,10 @@ export async function readUsed(db: Db, now = new Date()) {
   return new Map(rows.map(({ id, ...used }) => [id, used]));
 }
 
+/** Orders on a tab of the villa, or all others. */
 const from = (place: Place) =>
-  place === "villa" ? eq(orders.bookingId, VILLA) : ne(orders.bookingId, VILLA);
-
-export async function isVillaOrder(db: Db, id: string): Promise<boolean> {
-  const found = await db.select().from(orders).where(and(eq(orders.id, id), from("villa")));
-  return found.length > 0;
-}
+  sql`${orders.bookingId} ${sql.raw(place === "villa" ? "in" : "not in")}
+    (select ${bookings.id} from ${bookings} where ${bookings.roomTypeId} = ${VILLA})`;
 
 /** Dishes and drinks that were ordered and not cancelled, today and in the last seven days. */
 export const readMade = (db: Db, place: Place, now = new Date()) =>

@@ -38,10 +38,13 @@ export default async function NewOrderPage() {
       <main>
         <Head
           title="New order"
-          about="It goes on the guest’s room bill. People without a room order by table."
+          about="It goes on the guest’s room bill. For the villa or a table, use the buttons."
         >
           <Link href="/staff/orders" className="as-button plain">
             Back to the orders
+          </Link>
+          <Link href="/staff/simple/order?for=villa" className="as-button">
+            The Villa
           </Link>
           <Link href="/staff/simple/order?for=outside" className="as-button">
             Outside guest
@@ -51,7 +54,7 @@ export default async function NewOrderPage() {
           <NoRate />
         ) : stays.length === 0 ? (
           <p>
-            Nobody is checked in, so there is no room to charge. For a table, choose Outside guest.
+            Nobody is checked in, so there is no room to charge. For others, choose The Villa or Outside guest.
           </p>
         ) : (
           <ResultForm action={sendOrder} className="card">

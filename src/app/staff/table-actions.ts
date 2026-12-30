@@ -20,9 +20,9 @@ import {
 } from "@/lib/customer-screen";
 import { readSettings } from "@/lib/hotel-settings";
 import { log, signOut } from "@/lib/staff";
-import { readTable, readTableBill } from "@/lib/tables";
+import { isVilla, readTable, readTableBill, titleOf } from "@/lib/tables";
 
-/** Whoever takes orders can also take the money of a table, but not give money back. */
+/** Whoever takes orders can also take the money of a table or the villa, but not give money back. */
 export async function payTable(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("orders");
   const db = getDb();
@@ -32,7 +32,9 @@ export async function payTable(_: Result, form: FormData): Promise<Result> {
     return no("Please ask a manager to give money back.");
   }
   const [bill, { rupees }] = await Promise.all([readTableBill(db, table), readSettings(db)]);
-  if (form.get("way") !== "back" && !(await readAccepts(db, bill, table.id)).isReady) {
+  // The villa pays when its guests leave, without the iPad.
+  const needsAccept = form.get("way") !== "back" && !isVilla(table);
+  if (needsAccept && !(await readAccepts(db, bill, table.id)).isReady) {
     return no("The customer and you both have to accept the bill first.");
   }
   const paid = readPaid(form, bill, rupees, table.currency);
@@ -43,7 +45,7 @@ export async function payTable(_: Result, form: FormData): Promise<Result> {
     return no("The bill has just changed. Please look at it again.");
   }
   const did = cents > 0 ? "Took" : "Gave back";
-  await log(db, who, `${did} ${sum} for ${table.name}, ${table.reference}, by card machine`);
+  await log(db, who, `${did} ${sum} for ${titleOf(table)}, ${table.reference}, by card machine`);
   return yes(`Saved. ${sum} ${cents > 0 ? "received" : "given back"}.`);
 }
 
