@@ -1,29 +1,39 @@
 import type { Metadata } from "next";
-import { blockDates, unblockDates } from "../../actions";
+import { unblockDates } from "../../actions";
 import { requireStaff } from "../../session";
 import { EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
-import { ResultForm } from "@/components/staff/result-form";
+import { VillaNights } from "@/components/staff/villa-nights";
 import { getDb } from "@/db";
-import { syncVillaCalendar } from "@/lib/availability";
+import { syncVillaCalendar, VILLA } from "@/lib/availability";
 import { describeStay, readClashes } from "@/lib/bookings";
 import { todayInSriLanka } from "@/lib/dates";
+import { readRoomType } from "@/lib/rate-store";
 import { readVillaNights } from "@/lib/villa";
 
 export const metadata: Metadata = { title: "The Villa" };
 
-/** The villa's next guests, and the nights nobody can book. */
+/** The villa's calendar, its next guests, and the nights nobody can book. */
 export default async function SimpleVillaPage() {
   const who = await requireStaff("villa-bookings", "villa-dates");
   const db = getDb();
   await syncVillaCalendar(db, process.env.AIRBNB_ICAL_URL);
   const today = todayInSriLanka();
-  const [taken, clashes] = await Promise.all([readVillaNights(db, today), readClashes(db)]);
+  const [taken, clashes, { rates }] = await Promise.all([
+    readVillaNights(db, today),
+    readClashes(db),
+    readRoomType(db, VILLA),
+  ]);
   const guests = taken.flatMap(({ booking }) => booking ?? []);
   const clashing = new Set(clashes.map((c) => c.id));
 
   return (
     <EasyPage who={who} title={W.villa} back="/staff/simple">
+      {who.can.includes("villa-dates") && (
+        <section className="card">
+          <VillaNights who={who} today={today} taken={taken} rates={rates} />
+        </section>
+      )}
       {who.can.includes("villa-bookings") && (
         <>
           <h2>{W.villaGuests}</h2>
@@ -81,21 +91,6 @@ export default async function SimpleVillaPage() {
               ))}
             </ul>
           )}
-          <section className="card">
-            <h2>{W.closeNights}</h2>
-            <p>{W.closeHelp}</p>
-            <ResultForm action={blockDates}>
-              <label>
-                {W.firstNight}
-                <input name="first" type="date" min={today} required />
-              </label>
-              <label>
-                {W.lastNight}
-                <input name="last" type="date" min={today} required />
-              </label>
-              <button>{W.closeNights}</button>
-            </ResultForm>
-          </section>
         </>
       )}
     </EasyPage>

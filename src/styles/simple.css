@@ -383,3 +383,25 @@
     display: none;
   }
 }
+
+/* The villa's calendar keeps its small days, so that a week fits on a phone. */
+.adm .easy .cal button {
+  min-height: 54px;
+  padding: 4px 0;
+  border-radius: 6px;
+  font-size: 17px;
+}
+.adm .easy .cal button small {
+  font-size: 11px;
+}
+.adm .easy .nights__do input {
+  width: 150px;
+}
+/* There is no menu at the bottom to stay clear of. */
+.easy .nights__do,
+.easy .nights-form > div {
+  bottom: 12px;
+}
+.easy .nights-form:has(> .bad) .nights__do {
+  bottom: 100px;
+}

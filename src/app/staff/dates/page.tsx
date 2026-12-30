@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { changeNights, readAirbnbNow, unblockDates } from "../actions";
+import { readAirbnbNow, unblockDates } from "../actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { HostTools, when } from "@/components/staff/host-tools";
-import { NightsCalendar } from "@/components/staff/nights-calendar";
-import { ResultForm } from "@/components/staff/result-form";
+import { VillaNights, whyTaken } from "@/components/staff/villa-nights";
 import { getDb } from "@/db";
 import { calendarFeeds } from "@/db/schema";
 import { AIRBNB_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
@@ -18,16 +17,6 @@ import { OWNER_ID } from "@/lib/staff";
 import { readVillaNights } from "@/lib/villa";
 
 export const metadata: Metadata = { title: "Villa dates" };
-
-type Taken = Awaited<ReturnType<typeof readVillaNights>>[number];
-const whyTaken = ({ kind, reserved, booking }: Taken) =>
-  booking
-    ? `Booked on the website, ${booking.reference}`
-    : kind === "ours"
-      ? "Blocked by us"
-      : reserved
-        ? "Reserved on Airbnb"
-        : "Closed on Airbnb";
 
 export default async function DatesPage() {
   const who = await requireStaff("villa-dates");
@@ -52,30 +41,7 @@ export default async function DatesPage() {
 
         <div className="cols">
           <section className="card">
-            <h2>Nights and prices</h2>
-            <p>
-              Click the first night, then the last. Guests can’t book blocked nights here or on
-              Airbnb. Prices are for our website only.
-            </p>
-            <p className="turns">
-              <span className="key key--website">Our website</span>
-              <span className="key key--airbnb">Airbnb</span>
-              <span className="key key--ours">Blocked by us</span>
-              <span className="key key--price">Own price</span>
-            </p>
-            <ResultForm action={changeNights} className="nights-form">
-              <NightsCalendar
-                today={today}
-                rates={rates}
-                canPrice={who.can.includes("villa-rates")}
-                taken={taken.map((t) => ({
-                  startsOn: t.startsOn,
-                  endsOn: t.endsOn,
-                  kind: t.kind,
-                  why: whyTaken(t),
-                }))}
-              />
-            </ResultForm>
+            <VillaNights who={who} today={today} taken={taken} rates={rates} />
             <h3>Nights that are taken</h3>
             {taken.length === 0 && <p>None.</p>}
             <ul className="list">
