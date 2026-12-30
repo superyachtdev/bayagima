@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { readAirbnbOnTimer } from "@/lib/availability";
 import { tellHostToolsOnTimer } from "@/lib/host-tools";
+import { updateRate } from "@/lib/exchange-rate";
 import { isFromTimer, runClock } from "@/lib/clock";
 
 /** Called by Cloudflare's timer, see `worker.mjs`. */
@@ -10,6 +11,7 @@ export async function POST(request: Request) {
     await readAirbnbOnTimer(getDb(), process.env.AIRBNB_ICAL_URL);
     await tellHostToolsOnTimer(getDb());
   } else {
+    await updateRate(getDb());
     await runClock(getDb(), null);
   }
   return new Response("Done");

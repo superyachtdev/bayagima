@@ -39,7 +39,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
   const db = getDb();
   const [menu, settings] = await Promise.all([readMenu(db), readSettings(db)]);
   const rate = settings.rupees;
-  if (!rate) return no("The exchange rate is missing. Ask a manager to enter it in Settings.");
+  if (!rate) return no("We have no exchange rate yet. Please try again in a few minutes.");
 
   const lines = [];
   for (const item of menu) {

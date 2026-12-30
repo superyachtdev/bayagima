@@ -32,7 +32,7 @@ export default async function OrderPage({ searchParams }: PageProps<"/staff/simp
   return (
     <EasyPage who={who} title={W.takeOrder}>
       {!rate ? (
-        <NoRate maySet={who.can.includes("settings")} />
+        <NoRate />
       ) : (
         <OrderSteps
           stays={stays.map(({ booking, room, allergies }) => ({

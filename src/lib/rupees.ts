@@ -3,8 +3,8 @@ import { money } from "./rates";
 
 /**
  * Our books are in dollars, and the menu and the card machine are in rupees. The rate is the
- * rupees for one dollar, which a manager sets in Settings. 0 means that nobody has. Like all
- * money here, rupees are in cents. This file also runs in the browser.
+ * rupees for one dollar, which comes from the internet every morning (`exchange-rate.ts`). 0 means
+ * that we have none yet. Like all money here, rupees are in cents. This file also runs in the browser.
  */
 export const toRupees = (cents: number, rate: number) => Math.round((cents * rate) / 100) * 100;
 

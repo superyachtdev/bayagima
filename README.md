@@ -207,7 +207,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Close the day | The day's income and payments, compared with the cash and with Stripe |
 | Reports | Rooms sold, average price, income, taxes and payments by month, with a download. Also a CSV of all income by category between two dates, hotel and villa (`src/lib/income.ts`) |
 | Guest register | Everyone written down at check-in, with a download for the authorities |
-| Settings | The exchange rate for rupees, extras and their prices, taxes, invoice details, how long to keep passport details |
+| Settings | Extras and their prices, taxes, invoice details, how long to keep passport details |
 | Groups | What each group of staff can see and do (only the owner) |
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
@@ -223,7 +223,7 @@ How it fits together:
 - Guests book a room type. The site picks the room that leaves the fewest odd gaps (`src/lib/rooms.ts`), and staff can move them.
 - What staff do with bookings is in `src/lib/front-desk.ts`, and guest profiles are in `src/lib/guests.ts`.
 - Lines on a bill and payments are only ever added. A mistake is taken off with a second line, and an invoice locks its bill until a credit note cancels it (`src/lib/bills.ts`).
-- The books are in dollars. The menu is in rupees, and every bill shows both with the rate from Settings. A payment stores its rate, so a paid bill never changes (`src/lib/rupees.ts`).
+- The books are in dollars. The menu is in rupees, and every bill shows both with one rate. It comes online every morning at four Sri Lanka time, from Frankfurter or else ExchangeRate-API. When both are down the last rate stays, and a big jump needs both to agree (`src/lib/exchange-rate.ts`). A payment stores its rate, so a paid bill never changes (`src/lib/rupees.ts`).
 - An outside guest has no room. Their table is a booking with the status `walk-in`, so bills, payments and reports work the same (`src/lib/tables.ts`).
 - Staff only take the card machine. Cash and bank transfers from before stay readable.
 - Closing a day stores its report. Whatever is added later counts for the next day, so a closed day never changes (`src/lib/day-close.ts`).
