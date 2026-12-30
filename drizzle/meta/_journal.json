@@ -176,6 +176,13 @@
       "when": 1798633654476,
       "tag": "0024_villa_menu",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798635319076,
+      "tag": "0025_photo_ideas",
+      "breakpoints": true
     }
   ]
 }

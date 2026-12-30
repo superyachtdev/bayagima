@@ -5,6 +5,7 @@ import { markSoldOut, saveMenuItem } from "../../order-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head, Tabs } from "@/components/staff/head";
+import { MakePhotos } from "@/components/staff/make-photos";
 import { MenuPhoto } from "@/components/staff/menu-photo";
 import { NoRate } from "@/components/staff/no-rate";
 import { PhotoField } from "@/components/staff/photo-field";
@@ -33,6 +34,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/staff/order
     readSettings(db),
     readPortions(db, place),
   ]);
+  const withoutPhoto = menu.filter((item) => !item.photo);
   const both = (lkr: number) =>
     rate ? `${rupees(lkr)} (${money(fromRupees(lkr, rate), "usd")})` : rupees(lkr);
 
@@ -58,6 +60,22 @@ export default async function MenuPage({ searchParams }: PageProps<"/staff/order
           ]}
         />
         {!rate && <NoRate />}
+        {mayChange && (
+          <section className="card">
+            <h2>Photos</h2>
+            <p>
+              {withoutPhoto.length
+                ? `${withoutPhoto.length} of ${menu.length} have no photo. AI can make them, one after the other. Keep this page open until it is done.`
+                : "Everything has a photo."}{" "}
+              An AI photo shows only roughly what guests get, so replace it with a real one when you
+              can.
+            </p>
+            <MakePhotos
+              items={withoutPhoto.map(({ id, name }) => ({ id, name }))}
+              label={`Make ${withoutPhoto.length} photos with AI`}
+            />
+          </section>
+        )}
         {(["drinks", "food"] as const).map((kind) => (
           <section key={kind} className="card">
             <h2>{kind === "food" ? "Food" : "Drinks"}</h2>
@@ -88,6 +106,10 @@ export default async function MenuPage({ searchParams }: PageProps<"/staff/order
                       <details className="wide">
                         <summary>Change</summary>
                         <ItemForm key={item.photo} place={place} item={item} />
+                        <MakePhotos
+                          items={[{ id: item.id, name: item.name }]}
+                          label={item.photo ? "Make another photo with AI" : "Make a photo with AI"}
+                        />
                       </details>
                     )}
                   </li>
@@ -149,6 +171,15 @@ function ItemForm({ place, item }: { place: Place; item?: MenuItem }) {
           inputMode="decimal"
           required
           defaultValue={item ? item.lkr / 100 : undefined}
+        />
+      </label>
+      <label>
+        What an AI photo shows
+        <input
+          name="photoIdea"
+          maxLength={300}
+          defaultValue={item?.photoIdea}
+          placeholder="Empty for the name and description"
         />
       </label>
       <PhotoField label={item?.photo ? "Another photo" : "Photo"} longestSide={640} />

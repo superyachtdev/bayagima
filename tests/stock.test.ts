@@ -46,7 +46,7 @@ let villaSandwich: number;
 let beer: number;
 
 beforeAll(async () => {
-  cloudflare = await getPlatformProxy({ persist: false });
+  cloudflare = await getPlatformProxy({ persist: false, remoteBindings: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
   const menu = await readMenu(db);
@@ -109,6 +109,7 @@ describe("stock", () => {
     const recipes = await readRecipes(db, "villa");
     for (const item of menu) {
       expect(recipes.get(item.id), item.name).toBeTruthy();
+      expect(item.photoIdea, item.name).not.toBe("");
       expect([item.recipeGuess, item.category !== "", item.lkr >= 15000]).toEqual([true, true, true]);
     }
     expect(menu.find((m) => m.name === "Tuna Tartare")).toMatchObject({ lkr: 340000, category: "Dinner starters" });

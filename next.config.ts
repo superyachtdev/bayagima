@@ -2,8 +2,8 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
 import widths from "./src/lib/photo-sizes.json";
 
-// Gives `npm run dev` a local copy of the database.
-initOpenNextCloudflareForDev();
+// Gives `npm run dev` a local copy of the database. The AI only runs at Cloudflare, so it is left out.
+initOpenNextCloudflareForDev({ remoteBindings: false });
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

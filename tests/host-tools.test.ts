@@ -45,7 +45,7 @@ const stay = (start: string, end: string, status = "accepted"): Stay => ({
 });
 
 beforeAll(async () => {
-  cloudflare = await getPlatformProxy({ persist: false });
+  cloudflare = await getPlatformProxy({ persist: false, remoteBindings: false });
   db = openDb(cloudflare.env.DB);
   await migrate(db, { migrationsFolder: "drizzle" });
 }, 30_000);
