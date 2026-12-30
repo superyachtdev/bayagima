@@ -45,8 +45,23 @@
 .easy h3 {
   font-size: 21px;
 }
-.easy > p {
+.easy > p,
+.easy__top p {
   margin-top: 6px;
+}
+.easy__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.adm main .easy__top .easy__calendar,
+.adm main .easy__top .easy__calendar:hover {
+  background: var(--booked);
+}
+.adm main .easy__top .easy__calendar:hover {
+  filter: brightness(0.92);
 }
 .easy small {
   font-size: 16px;

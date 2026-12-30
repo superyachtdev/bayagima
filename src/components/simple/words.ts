@@ -14,6 +14,7 @@ export const W = {
   normalView: "Normal view",
   hello: (name: string) => `Hello, ${name}`,
   whatNow: "What would you like to do?",
+  seeCalendar: "See calendar",
   nothingAllowed: "Your group can’t do anything yet. Please ask a manager.",
   frontDesk: "Front desk",
   service: "Service",
