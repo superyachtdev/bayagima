@@ -57,10 +57,20 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
   const { order, id, tab, table, villa, place, note } = input.data;
   if (!id && !tab && !table && !villa) return no("Please enter the table number.");
   const db = getDb();
-  const [menu, settings] = await Promise.all([readMenu(db), readSettings(db)]);
+  const old = tab ? await readTable(db, tab) : null;
+  const isForVilla = old ? isVilla(old) : !!villa;
+  const [menu, settings] = await Promise.all([
+    readMenu(db, isForVilla ? "villa" : "hotel"),
+    readSettings(db),
+  ]);
   const rate = settings.rupees;
   if (!rate) return no("We have no exchange rate yet. Please try again in a few minutes.");
 
+  // The menu may have changed since they opened the page, and nothing may be left out in silence.
+  const isKnown = (field: string) => menu.some((item) => field === `item-${item.id}`);
+  if ([...form.keys()].some((field) => field.startsWith("item-") && !isKnown(field))) {
+    return no("The menu has just changed. Please go back and choose again.");
+  }
   const lines = [];
   for (const item of menu) {
     const count = z.coerce.number().int().min(0).max(50).safeParse(form.get(`item-${item.id}`) ?? 0);
@@ -199,18 +209,19 @@ export async function saveMenuItem(_: Result, form: FormData): Promise<Result> {
   const input = z
     .object({
       name: text(80).pipe(z.string().min(1)),
-      about: text(200),
+      about: text(300),
       kind: z.enum(["food", "drinks"]),
       category: text(30),
       lkr: Money.refine((lkr) => lkr > 0),
     })
     .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("Please check the name and the price.");
+  const place = z.enum(["hotel", "villa"]).safeParse(form.get("menu"));
+  if (!input.success || !place.success) return no("Please check the name and the price.");
   const photo = Photo.parse(form.get("photo") ?? "");
   if (photo === undefined) return no("That photo can’t be used. Please try another.");
   const [saved] = id.success
     ? await db.update(menuItems).set(input.data).where(eq(menuItems.id, id.data)).returning()
-    : await db.insert(menuItems).values(input.data).returning();
+    : await db.insert(menuItems).values({ ...input.data, propertyId: place.data }).returning();
   if (!saved) return no("That is no longer on the menu.");
   if (photo) await saveMenuPhoto(db, saved.id, photo);
   else if (form.get("noPhoto") === "on") await removeMenuPhoto(db, saved.id);

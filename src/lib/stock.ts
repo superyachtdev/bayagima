@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookings, ingredients, menuItems, orderItems, orders, recipeLines, stockMoves } from "@/db/schema";
 import { VILLA } from "./availability";
@@ -10,7 +10,8 @@ import { readStepsOf } from "./order-steps";
 
 export const PLACES = { hotel: "Hotel stock", villa: "Villa stock" } as const;
 export type Place = keyof typeof PLACES;
-export type Ingredient = typeof ingredients.$inferSelect;
+/** `counted` is false until someone enters how much there is. Before that we warn about nothing. */
+export type Ingredient = typeof ingredients.$inferSelect & { counted: boolean };
 export type Move = typeof stockMoves.$inferSelect;
 /** What staff enter by hand. */
 export type Job = "delivery" | "waste" | "count";
@@ -86,7 +87,14 @@ export const bringBack = (
   ] as const;
 };
 
-/** How many of each thing on the menu the stock is enough for. Without a recipe it isn't in there. */
+/** Whether anyone has entered how much of it there is, as a condition. */
+const isCounted = sql<number>`exists (select 1 from ${stockMoves} as m
+  where m.ingredient_id = ${ingredients}.id and m.kind in ('count', 'delivery'))`;
+
+/**
+ * How many of each thing on the menu the stock is enough for. What has no recipe, or needs
+ * something that nobody has counted yet, isn't in there.
+ */
 export async function readPortions(db: Db, place: Place = "hotel"): Promise<Map<number, number>> {
   const rows = await db
     .select({
@@ -96,7 +104,8 @@ export async function readPortions(db: Db, place: Place = "hotel"): Promise<Map<
     .from(recipeLines)
     .innerJoin(ingredients, eq(ingredients.id, recipeLines.ingredientId))
     .where(and(eq(ingredients.propertyId, place), eq(ingredients.active, true)))
-    .groupBy(recipeLines.menuItemId);
+    .groupBy(recipeLines.menuItemId)
+    .having(sql`min(${isCounted}) = 1`);
   return new Map(rows.map((r) => [r.id, r.left]));
 }
 
@@ -144,14 +153,14 @@ export async function enterStock(
 
 // ---------------------------------------------------------------- reading
 
-export const readIngredients = (db: Db, place: Place) =>
+export const readIngredients = (db: Db, place: Place): Promise<Ingredient[]> =>
   db
-    .select()
+    .select({ ...getTableColumns(ingredients), counted: isCounted.mapWith(Boolean) })
     .from(ingredients)
     .where(and(eq(ingredients.propertyId, place), eq(ingredients.active, true)))
     .orderBy(desc(ingredients.kind), asc(sql`lower(${ingredients.name})`));
 
-export const isLow = (i: Ingredient) => i.stock < i.low || i.stock < 0;
+export const isLow = (i: Ingredient) => i.counted && (i.stock < i.low || i.stock < 0);
 
 const midnight = (now: Date) => new Date(`${todayInSriLanka(now)}T00:00:00+05:30`).getTime();
 
@@ -279,6 +288,7 @@ export async function saveRecipe(db: Db, place: Place, item: number, lines: Entr
       sql`select ${item}, value ->> 'id', sum(value ->> 'amount') from json_each(${JSON.stringify(lines)})
         where value ->> 'id' in ${here} group by value ->> 'id'`,
     ),
+    db.update(menuItems).set({ recipeGuess: false }).where(eq(menuItems.id, item)),
   ]);
 }
 

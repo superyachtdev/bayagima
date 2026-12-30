@@ -256,6 +256,8 @@ export const W = {
   save: "Save",
   toBuy: "To buy",
   nothingToBuy: "Nothing is running low.",
+  notCounted: (n: number) =>
+    `${s(n, "ingredient has", "ingredients have")} not been counted yet, so we can’t tell if there is enough.`,
   countIt: "Please count it",
   stillHave: (amount: string) => `${amount} left`,
   allStock: "See everything in stock",

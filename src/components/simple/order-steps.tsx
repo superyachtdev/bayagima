@@ -20,8 +20,6 @@ type Item = {
   soldOut: boolean;
   /** How many the stock is enough for, if it has a recipe. */
   left?: number;
-  /** The same for the villa's own stock. */
-  villaLeft?: number;
 };
 type Group = { name: string; items: Item[] };
 type Stay = { id: string; room: string; name: string; allergies: string | null };
@@ -38,7 +36,8 @@ type Props = {
   stays: Stay[];
   tables: Tab[];
   villa: VillaTab[];
-  groups: Group[];
+  /** The hotel and the villa each have their own. */
+  menus: { hotel: Group[]; villa: Group[] };
   /** Rupees for one dollar. */
   rate: number;
   /** Start with the table number, or with the villa. */
@@ -53,10 +52,6 @@ type Props = {
 type Step = "room" | "table" | "villa" | "place" | "items" | "check";
 type Place = "room" | "pool" | "other";
 
-const villaStock = (group: Group): Group => ({
-  ...group,
-  items: group.items.map((item) => ({ ...item, left: item.villaLeft })),
-});
 /** The tab that an order for the villa goes on, or null if staff have to say who it is for. */
 const villaPayer = (tabs: VillaTab[]): Payer | null =>
   tabs.length === 0
@@ -66,7 +61,7 @@ const villaPayer = (tabs: VillaTab[]): Payer | null =>
       : null;
 
 /** An order: who pays, where it goes, and then the menu with the order beside it. */
-export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, start, tab, room, simple }: Props) {
+export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start, tab, room, simple }: Props) {
   const more = tables.find((t) => t.id === tab);
   const guest = stays.find((s) => s.id === room);
   const [payer, setPayer] = useState<Payer | null>(() => {
@@ -90,6 +85,7 @@ export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, star
   /** For one dish or drink. An empty one is a field that nobody has typed in yet. */
   const [notes, setNotes] = useState<Record<number, string | undefined>>({});
 
+  const groups = payer && "villa" in payer ? menus.villa : menus.hotel;
   const items = groups.flatMap((group) => group.items);
   const chosen = items.filter((item) => counts[item.id] > 0);
   const pieces = chosen.reduce((sum, item) => sum + counts[item.id], 0);
@@ -313,7 +309,7 @@ export function OrderSteps({ stays, tables, villa: villaTabs, groups, rate, star
           }
         }}
       >
-        <OrderMenu groups={villa ? groups.map(villaStock) : groups} counts={counts} onAdd={add} />
+        <OrderMenu groups={groups} counts={counts} onAdd={add} />
         <section className="pos__order" aria-label={W.theOrder}>
           <header>
             <div>

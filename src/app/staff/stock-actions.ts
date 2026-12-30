@@ -120,7 +120,7 @@ export async function changeRecipe(_: Result, form: FormData): Promise<Result> {
   const item = Id.safeParse(form.get("item"));
   if (!item.success) return no("That didn’t work. Please try again.");
   const db = getDb();
-  const [menu, all] = await Promise.all([readMenu(db), readIngredients(db, place)]);
+  const [menu, all] = await Promise.all([readMenu(db, place), readIngredients(db, place)]);
   const dish = menu.find((m) => m.id === item.data);
   if (!dish) return no("That is no longer on the menu.");
   const amounts = form.getAll("amount").map((typed) => readAmount(String(typed)));

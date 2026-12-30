@@ -6,7 +6,7 @@ import { addUp, businessDay, isUnlocked, running, takeOff } from "./bills";
 import { VILLA } from "./availability";
 import { todayInSriLanka } from "./dates";
 import { addStep, readStepsOf, type Step } from "./order-steps";
-import { bringBack, takeForOrder } from "./stock";
+import { bringBack, takeForOrder, type Place } from "./stock";
 
 /** Food and drinks for guests in the house, at tables and in the villa. What they order is on their bill at once. */
 
@@ -16,11 +16,12 @@ export type OrderItem = typeof orderItems.$inferSelect;
 export type OrderLine = OrderItem & { steps: Step[] };
 export type Status = OrderItem["status"];
 
-export const readMenu = (db: Db) =>
+/** What can be ordered at the hotel or in the villa. */
+export const readMenu = (db: Db, place: Place = "hotel") =>
   db
     .select()
     .from(menuItems)
-    .where(eq(menuItems.active, true))
+    .where(and(eq(menuItems.active, true), eq(menuItems.propertyId, place)))
     .orderBy(desc(menuItems.kind), asc(menuItems.id));
 
 /** Saves an uploaded photo. Its address changes with it, so that browsers can keep it. */
