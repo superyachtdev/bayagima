@@ -11,6 +11,13 @@ export const W = {
   next: "Next",
   undo: "Undo",
   signOut: "Sign out",
+  /** `hour` is the time in Sri Lanka, from 0 to 23. */
+  goodTime: (hour: number) =>
+    `Hello, good ${hour >= 4 && hour < 12 ? "morning" : hour >= 12 && hour < 17 ? "afternoon" : "evening"}.`,
+  whoClocksIn: "Who is clocking in?",
+  chooseName: "Choose your name",
+  clockOut: "Clock out",
+  changePerson: "Change person",
   normalView: "Normal view",
   hello: (name: string) => `Hello, ${name}`,
   whatNow: "What would you like to do?",

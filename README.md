@@ -147,6 +147,7 @@ Logins are made in the backend, under Logins. You can type a password of at leas
 Everyone but the owner is in a group, and the group decides what they can see and do. The owner makes groups under Groups and ticks each permission by itself. Managers, Front desk, Housekeeping, and Kitchen and pool come ready-made, and can be changed too. A change counts from the next page someone opens.
 
 - A group can work in **simple mode**: big buttons and one step at a time, for the front desk, service and the villa, at `/staff/simple`. It changes how things look, not what people may do. Pages without a simple version are under Other jobs. Its words are in `src/components/simple/words.ts`, ready to be translated.
+- A login in simple mode opens only after someone **clocks in**: the screen asks who it is and lists the names from Manage staff (`src/app/staff/clock-in/page.tsx`). What they do is saved under their own name. Clock out, or a new day at 4:00 in Sri Lanka, brings the question back. While the list is empty, simple mode opens without asking. The times are kept in `shifts`, for the roster.
 - The kitchen's page rings for new orders until someone taps "Got it". Browsers only allow sound after a tap, so it has to be turned on each time the page is opened, and the page has to stay open.
 - The permissions are listed in `src/lib/permissions.ts`, with how to add one.
 - Every page and action asks for its permission with `requireStaff` (`src/app/staff/session.ts`). Hiding a button is only for looks.
@@ -208,6 +209,8 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Close the day | The day's income and payments, compared with the cash and with Stripe |
 | Reports | Rooms sold, average price, income, taxes and payments by month, with a download. Also a CSV of all income by category between two dates, hotel and villa (`src/lib/income.ts`) |
 | Guest register | Everyone written down at check-in, with a download for the authorities |
+| Staff roster | Empty for now |
+| Manage staff | Who works here and their positions, for the list at clock-in. People who leave can be brought back |
 | Settings | Extras and their prices, taxes, invoice details, how long to keep passport details |
 | Groups | What each group of staff can see and do (only the owner) |
 

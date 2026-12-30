@@ -21,11 +21,17 @@ export function EasyBar({ who }: { who: StaffMember }) {
           {W.normalView}
         </Link>
       )}
-      <form action={leave}>
-        <button className="plain">
-          <Icon name="leave" /> {W.signOut}
-        </button>
-      </form>
+      {who.shiftId ? (
+        <Link href="/staff/clock-in" className="as-button plain" prefetch={false}>
+          <Icon name="team" /> {W.changePerson}
+        </Link>
+      ) : (
+        <form action={leave}>
+          <button className="plain">
+            <Icon name="leave" /> {W.signOut}
+          </button>
+        </form>
+      )}
     </header>
   );
 }

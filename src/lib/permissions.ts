@@ -87,6 +87,8 @@ const LIST = {
   "villa-dates": { area: "The Villa", name: "See and block villa dates" },
   "villa-rates": { area: "The Villa", name: "Change villa rates and booking terms" },
 
+  team: { area: "Staff", name: "See the staff roster, and change who works here" },
+
   settings: { area: "Setup", name: "Change extras, taxes and invoice details" },
   logins: {
     area: "Setup",

@@ -56,6 +56,11 @@
   justify-content: space-between;
   gap: 14px;
 }
+.easy__beside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .adm main .easy__top .easy__calendar,
 .adm main .easy__top .easy__calendar:hover {
   background: var(--booked);
@@ -882,4 +887,68 @@
   .adm:not(:has(.easybar)) main.easy:has(.pos) {
     padding-bottom: 76px;
   }
+}
+
+/* ---------- who is clocking in */
+.adm .door.clock > div {
+  width: min(480px, calc(100vw - 40px));
+}
+.adm .clock h1 {
+  font-size: 34px;
+  line-height: 1.15;
+}
+.adm .clock p {
+  margin-top: 8px;
+  font-size: 20px;
+}
+.adm .clock details {
+  margin: 22px 0 14px;
+  overflow: hidden;
+  border: 1px solid #c9d1cc;
+  border-radius: 10px;
+}
+.adm .clock summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 18px;
+  color: var(--ink);
+  font-size: 19px;
+  list-style: none;
+  cursor: pointer;
+}
+.adm .clock summary::-webkit-details-marker {
+  display: none;
+}
+.adm .clock summary .icon {
+  transform: rotate(90deg);
+}
+.adm .clock [open] summary .icon {
+  transform: rotate(-90deg);
+}
+.adm .clock details form {
+  max-height: min(420px, 50dvh);
+  overflow-y: auto;
+  border-top: 1px solid var(--edge);
+}
+.adm .clock details button {
+  justify-content: flex-start;
+  min-height: 58px;
+  margin: 0;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font-size: 19px;
+  text-align: left;
+  white-space: normal;
+}
+.adm .clock details button + button {
+  border-top: 1px solid var(--edge);
+}
+.adm .clock details button:hover {
+  background: var(--mist-2);
 }

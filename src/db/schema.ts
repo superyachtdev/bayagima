@@ -306,6 +306,31 @@ export const staff = sqliteTable("staff", {
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
 
+/**
+ * The people who work here, as they appear when clocking in. They share the logins above. Someone
+ * who left stays here, switched off, because their shifts do.
+ */
+export const team = sqliteTable("team", {
+  id: integer().primaryKey(),
+  name: text().notNull(),
+  position: text().notNull(),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/** From clocking in until clocking out. `endedAt` stays empty when someone forgot to clock out. */
+export const shifts = sqliteTable(
+  "shifts",
+  {
+    id: integer().primaryKey(),
+    personId: integer()
+      .notNull()
+      .references(() => team.id),
+    startedAt: time().notNull(),
+    endedAt: time(),
+  },
+  (t) => [index("shifts_person").on(t.personId, t.startedAt)],
+);
+
 /** Browsers that are signed in. Only a hash of what the browser holds is kept. */
 export const staffSessions = sqliteTable("staff_sessions", {
   id: text().primaryKey(),
@@ -313,6 +338,8 @@ export const staffSessions = sqliteTable("staff_sessions", {
     .notNull()
     .references(() => staff.id, { onDelete: "cascade" }),
   expiresAt: time().notNull(),
+  /** Who is using it now. Only for groups in simple mode. */
+  shiftId: integer().references(() => shifts.id, { onDelete: "set null" }),
 });
 
 /** What staff did in the backend, and when. Rows are only ever added. */

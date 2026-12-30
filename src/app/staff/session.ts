@@ -6,6 +6,7 @@ import { MENU } from "@/components/staff/menu";
 import { getDb } from "@/db";
 import type { Permission } from "@/lib/permissions";
 import { OWNER_ID, whoIs, type StaffMember } from "@/lib/staff";
+import { hasTeam } from "@/lib/team";
 
 export const SESSION_COOKIE = "staff";
 
@@ -23,9 +24,20 @@ const homeOf = (person: StaffMember) =>
     ({ needs }) => needs !== "owner" && person.can.includes(needs),
   )?.href ?? "/staff/sign-in");
 
+/**
+ * On a login in simple mode, someone has to clock in before anything opens. Until the first person
+ * is added under Manage staff there is nobody to choose, so then it opens without.
+ */
+async function atWork(): Promise<StaffMember> {
+  const person = await currentStaff();
+  if (!person) redirect("/staff/sign-in");
+  if (person.simple && !person.shiftId && (await hasTeam(getDb()))) redirect("/staff/clock-in");
+  return person;
+}
+
 /** For the first page of simple mode, which shows only what the person may do. */
 export async function requireAnyone(): Promise<StaffMember> {
-  return (await currentStaff()) ?? redirect("/staff/sign-in");
+  return atWork();
 }
 
 /**
@@ -34,8 +46,7 @@ export async function requireAnyone(): Promise<StaffMember> {
  * their own first page.
  */
 export async function requireStaff(...anyOf: [Permission, ...Permission[]]): Promise<StaffMember> {
-  const person = await currentStaff();
-  if (!person) redirect("/staff/sign-in");
+  const person = await atWork();
   if (!anyOf.some((p) => person.can.includes(p))) redirect(homeOf(person));
   return person;
 }
