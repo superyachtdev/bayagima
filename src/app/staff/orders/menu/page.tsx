@@ -4,7 +4,9 @@ import { markSoldOut, saveMenuItem } from "../../order-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
+import { MenuPhoto } from "@/components/staff/menu-photo";
 import { NoRate } from "@/components/staff/no-rate";
+import { PhotoField } from "@/components/staff/photo-field";
 import { ResultForm } from "@/components/staff/result-form";
 import { Left } from "@/components/stock/left";
 import { getDb } from "@/db";
@@ -51,14 +53,15 @@ export default async function MenuPage() {
                 .filter((item) => item.kind === kind)
                 .map((item) => (
                   <li key={item.id}>
-                    <span>
+                    <MenuPhoto item={item} />
+                    <span className="menu-line">
                       <b>{item.name}</b>, {both(item.lkr)}
                       {item.soldOut && <b className="warn"> Sold out</b>}
                       {!item.soldOut && <Left left={portions.get(item.id)} />}
-                      {item.about && (
+                      {(item.category || item.about) && (
                         <>
                           <br />
-                          {item.about}
+                          <small>{[item.category, item.about].filter(Boolean).join(". ")}</small>
                         </>
                       )}
                     </span>
@@ -71,7 +74,7 @@ export default async function MenuPage() {
                     {mayChange && (
                       <details className="wide">
                         <summary>Change</summary>
-                        <ItemForm item={item} />
+                        <ItemForm key={item.photo} item={item} />
                       </details>
                     )}
                   </li>
@@ -79,6 +82,11 @@ export default async function MenuPage() {
             </ul>
           </section>
         ))}
+        <datalist id="categories">
+          {[...new Set(menu.map((item) => item.category).filter(Boolean))].map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
         {mayChange && (
           <section className="card">
             <h2>Add to the menu</h2>
@@ -110,6 +118,17 @@ function ItemForm({ item }: { item?: MenuItem }) {
         </select>
       </label>
       <label>
+        Category, the button it is under
+        <input
+          name="category"
+          list="categories"
+          maxLength={30}
+          defaultValue={item?.category}
+          placeholder="Cocktails"
+          autoComplete="off"
+        />
+      </label>
+      <label>
         Price in rupees, taxes included
         <input
           name="lkr"
@@ -118,6 +137,12 @@ function ItemForm({ item }: { item?: MenuItem }) {
           defaultValue={item ? item.lkr / 100 : undefined}
         />
       </label>
+      <PhotoField label={item?.photo ? "Another photo" : "Photo"} longestSide={640} />
+      {item?.photo && (
+        <label className="tick">
+          <input type="checkbox" name="noPhoto" /> Remove the photo
+        </label>
+      )}
       <div className="turns">
         <button className={item && "plain"}>{item ? "Save" : "Add"}</button>
         {item && (

@@ -87,6 +87,9 @@ import {
   moveOrder,
   placeOrder,
   readMenu,
+  readMenuPhoto,
+  removeMenuPhoto,
+  saveMenuPhoto,
   readOrders,
   undoOrder,
   waitingKeys,
@@ -597,6 +600,27 @@ describe("tables and rupees", () => {
     expect(await order(id, id)).toBe(true);
     return (await readTable(db, id))!;
   };
+
+  it("keeps a photo for the menu, and what a guest wants different about a dish", async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+    const [first] = await readMenu(db);
+    expect(first).toMatchObject({ category: "Light meals", photo: "" });
+    await saveMenuPhoto(db, first.id, jpeg, NOW);
+    await saveMenuPhoto(db, first.id, jpeg, new Date(NOW.getTime() + 1));
+    expect((await readMenu(db))[0].photo).toBe(`/staff/orders/photo/${first.id}?v=${NOW.getTime() + 1}`);
+    expect(Buffer.from((await readMenuPhoto(db, first.id))!)).toEqual(jpeg);
+    await removeMenuPhoto(db, first.id);
+    expect([(await readMenu(db))[0].photo, await readMenuPhoto(db, first.id)]).toEqual(["", null]);
+
+    await openTable(db, "t9", "9", NOW);
+    const to = { id: "n1", bookingId: "t9", room: "Outside guest", place: "Table 9", note: "", who: "W" };
+    expect(await placeOrder(db, to, 1, [{ ...LINES[0], note: "No onion" }, LINES[0]], NOW)).toBe(true);
+    const sent = (await readOrders(db, NOW)).open.find((o) => o.order.id === "n1")!;
+    expect(sent.lines.map((l) => l.note)).toEqual(["No onion", ""]);
+    // The bill does not repeat it.
+    const bill = await readTableBill(db, (await readTable(db, "t9"))!);
+    expect(bill.charges.map((c) => c.what)).toEqual(["Rice × 2", "Rice × 2"]);
+  });
 
   it("has a sample menu in rupees", async () => {
     const [first] = await readMenu(db);

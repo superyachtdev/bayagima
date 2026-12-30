@@ -120,6 +120,7 @@ function Order({ open, children }: { open: OpenOrder; children: React.ReactNode 
           <li key={line.line}>
             <span>
               <b>{line.count}</b> {line.name}
+              {line.note && <b className="line-note">{line.note}</b>}
             </span>
           </li>
         ))}

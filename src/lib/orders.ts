@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { bookings, charges, guests, menuItems, orderItems, orders } from "@/db/schema";
+import { bookings, charges, guests, menuItems, menuPhotos, orderItems, orders } from "@/db/schema";
 import { addUp, businessDay, isUnlocked, running, takeOff } from "./bills";
 import { VILLA } from "./availability";
 import { todayInSriLanka } from "./dates";
@@ -20,9 +20,36 @@ export const readMenu = (db: Db) =>
     .where(eq(menuItems.active, true))
     .orderBy(desc(menuItems.kind), asc(menuItems.id));
 
+/** Saves an uploaded photo. Its address changes with it, so that browsers can keep it. */
+export async function saveMenuPhoto(db: Db, id: number, jpeg: Buffer, now = new Date()) {
+  await db.batch([
+    db
+      .insert(menuPhotos)
+      .values({ menuItemId: id, jpeg })
+      .onConflictDoUpdate({ target: menuPhotos.menuItemId, set: { jpeg } }),
+    db
+      .update(menuItems)
+      .set({ photo: `/staff/orders/photo/${id}?v=${now.getTime()}` })
+      .where(eq(menuItems.id, id)),
+  ]);
+}
+
+export const removeMenuPhoto = (db: Db, id: number) =>
+  db.batch([
+    db.delete(menuPhotos).where(eq(menuPhotos.menuItemId, id)),
+    db.update(menuItems).set({ photo: "" }).where(eq(menuItems.id, id)),
+  ]);
+
+export async function readMenuPhoto(db: Db, id: number): Promise<Buffer | null> {
+  const [row] = await db.select().from(menuPhotos).where(eq(menuPhotos.menuItemId, id));
+  return row?.jpeg ?? null;
+}
+
 type NewOrder = Omit<typeof orders.$inferInsert, "at">;
 export type NewLine = Pick<OrderItem, "name" | "kind" | "cents" | "count"> & {
   lkr?: number;
+  /** What the guest wants different about it. */
+  note?: string;
   /** Its number on the menu, to take what its recipe says out of the stock. */
   item?: number;
 };
@@ -61,7 +88,8 @@ export async function placeOrder(
       .insert(orderItems)
       .select(
         sql`select ${id}, value ->> 'line', value ->> 'name', value ->> 'kind', value ->> 'cents',
-          value ->> 'count', 'new', coalesce(value ->> 'lkr', 0) from json_each(${items}) where ${isMine}`,
+          value ->> 'count', 'new', coalesce(value ->> 'lkr', 0),
+          coalesce(value ->> 'note', '') from json_each(${items}) where ${isMine}`,
       )
       .onConflictDoNothing(),
     db

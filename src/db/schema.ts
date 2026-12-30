@@ -550,10 +550,22 @@ export const menuItems = sqliteTable("menu_items", {
   about: text().notNull().default(""),
   /** Food goes to the kitchen, and drinks go to the bar. */
   kind: text({ enum: ["food", "drinks"] }).notNull(),
+  /** The button it is under when staff take an order, such as "Cocktails". */
+  category: text().notNull().default(""),
+  /** The address of the photo that staff uploaded, or empty. */
+  photo: text().notNull().default(""),
   /** In cents of a rupee, so 150000 is LKR 1,500. */
   lkr: integer().notNull(),
   soldOut: integer({ mode: "boolean" }).notNull().default(false),
   active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/** Photos that staff uploaded, apart from the menu so that reading it stays quick. */
+export const menuPhotos = sqliteTable("menu_photos", {
+  menuItemId: integer()
+    .primaryKey()
+    .references(() => menuItems.id, { onDelete: "cascade" }),
+  jpeg: blob({ mode: "buffer" }).notNull(),
 });
 
 /** An order for a guest in the house or a table. Its lines go on the bill at once. */
@@ -592,6 +604,8 @@ export const orderItems = sqliteTable(
       .default("new"),
     /** The price of one in rupees. 0 for orders from before the menu was in rupees. */
     lkr: integer().notNull().default(0),
+    /** For whoever makes it, such as "No onion". */
+    note: text().notNull().default(""),
   },
   (t) => [primaryKey({ columns: [t.orderId, t.line] }), index("order_items_status").on(t.status)],
 );

@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 
-const LONGEST_SIDE = 1280;
 /** As text, a little under what the server takes. */
 const MOST_CHARACTERS = 850_000;
 
 /** Makes the photo small on the phone, so it sends quickly and without its location data. */
-async function shrink(file: File): Promise<string> {
+async function shrink(file: File, longestSide: number): Promise<string> {
   const image = await createImageBitmap(file);
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(image.width, image.height));
+  const scale = Math.min(1, longestSide / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(image.width * scale);
   canvas.height = Math.round(image.height * scale);
@@ -21,13 +20,19 @@ async function shrink(file: File): Promise<string> {
   throw new Error("The photo is too large");
 }
 
-export function PhotoField() {
+type Props = {
+  label?: string;
+  /** The photo gets no wider or higher than this. */
+  longestSide?: number;
+};
+
+export function PhotoField({ label = "Photo, if it helps", longestSide = 1280 }: Props) {
   const [photo, setPhoto] = useState("");
   const [failed, setFailed] = useState(false);
   return (
     <>
       <label>
-        Photo, if it helps
+        {label}
         <input
           type="file"
           accept="image/*"
@@ -37,7 +42,7 @@ export function PhotoField() {
             setFailed(false);
             if (!file) return;
             try {
-              setPhoto(await shrink(file));
+              setPhoto(await shrink(file, longestSide));
             } catch {
               setFailed(true);
             }

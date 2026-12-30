@@ -3,14 +3,22 @@
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { Id, Money, no, yes, type Result } from "./forms";
+import { Id, Money, no, Photo, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { menuItems } from "@/db/schema";
 import { owedOf, readBills } from "@/lib/bills";
 import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
-import { cancelLine, moveOrder, placeOrder, readMenu, undoOrder } from "@/lib/orders";
+import {
+  cancelLine,
+  moveOrder,
+  placeOrder,
+  readMenu,
+  removeMenuPhoto,
+  saveMenuPhoto,
+  undoOrder,
+} from "@/lib/orders";
 import { readSettings } from "@/lib/hotel-settings";
 import { fromRupees, rupees } from "@/lib/rupees";
 import { log } from "@/lib/staff";
@@ -60,7 +68,17 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
     if (count.data === 0) continue;
     if (item.soldOut) return no(`${item.name} has just sold out.`);
     const { name, kind, lkr } = item;
-    lines.push({ item: item.id, name, kind, lkr, cents: fromRupees(lkr, rate), count: count.data });
+    const about = text(120).safeParse(form.get(`note-${item.id}`) ?? "");
+    if (!about.success) return no(`Please make the note for ${name} shorter.`);
+    lines.push({
+      item: item.id,
+      name,
+      kind,
+      lkr,
+      cents: fromRupees(lkr, rate),
+      count: count.data,
+      note: about.data,
+    });
   }
   if (lines.length === 0) return no("Please choose something from the menu.");
 
@@ -183,12 +201,19 @@ export async function saveMenuItem(_: Result, form: FormData): Promise<Result> {
       name: text(80).pipe(z.string().min(1)),
       about: text(200),
       kind: z.enum(["food", "drinks"]),
+      category: text(30),
       lkr: Money.refine((lkr) => lkr > 0),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the name and the price.");
-  if (id.success) await db.update(menuItems).set(input.data).where(eq(menuItems.id, id.data));
-  else await db.insert(menuItems).values(input.data);
+  const photo = Photo.parse(form.get("photo") ?? "");
+  if (photo === undefined) return no("That photo can’t be used. Please try another.");
+  const [saved] = id.success
+    ? await db.update(menuItems).set(input.data).where(eq(menuItems.id, id.data)).returning()
+    : await db.insert(menuItems).values(input.data).returning();
+  if (!saved) return no("That is no longer on the menu.");
+  if (photo) await saveMenuPhoto(db, saved.id, photo);
+  else if (form.get("noPhoto") === "on") await removeMenuPhoto(db, saved.id);
   const price = rupees(input.data.lkr);
   await log(db, who, `${id.success ? "Changed" : "Added"} ${input.data.name}, ${price}, on the menu`);
   return yes("Saved.");

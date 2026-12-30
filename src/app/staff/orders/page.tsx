@@ -140,6 +140,7 @@ function Order({
           <li key={line.line} className={line.status === "cancelled" ? "is-gone" : undefined}>
             <span>
               <b>{line.count}</b> {line.name}
+              {line.note && <b className="line-note">{line.note}</b>}
             </span>
             {STATUS[line.status] && <span>{STATUS[line.status]}</span>}
           </li>
