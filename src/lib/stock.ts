@@ -1,8 +1,9 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { ingredients, menuItems, orderItems, recipeLines, stockMoves } from "@/db/schema";
-import { HOTEL } from "./hotel";
+import { ingredients, menuItems, orderItems, orders, recipeLines, stockMoves } from "@/db/schema";
+import { VILLA } from "./availability";
+import { todayInSriLanka } from "./dates";
 
 /** The stock of the hotel and of the villa, each on its own. See `stock_moves` for how it adds up. */
 
@@ -11,7 +12,7 @@ export type Place = keyof typeof PLACES;
 export type Ingredient = typeof ingredients.$inferSelect;
 export type Move = typeof stockMoves.$inferSelect;
 /** What staff enter by hand. */
-export type Job = "used" | "delivery" | "waste" | "count";
+export type Job = "delivery" | "waste" | "count";
 
 const DAY = 24 * 3600_000;
 
@@ -29,9 +30,10 @@ const ofOrder = (orderId: string) => sql`ref >= ${`${orderId}:`} and ref < ${`${
 
 // ---------------------------------------------------------------- orders
 
-/** What an order takes out of the hotel's stock, if `when` holds. For the batch that places it. */
+/** What an order takes out of the stock of its place, if `when` holds. For the batch that places it. */
 export const takeForOrder = (
   db: Db,
+  place: Place,
   orderId: string,
   items: string,
   who: string,
@@ -46,7 +48,7 @@ export const takeForOrder = (
           -r.amount * (value ->> 'count'), value ->> 'name', ${orderId} || ':' || (value ->> 'line')
           from json_each(${items})
           join ${recipeLines} as r on r.menu_item_id = value ->> 'item'
-          join ${ingredients} as i on i.id = r.ingredient_id and i.property_id = ${HOTEL} and i.active
+          join ${ingredients} as i on i.id = r.ingredient_id and i.property_id = ${place} and i.active
           where ${when}`,
       )
       .onConflictDoNothing(),
@@ -55,7 +57,7 @@ export const takeForOrder = (
 
 /**
  * Brings back what a line took out, if `when` holds. What was made already goes out again as
- * waste. For the batch that cancels it, before its status changes.
+ * waste, unless `mayWaste` is off. For the batch that cancels it, before its status changes.
  */
 export const bringBack = (
   db: Db,
@@ -63,6 +65,7 @@ export const bringBack = (
   line: number,
   who: string,
   when: ReturnType<typeof sql>,
+  mayWaste: boolean,
   now: Date,
 ) => {
   const ref = `${orderId}:${line}`;
@@ -78,7 +81,7 @@ export const bringBack = (
       .onConflictDoNothing();
   return [
     row("back", sql`-m.amount`, sql`true`),
-    row("waste", sql`m.amount`, isMade),
+    row("waste", sql`m.amount`, mayWaste ? isMade : sql`false`),
     addUp(db, sql`ref = ${ref}`),
   ] as const;
 };
@@ -103,7 +106,7 @@ type Entry = { id: number; amount: number };
 type Entered = { name: string; unit: Ingredient["unit"]; amount: number };
 
 /**
- * Writes down what came in, what was used or thrown away, or what is really there. Returns how much
+ * Writes down what came in, what was thrown away, or what is really there. Returns how much
  * each one changed. Sending the same `ref` again changes nothing.
  */
 export async function enterStock(
@@ -116,7 +119,6 @@ export async function enterStock(
 ): Promise<Entered[]> {
   const amount = {
     delivery: sql`(value ->> 'amount')`,
-    used: sql`-(value ->> 'amount')`,
     waste: sql`-(value ->> 'amount')`,
     count: sql`(value ->> 'amount') - i.stock`,
   }[job];
@@ -140,18 +142,6 @@ export async function enterStock(
   });
 }
 
-/** What a number of dishes and drinks uses, by their recipes. For the villa, which has no orders. */
-export async function neededFor(db: Db, place: Place, dishes: { item: number; count: number }[]) {
-  const recipes = await readRecipes(db, place);
-  const need = new Map<number, number>();
-  for (const { item, count } of dishes) {
-    for (const line of recipes.get(item) ?? []) {
-      need.set(line.id, (need.get(line.id) ?? 0) + line.amount * count);
-    }
-  }
-  return [...need].map(([id, amount]) => ({ id, amount }));
-}
-
 // ---------------------------------------------------------------- reading
 
 export const readIngredients = (db: Db, place: Place) =>
@@ -163,10 +153,16 @@ export const readIngredients = (db: Db, place: Place) =>
 
 export const isLow = (i: Ingredient) => i.stock < i.low || i.stock < 0;
 
-/** How much of each was used in the last seven days, waste left out. */
-export async function readWeek(db: Db, now = new Date()): Promise<Map<number, number>> {
+const midnight = (now: Date) => new Date(`${todayInSriLanka(now)}T00:00:00+05:30`).getTime();
+
+/** How much of each was used today and in the last seven days, waste left out. */
+export async function readUsed(db: Db, now = new Date()) {
   const rows = await db
-    .select({ id: stockMoves.ingredientId, used: sql<number>`-sum(${stockMoves.amount})` })
+    .select({
+      id: stockMoves.ingredientId,
+      today: sql<number>`-sum(case when ${stockMoves.at} >= ${midnight(now)} then ${stockMoves.amount} else 0 end)`,
+      week: sql<number>`-sum(${stockMoves.amount})`,
+    })
     .from(stockMoves)
     .where(
       and(
@@ -176,7 +172,60 @@ export async function readWeek(db: Db, now = new Date()): Promise<Map<number, nu
     )
     .groupBy(stockMoves.ingredientId);
   // What was brought back to go out as waste is not used either, so this may be 0.
-  return new Map(rows.map((r) => [r.id, r.used]));
+  return new Map(rows.map(({ id, ...used }) => [id, used]));
+}
+
+const from = (place: Place) =>
+  place === "villa" ? eq(orders.bookingId, VILLA) : ne(orders.bookingId, VILLA);
+
+export async function isVillaOrder(db: Db, id: string): Promise<boolean> {
+  const found = await db.select().from(orders).where(and(eq(orders.id, id), from("villa")));
+  return found.length > 0;
+}
+
+/** Dishes and drinks that were ordered and not cancelled, today and in the last seven days. */
+export const readMade = (db: Db, place: Place, now = new Date()) =>
+  db
+    .select({
+      name: orderItems.name,
+      kind: orderItems.kind,
+      today: sql<number>`sum(case when ${orders.at} >= ${midnight(now)} then ${orderItems.count} else 0 end)`,
+      week: sql<number>`sum(${orderItems.count})`,
+    })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(
+      and(
+        from(place),
+        ne(orderItems.status, "cancelled"),
+        sql`${orders.at} >= ${now.getTime() - 7 * DAY}`,
+      ),
+    )
+    .groupBy(orderItems.name, orderItems.kind)
+    .orderBy(desc(sql`sum(${orderItems.count})`), asc(orderItems.name));
+
+/** The latest orders, line by line, with what each took out of the stock. */
+export async function readOrderUse(db: Db, place: Place) {
+  const lines = await db
+    .select({ order: orders, item: orderItems })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(from(place))
+    .orderBy(desc(orders.at), asc(orders.id), asc(orderItems.line))
+    .limit(40);
+  const refs = lines.map(({ item }) => `${item.orderId}:${item.line}`);
+  const taken = await db
+    .select({ ref: stockMoves.ref, name: ingredients.name, unit: ingredients.unit, amount: stockMoves.amount })
+    .from(stockMoves)
+    .innerJoin(ingredients, eq(ingredients.id, stockMoves.ingredientId))
+    .where(
+      and(
+        sql`${stockMoves.ref} in (select value from json_each(${JSON.stringify(refs)}))`,
+        eq(stockMoves.kind, "order"),
+      ),
+    )
+    .orderBy(asc(ingredients.name));
+  return lines.map((line, n) => ({ ...line, taken: taken.filter((t) => t.ref === refs[n]) }));
 }
 
 /** What staff entered, and what was made for nothing, the latest first. */

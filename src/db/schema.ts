@@ -643,7 +643,7 @@ export const recipeLines = sqliteTable(
 /**
  * Everything that came in and went out. Rows are never changed. An order takes out what its recipes
  * say at that moment. Cancelling it brings that back, and what was made already goes out again as
- * waste. The villa has no orders, so its staff write down what they used. A count writes down the difference from what we expected.
+ * waste. `used` was typed in by villa staff before the villa had orders. A count writes down the difference from what we expected.
  */
 export const stockMoves = sqliteTable(
   "stock_moves",

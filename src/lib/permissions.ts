@@ -65,7 +65,7 @@ const LIST = {
   "hotel-stock": { area: "Stock", name: "See the hotel’s stock, and enter deliveries, waste and counts" },
   "villa-stock": {
     area: "Stock",
-    name: "See the villa’s stock, and enter what was used, deliveries, waste and counts",
+    name: "See the villa’s stock, and enter deliveries, waste and counts",
   },
   recipes: { area: "Stock", name: "Change ingredients and recipes, for each stock they can see" },
 

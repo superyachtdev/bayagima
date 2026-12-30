@@ -45,6 +45,7 @@ export default async function RecipesPage({ params }: PageProps<"/staff/stock/[p
           label="What to show"
           tabs={[
             { href: page, name: "Ingredients", here: false },
+            { href: `${page}?show=orders`, name: "Made from orders", here: false },
             { href: `${page}?show=low`, name: "Shopping list", count: all.filter(isLow).length, here: false },
             { href: `${page}/recipes`, name: "Recipes", here: true },
             { href: `${page}?show=history`, name: "History", here: false },

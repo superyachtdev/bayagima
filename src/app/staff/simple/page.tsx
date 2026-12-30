@@ -131,6 +131,11 @@ export default async function SimplePage() {
               </Big>
             )}
             {villaStock && (
+              <Big href="/staff/simple/villa-orders" icon="orders" name={W.villaOrderTitle}>
+                {W.orderTakesStock}
+              </Big>
+            )}
+            {villaStock && (
               <Big href="/staff/simple/stock/villa" icon="stock" name={W.stockOf.villa}>
                 {W.stockButton(villaStock.filter(isLow).length)}
               </Big>
