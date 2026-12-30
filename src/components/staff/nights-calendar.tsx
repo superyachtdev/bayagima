@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Icon } from "./icon";
 import { addDays, formatDay, monthAt, nightsBetween, type Day } from "@/lib/dates";
 import { countNights, money, rateOf, type Rates } from "@/lib/rates";
 
 const MONTHS_SHOWN = 6;
 /** Airbnb takes dates up to two years ahead. */
 const LAST_OFFSET = 18;
+const ALL_MONTHS = LAST_OFFSET + MONTHS_SHOWN;
 
 type Taken = {
   startsOn: Day;
@@ -21,15 +23,43 @@ type Props = {
   rates: Rates;
   /** Whether this person may change prices. */
   canPrice: boolean;
+  /** One month at a time, to swipe through, for simple mode. */
+  swipes?: boolean;
 };
 
 /** The villa's nights. The parent form sends the chosen ones and the pressed button. */
-export function NightsCalendar({ today, taken, rates, canPrice }: Props) {
+export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props) {
   const [offset, setOffset] = useState(0);
   const [first, setFirst] = useState<Day | null>(null);
   const [last, setLast] = useState<Day | null>(null);
   const [pricing, setPricing] = useState(false);
   const [shown, setShown] = useState(taken);
+  // Later months are only added as someone gets near them.
+  const [loaded, setLoaded] = useState(3);
+  const [at, setAt] = useState(0);
+  const [atEnd, setAtEnd] = useState(false);
+  const strip = useRef<HTMLDivElement>(null);
+  /** Where the arrows are taking us, so that quick clicks add up. */
+  const goal = useRef<number | null>(null);
+  const follow = () => {
+    const { scrollLeft, scrollWidth, clientWidth } = strip.current!;
+    const exact = scrollLeft / (scrollWidth / loaded);
+    const month = Math.round(exact);
+    setAt(month);
+    setLoaded(Math.max(loaded, Math.min(month + 3, ALL_MONTHS)));
+    // Two months are in sight on a wide screen, so the last one never gets to the front.
+    const isEnd = loaded === ALL_MONTHS && scrollLeft + clientWidth >= scrollWidth - 2;
+    setAtEnd(isEnd);
+    const isThere = month === goal.current && Math.abs(exact - month) < 0.01;
+    if (isThere || isEnd) goal.current = null;
+  };
+  const turn = (step: 1 | -1) => {
+    const to = Math.min(Math.max((goal.current ?? at) + step, 0), ALL_MONTHS - 1);
+    goal.current = to;
+    setLoaded(Math.max(loaded, Math.min(to + 3, ALL_MONTHS)));
+    const { scrollWidth } = strip.current!;
+    strip.current!.scrollTo({ left: to * (scrollWidth / loaded), behavior: "smooth" });
+  };
   const clear = () => {
     setFirst(null);
     setLast(null);
@@ -73,10 +103,20 @@ export function NightsCalendar({ today, taken, rates, canPrice }: Props) {
     }).format(cents / 100);
   const label = (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
 
+  const months = Array.from({ length: swipes ? loaded : MONTHS_SHOWN }, (_, i) =>
+    monthAt(today, swipes ? i : offset + i),
+  );
+
   return (
     <>
-      <div className="cal nights">
-        {Array.from({ length: MONTHS_SHOWN }, (_, i) => monthAt(today, offset + i)).map((month) => (
+      <div
+        ref={strip}
+        className={swipes ? "cal nights nights--swipe" : "cal nights"}
+        onScroll={swipes ? follow : undefined}
+        onTouchStart={() => (goal.current = null)}
+        onWheel={() => (goal.current = null)}
+      >
+        {months.map((month) => (
           <div key={month.name}>
             <h3>{month.name}</h3>
             <div className="cal__grid">
@@ -119,24 +159,47 @@ export function NightsCalendar({ today, taken, rates, canPrice }: Props) {
           </div>
         ))}
       </div>
-      <div className="turns">
-        <button
-          type="button"
-          className="plain"
-          disabled={offset === 0}
-          onClick={() => setOffset(offset - 6)}
-        >
-          Earlier
-        </button>
-        <button
-          type="button"
-          className="plain"
-          disabled={offset === LAST_OFFSET}
-          onClick={() => setOffset(offset + 6)}
-        >
-          Later
-        </button>
-      </div>
+      {swipes ? (
+        <div className="nights__turn">
+          <button
+            type="button"
+            className="plain"
+            aria-label="Earlier month"
+            disabled={at === 0}
+            onClick={() => turn(-1)}
+          >
+            <Icon name="back" />
+          </button>
+          <button
+            type="button"
+            className="plain"
+            aria-label="Later month"
+            disabled={atEnd}
+            onClick={() => turn(1)}
+          >
+            <Icon name="back" />
+          </button>
+        </div>
+      ) : (
+        <div className="turns">
+          <button
+            type="button"
+            className="plain"
+            disabled={offset === 0}
+            onClick={() => setOffset(offset - 6)}
+          >
+            Earlier
+          </button>
+          <button
+            type="button"
+            className="plain"
+            disabled={offset === LAST_OFFSET}
+            onClick={() => setOffset(offset + 6)}
+          >
+            Later
+          </button>
+        </div>
+      )}
       {first && until && (
         <div className="nights__do">
           <input type="hidden" name="first" value={first} />

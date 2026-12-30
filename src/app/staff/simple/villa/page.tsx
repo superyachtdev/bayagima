@@ -31,7 +31,7 @@ export default async function SimpleVillaPage() {
     <EasyPage who={who} title={W.villa} back="/staff/simple">
       {who.can.includes("villa-dates") && (
         <section className="card">
-          <VillaNights who={who} today={today} taken={taken} rates={rates} />
+          <VillaNights who={who} today={today} taken={taken} rates={rates} swipes />
         </section>
       )}
       {who.can.includes("villa-bookings") && (

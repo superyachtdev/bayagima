@@ -397,6 +397,57 @@
 .adm .easy .nights__do input {
   width: 150px;
 }
+/* Months side by side, to swipe through, with the arrows on both sides of the month's name. */
+.adm .easy .nights-form {
+  position: relative;
+}
+.nights-form > fieldset {
+  min-width: 0;
+}
+.nights--swipe {
+  display: flex;
+  gap: 0;
+  margin: 14px -8px 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.nights--swipe > div {
+  flex: 0 0 50%;
+  padding: 0 8px 4px;
+  scroll-snap-align: start;
+}
+.nights--swipe h3 {
+  margin: 0 0 8px;
+  line-height: 56px;
+  text-align: center;
+}
+.nights__turn button {
+  position: absolute;
+  top: 14px;
+  left: 0;
+}
+.adm .easy .nights__turn button {
+  width: 56px;
+  min-height: 56px;
+  padding: 0;
+}
+.nights__turn button + button {
+  right: 0;
+  left: auto;
+}
+.nights__turn button + button .icon {
+  transform: scaleX(-1);
+}
+.easy .nights__do {
+  margin-top: 14px;
+}
+@media (max-width: 700px) {
+  .nights--swipe > div {
+    flex-basis: 100%;
+  }
+}
 /* There is no menu at the bottom to stay clear of. */
 .easy .nights__do,
 .easy .nights-form > div {
