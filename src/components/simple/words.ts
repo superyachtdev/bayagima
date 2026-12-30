@@ -100,6 +100,16 @@ export const W = {
   newGuests: "New guests, start a new bill",
   tableBill: (table: string) => `Bill for ${table}`,
 
+  tabs: "Running tabs",
+  tabsButton: "Food and drinks by room",
+  tabsHelp: "Food and drinks that hotel guests have not paid yet. Tap a room to see what they ordered.",
+  noTabs: "No room has an open tab.",
+  searchTabs: "Search by room or guest",
+  noTabFound: "No open tab matches that.",
+  emptyTab: "Nothing ordered yet.",
+  tabTotal: "Total so far",
+  partPaid: (sum: string) => `They have paid some already. ${sum} is still to pay on their bill.`,
+
   takeOrder: "Take an order",
   takeOrderHelp: "For a room or an outside guest",
   nobodyHere: "Nobody is checked in, so no room can pay.",

@@ -95,6 +95,9 @@ export default async function SimplePage() {
                 <Big href="/staff/simple/orders" icon="orders" name={W.orders}>
                   {W.ordersCount(orders.open.length)}
                 </Big>
+                <Big href="/staff/simple/tabs" icon="bookings" name={W.tabs}>
+                  {W.tabsButton}
+                </Big>
                 <Big href="/staff/simple/tables" icon="money" name={W.outsideGuests}>
                   {W.tablesCount(tables.length)}
                 </Big>
