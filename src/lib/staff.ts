@@ -7,10 +7,11 @@ import {
   randomInt,
   timingSafeEqual,
 } from "node:crypto";
-import { and, eq, gt, lt, ne, notExists } from "drizzle-orm";
+import { and, eq, gt, gte, isNull, lt, ne, notExists } from "drizzle-orm";
 import type { Db } from "@/db";
-import { staff, staffGroups, staffLog, staffSessions } from "@/db/schema";
+import { shifts, staff, staffGroups, staffLog, staffSessions, team } from "@/db/schema";
 import { ALL_PERMISSIONS, complete, type Permission } from "@/lib/permissions";
+import { dayStart, startShift } from "@/lib/team";
 
 /**
  * Sign-in for the backend. A password we make up is long and random, so a fast hash is enough:
@@ -19,6 +20,7 @@ import { ALL_PERMISSIONS, complete, type Permission } from "@/lib/permissions";
  */
 export type StaffMember = {
   id: number;
+  /** The person who clocked in, on a login that people share. Everything they do is saved under it. */
   name: string;
   username: string;
   groupId: number | null;
@@ -29,6 +31,8 @@ export type StaffMember = {
   simple: boolean;
   /** The largest discount code they can make, in percent, or null for no limit of their own. */
   codeLimit: number | null;
+  /** The shift of the person who clocked in on this device. Only in simple mode. */
+  shiftId?: number;
 };
 const member = {
   id: staff.id,
@@ -145,10 +149,20 @@ export async function whoIs(
 ): Promise<StaffMember | null> {
   if (!token || !ownerPassword()) return null;
   const [person] = await db
-    .select(member)
+    .select({ ...member, shiftId: shifts.id, clockedIn: team.name })
     .from(staffSessions)
     .innerJoin(staff, eq(staff.id, staffSessions.staffId))
     .leftJoin(staffGroups, eq(staffGroups.id, staff.groupId))
+    // Nobody is clocked in once the shift ended, a new day began or the person left.
+    .leftJoin(
+      shifts,
+      and(
+        eq(shifts.id, staffSessions.shiftId),
+        isNull(shifts.endedAt),
+        gte(shifts.startedAt, dayStart(now)),
+      ),
+    )
+    .leftJoin(team, and(eq(team.id, shifts.personId), eq(team.active, true)))
     .where(
       and(
         eq(staffSessions.id, sessionId(token)),
@@ -156,7 +170,18 @@ export async function whoIs(
         eq(staff.active, true),
       ),
     );
-  return person ? withAccess(person) : null;
+  if (!person) return null;
+  const { shiftId, clockedIn, ...login } = person;
+  const who = withAccess(login);
+  return who.simple && shiftId && clockedIn ? { ...who, name: clockedIn, shiftId } : who;
+}
+
+/** Puts this browser in the hands of someone from the team. False if they don't work here. */
+export async function clockIn(db: Db, token: string, personId: number, now = new Date()) {
+  const shiftId = await startShift(db, personId, now);
+  if (!shiftId) return false;
+  await db.update(staffSessions).set({ shiftId }).where(eq(staffSessions.id, sessionId(token)));
+  return true;
 }
 
 export async function signOut(db: Db, token: string): Promise<void> {

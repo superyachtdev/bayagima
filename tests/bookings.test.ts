@@ -41,8 +41,10 @@ import {
   resetPassword,
   signIn,
   whoIs,
+  clockIn,
   writeGroup,
 } from "@/lib/staff";
+import { bringBack, endShift, hasTeam, removePerson, savePerson } from "@/lib/team";
 import { readRefundState, readStuckRefunds } from "@/lib/refunds";
 import { FakeStripe } from "./fake-stripe";
 import { plainPrices } from "./plain-prices";
@@ -577,6 +579,46 @@ describe("staff logins", () => {
     });
     expect(mayManage(cleaner, { can: ["repairs"], codeLimit: null })).toBe(true);
     expect(mayManage(cleaner, { can: ["repairs", "logins"], codeLimit: null })).toBe(false);
+  });
+
+  it("asks who clocks in on a shared login, and works under their name", async () => {
+    const at = (time: string) => new Date(`2027-03-05T${time}:00+05:30`);
+    const password = await addStaff(db, { name: "Front Desk", username: "desk", groupId: 2 });
+    const token = (await signIn(db, "desk", password!, at("08:00")))!;
+    const other = (await signIn(db, "desk", password!, at("08:00")))!;
+    const who = (time: string, t = token) => whoIs(db, t, at(time));
+    expect(await hasTeam(db)).toBe(false);
+
+    const nimal = (await savePerson(db, null, { name: "Nimal", position: "Waiter" }))!;
+    expect(await savePerson(db, null, { name: "nimal", position: "Chef" })).toBeNull();
+    expect(await hasTeam(db)).toBe(true);
+    expect((await who("08:00"))!.shiftId).toBeUndefined();
+    expect(await clockIn(db, token, 999, at("08:00"))).toBe(false);
+
+    await clockIn(db, token, nimal.id, at("08:00"));
+    const working = (await who("08:01"))!;
+    expect(working).toMatchObject({ name: "Nimal", username: "desk", group: "Front desk" });
+    expect((await who("08:01", other))!.name).toBe("Front Desk");
+    // A second device joins the same shift, and clocking out ends it on both.
+    await clockIn(db, other, nimal.id, at("09:00"));
+    expect((await who("09:01", other))!.shiftId).toBe(working.shiftId);
+    await endShift(db, working.shiftId!, at("17:00"));
+    expect((await who("17:01"))!.name).toBe("Front Desk");
+    expect((await who("17:01", other))!.shiftId).toBeUndefined();
+
+    // Someone who forgets to clock out is asked again after 4:00 the next morning.
+    await clockIn(db, token, nimal.id, at("20:00"));
+    const morning = (time: string) => new Date(`2027-03-06T${time}:00+05:30`);
+    expect((await whoIs(db, token, morning("03:59")))!.name).toBe("Nimal");
+    expect((await whoIs(db, token, morning("04:00")))!.name).toBe("Front Desk");
+
+    // Someone who quits is off the list at once, and can come back.
+    await removePerson(db, nimal.id, at("21:00"));
+    expect((await who("21:01"))!.shiftId).toBeUndefined();
+    expect(await clockIn(db, token, nimal.id, at("21:01"))).toBe(false);
+    expect(await bringBack(db, nimal.id)).toMatchObject({ name: "Nimal", active: true });
+    await removePerson(db, nimal.id);
+    await removeStaff(db, working.id);
   });
 
   it("keeps managers to discount codes of 10%, but not the owner", async () => {

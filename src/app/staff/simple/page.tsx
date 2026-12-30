@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAnyone } from "../session";
+import { clockOut } from "../team-actions";
 import { Big, EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
 import { Icon } from "@/components/staff/icon";
@@ -62,11 +63,20 @@ export default async function SimplePage() {
       title={W.hello(who.name)}
       about={who.can.length > 0 ? W.whatNow : undefined}
       beside={
-        may("bookings") && (
-          <Link href="/staff/calendar" prefetch={false} className="as-button easy__calendar">
-            <Icon name="calendar" /> {W.seeCalendar}
-          </Link>
-        )
+        <div className="easy__beside">
+          {may("bookings") && (
+            <Link href="/staff/calendar" prefetch={false} className="as-button easy__calendar">
+              <Icon name="calendar" /> {W.seeCalendar}
+            </Link>
+          )}
+          {who.shiftId && (
+            <form action={clockOut}>
+              <button className="plain">
+                <Icon name="leave" /> {W.clockOut}
+              </button>
+            </form>
+          )}
+        </div>
       }
     >
       {who.can.length === 0 && <p className="bad">{W.nothingAllowed}</p>}

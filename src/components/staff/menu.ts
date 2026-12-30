@@ -65,6 +65,13 @@ export const MENU: { name: string; pages: Page[] }[] = [
     ],
   },
   {
+    name: "Staff",
+    pages: [
+      { href: "/staff/roster", name: "Staff roster", icon: "roster", needs: "team" },
+      { href: "/staff/team", name: "Manage staff", icon: "team", needs: "team" },
+    ],
+  },
+  {
     name: "Setup",
     pages: [
       { href: "/staff/settings", name: "Settings", icon: "settings", needs: "settings" },
