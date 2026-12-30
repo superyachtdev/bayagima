@@ -24,16 +24,21 @@ type Props = {
   outside: boolean;
   /** Start with the menu, for the table with this bill. */
   tab?: string;
+  /** Start with where it goes, for the guest with this booking. */
+  room?: string;
 };
 type Step = "room" | "table" | "place" | "items" | "check";
 type Place = "room" | "pool" | "other";
 
 /** An order in four screens: who pays, where it goes, what they want, and reading it back. */
-export function OrderSteps({ stays, tables, groups, rate, outside, tab }: Props) {
+export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: Props) {
   const more = tables.find((t) => t.id === tab);
-  const [step, setStep] = useState<Step>(more ? "items" : outside ? "table" : "room");
+  const guest = stays.find((s) => s.id === room);
+  const [step, setStep] = useState<Step>(
+    more ? "items" : guest ? "place" : outside ? "table" : "room",
+  );
   const [payer, setPayer] = useState<Payer | null>(
-    more ? { table: more.name, tab: more.id } : null,
+    more ? { table: more.name, tab: more.id } : guest ? { stay: guest } : null,
   );
   const [table, setTable] = useState("");
   // The order has its number before it is sent, so sending it twice makes one order.

@@ -45,6 +45,7 @@ export default async function OrderPage({ searchParams }: PageProps<"/staff/simp
           tables={tables.map(({ table, owed }) => ({ id: table.id, name: table.name, owed }))}
           rate={rate}
           outside={query.for === "outside"}
+          room={typeof query.room === "string" ? query.room : undefined}
           tab={typeof query.tab === "string" ? query.tab : undefined}
         />
       )}

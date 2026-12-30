@@ -85,6 +85,7 @@ import { saveRoomType } from "@/lib/rate-store";
 import { inRupees, rupees } from "@/lib/rupees";
 import { openTable, openTables, paidTables, readOpenBills, readTable, readTableBill } from "@/lib/tables";
 import { readPaid } from "@/app/staff/payment";
+import { openTabs, readTabs } from "@/lib/running-tabs";
 import { taxesInside } from "@/lib/taxes";
 import { readIncome } from "@/lib/income";
 import { incomeAsCsv } from "@/lib/report-csv";
@@ -609,6 +610,27 @@ describe("tables and rupees", () => {
     const { arriving, leaving, owing } = await readDay(db, FIRST);
     expect([...arriving, ...leaving, ...owing]).toEqual([]);
     expect(await readLooseEnds(db, SECOND)).toEqual([]);
+  });
+
+  it("shows what a room ordered as a running tab, until it is paid", async () => {
+    const id = await arrived();
+    await table();
+    expect(await openTabs(db, RATE, NOW)).toEqual([]);
+    await order(id, "o1");
+    await order(id, "o2");
+    await cancelLine(db, "o2", 0, "W", NOW);
+    await addCharge(db, { bookingId: id, bill: 1, kind: "tours", what: "Safari", cents: 5000, who: "D" }, NOW);
+    await addCharge(db, { bookingId: id, bill: 2, kind: "drinks", what: "Wine", cents: 1000, who: "D" }, NOW);
+    const open = await openTabs(db, RATE, NOW);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ booking: { id }, cents: 1834, lkr: 550000 });
+    expect(open[0].lines.map((l) => l.what)).toEqual(["Rice × 2", "Wine"]);
+    for (const bill of await billsOf(id)) {
+      const p = { bookingId: id, bill: bill.number, method: "card machine" as const, who: "W" };
+      if (bill.owedCents) await takePayment(db, { ...p, cents: bill.owedCents }, NOW);
+    }
+    expect(await openTabs(db, RATE, NOW)).toEqual([]);
+    expect(await readTabs(db, RATE, NOW)).toMatchObject([{ cents: 1834, owedCents: 0 }]);
   });
 
   it("closes with the payment, keeps that rate, and counts in the report", async () => {

@@ -200,7 +200,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Emails | Emails around a stay, and news to people who agreed |
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
 | Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
-| Orders | Food and drinks. Staff order on a phone, and the kitchen and the bar see it. It goes on the room bill, or on the bill of a table for outside guests |
+| Orders | Food and drinks. Staff order on a phone, and the kitchen and the bar see it. It goes on the room bill, or on the bill of a table for outside guests. Running tabs in simple mode lists what each room has ordered and not paid |
 | Repairs | Faults, with a photo |
 | Rooms | Room types, rooms and the opening date |
 | Rates | Peak, off-peak and own prices, longer stays, terms |
