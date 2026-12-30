@@ -201,6 +201,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | A booking | Check-in with passport details, the bill and its extras, split bills, payments, check-out, invoices |
 | Housekeeping | Which rooms are dirty, clean or checked, and who cleans them. Made for a phone |
 | Orders | Food and drinks. Staff order on a phone, and the kitchen and the bar see it. It goes on the room bill, or on the bill of a table for outside guests. Running tabs in simple mode lists what each room has ordered and not paid |
+| Hotel stock, Villa stock | Ingredients, recipes, deliveries, waste, counts and a shopping list, for each on its own |
 | Repairs | Faults, with a photo |
 | Rooms | Room types, rooms and the opening date |
 | Rates | Peak, off-peak and own prices, longer stays, terms |
@@ -226,6 +227,7 @@ How it fits together:
 - The books are in dollars. The menu is in rupees, and every bill shows both with one rate. It comes online every morning at four Sri Lanka time, from Frankfurter or else ExchangeRate-API. When both are down the last rate stays, and a big jump needs both to agree (`src/lib/exchange-rate.ts`). A payment stores its rate, so a paid bill never changes (`src/lib/rupees.ts`).
 - Outside guests accept their bill on an iPad at `/outsideguest-tab` before staff take the money (`src/lib/customer-screen.ts`). Staff set the iPad up once: open that address on it, sign in and press “Use this iPad for customers”. Without an iPad, payments work as before.
 - An outside guest has no room. Their table is a booking with the status `walk-in`, so bills, payments and reports work the same (`src/lib/tables.ts`).
+- Every dish and drink has a recipe. An order takes its ingredients out of the hotel’s stock in the same step that puts it on the bill, and cancelling brings them back, or counts them as waste if they were made (`src/lib/stock.ts`). Low stock only warns, it never stops an order. The villa has its own stock and recipes, and its staff write down what they made or used. The ingredients, amounts and recipes are examples, from `drizzle/0018_stock.sql`.
 - Staff only take the card machine. Cash and bank transfers from before stay readable.
 - Closing a day stores its report. Whatever is added later counts for the next day, so a closed day never changes (`src/lib/day-close.ts`).
 

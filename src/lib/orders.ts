@@ -4,6 +4,7 @@ import type { Db } from "@/db";
 import { bookings, charges, guests, menuItems, orderItems, orders } from "@/db/schema";
 import { addUp, businessDay, isUnlocked, running, takeOff } from "./bills";
 import { todayInSriLanka } from "./dates";
+import { bringBack, takeForOrder } from "./stock";
 
 /** Food and drinks for guests in the house and at tables. What they order is on their bill at once. */
 
@@ -21,6 +22,8 @@ export const readMenu = (db: Db) =>
 type NewOrder = Omit<typeof orders.$inferInsert, "at">;
 export type NewLine = Pick<OrderItem, "name" | "kind" | "cents" | "count"> & {
   lkr?: number;
+  /** Its number on the menu, to take what its recipe says out of the stock. */
+  item?: number;
 };
 
 /**
@@ -65,6 +68,7 @@ export async function placeOrder(
       )
       .onConflictDoNothing(),
     addUp(db, bookingId),
+    ...takeForOrder(db, id, items, who, isMine, now),
   ]);
   const [sent] = await db
     .select({ id: orders.id })
@@ -94,7 +98,10 @@ export async function moveOrder(
   return moved.length > 0;
 }
 
-/** Cancels one line and takes it off the bill. False if an invoice has locked the bill. */
+/**
+ * Cancels one line and takes it off the bill. Its ingredients go back in the stock, or count as
+ * waste if it was made already. False if an invoice has locked the bill.
+ */
 export async function cancelLine(
   db: Db,
   orderId: string,
@@ -108,19 +115,17 @@ export async function cancelLine(
     .where(eq(charges.orderLine, `${orderId}:${line}`));
   if (!charge) return false;
   await takeOff(db, charge, who, now);
-  // It may also have been taken off the bill before, on the booking's page.
-  const cancelled = await db
-    .update(orderItems)
-    .set({ status: "cancelled" })
-    .where(
-      and(
-        eq(orderItems.orderId, orderId),
-        eq(orderItems.line, line),
-        sql`exists (select 1 from ${charges} where ${charges.takesOffId} = ${charge.id})`,
-      ),
-    )
-    .returning({ line: orderItems.line });
-  return cancelled.length > 0;
+  // It may also have been taken off the bill before, on the booking’s page.
+  const isOff = sql`exists (select 1 from ${charges} where ${charges.takesOffId} = ${charge.id})`;
+  const results = await db.batch([
+    ...bringBack(db, orderId, line, who, isOff, now),
+    db
+      .update(orderItems)
+      .set({ status: "cancelled" })
+      .where(and(eq(orderItems.orderId, orderId), eq(orderItems.line, line), isOff))
+      .returning({ line: orderItems.line }),
+  ]);
+  return results[3].length > 0;
 }
 
 /** Orders that someone still waits for, oldest first, and the latest that are done. */

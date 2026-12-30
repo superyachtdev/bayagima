@@ -596,6 +596,77 @@ export const orderItems = sqliteTable(
   (t) => [primaryKey({ columns: [t.orderId, t.line] }), index("order_items_status").on(t.status)],
 );
 
+// ---------------------------------------------------------------- stock
+
+/**
+ * What the kitchen and the bar keep on the shelf. The hotel and the villa each have their own, and
+ * nothing moves between them by itself. Every amount of stock is in thousandths of the
+ * unit, so 50 ml is 50000 and a quarter of a lime is 250. The unit never changes.
+ */
+export const ingredients = sqliteTable("ingredients", {
+  id: integer().primaryKey(),
+  propertyId: text()
+    .notNull()
+    .references(() => properties.id),
+  name: text().notNull(),
+  /** Whose shelf it is on. Both can use it. */
+  kind: text({ enum: ["food", "drinks"] }).notNull(),
+  unit: text({ enum: ["g", "ml", "piece"] }).notNull(),
+  /** How it is bought, such as "bottle", and how much is in one. Empty and 0 without a pack. */
+  pack: text().notNull().default(""),
+  packSize: integer().notNull().default(0),
+  /** Below this it is on the shopping list. 0 means never. */
+  low: integer().notNull().default(0),
+  /** The sum of its `stock_moves`. Less than nothing when more was sold than anyone entered. */
+  stock: integer().notNull().default(0),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/** What goes into one of something on the menu, from the hotel's stock and from the villa's. */
+export const recipeLines = sqliteTable(
+  "recipe_lines",
+  {
+    menuItemId: integer()
+      .notNull()
+      .references(() => menuItems.id),
+    ingredientId: integer()
+      .notNull()
+      .references(() => ingredients.id),
+    amount: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.menuItemId, t.ingredientId] }),
+    check("recipe_lines_amount", sql`${t.amount} > 0`),
+  ],
+);
+
+/**
+ * Everything that came in and went out. Rows are never changed. An order takes out what its recipes
+ * say at that moment. Cancelling it brings that back, and what was made already goes out again as
+ * waste. The villa has no orders, so its staff write down what they used. A count writes down the difference from what we expected.
+ */
+export const stockMoves = sqliteTable(
+  "stock_moves",
+  {
+    id: integer().primaryKey(),
+    ingredientId: integer()
+      .notNull()
+      .references(() => ingredients.id),
+    at: time().notNull(),
+    who: text().notNull(),
+    kind: text({ enum: ["order", "back", "used", "delivery", "waste", "count"] }).notNull(),
+    amount: integer().notNull(),
+    note: text().notNull(),
+    /** "order:line", or a number made up by the form. Sending it twice counts once. */
+    ref: text().notNull(),
+  },
+  (t) => [
+    unique().on(t.ref, t.kind, t.ingredientId),
+    index("stock_moves_ingredient").on(t.ingredientId),
+    index("stock_moves_kind_at").on(t.kind, t.at),
+  ],
+);
+
 // ---------------------------------------------------------------- news and offers
 
 /**

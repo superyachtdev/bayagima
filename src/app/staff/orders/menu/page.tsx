@@ -6,9 +6,11 @@ import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { NoRate } from "@/components/staff/no-rate";
 import { ResultForm } from "@/components/staff/result-form";
+import { Left } from "@/components/stock/left";
 import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
 import { readMenu, type MenuItem } from "@/lib/orders";
+import { readPortions } from "@/lib/stock";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
 
@@ -18,7 +20,11 @@ export default async function MenuPage() {
   const who = await requireStaff("orders");
   const mayChange = who.can.includes("menu");
   const db = getDb();
-  const [menu, { rupees: rate }] = await Promise.all([readMenu(db), readSettings(db)]);
+  const [menu, { rupees: rate }, portions] = await Promise.all([
+    readMenu(db),
+    readSettings(db),
+    readPortions(db),
+  ]);
   const both = (lkr: number) =>
     rate ? `${rupees(lkr)} (${money(fromRupees(lkr, rate), "usd")})` : rupees(lkr);
 
@@ -27,6 +33,11 @@ export default async function MenuPage() {
       <Bar who={who} here="/staff/orders" />
       <main>
         <Head title="Menu" about="What guests can order.">
+          {who.can.includes("hotel-stock") && (
+            <Link href="/staff/stock/hotel/recipes" className="as-button plain">
+              Recipes
+            </Link>
+          )}
           <Link href="/staff/orders" className="as-button plain">
             Back to the orders
           </Link>
@@ -43,6 +54,7 @@ export default async function MenuPage() {
                     <span>
                       <b>{item.name}</b>, {both(item.lkr)}
                       {item.soldOut && <b className="warn"> Sold out</b>}
+                      {!item.soldOut && <Left left={portions.get(item.id)} />}
                       {item.about && (
                         <>
                           <br />

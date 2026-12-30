@@ -4,11 +4,20 @@ import { useState } from "react";
 import { sendOrder } from "@/app/staff/order-actions";
 import { Icon } from "@/components/staff/icon";
 import { ResultForm } from "@/components/staff/result-form";
+import { Left } from "@/components/stock/left";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
 import { W } from "./words";
 
-type Item = { id: number; name: string; about: string; lkr: number; soldOut: boolean };
+type Item = {
+  id: number;
+  name: string;
+  about: string;
+  lkr: number;
+  soldOut: boolean;
+  /** How many the stock is enough for, if it has a recipe. */
+  left?: number;
+};
 type Stay = { id: string; room: string; name: string; allergies: string | null };
 /** A table with an open bill. */
 type Tab = { id: string; name: string; owed: string };
@@ -217,6 +226,7 @@ export function OrderSteps({ stays, tables, groups, rate, outside, tab, room }: 
                         {rupees(item.lkr)}
                         {item.about && `, ${item.about}`}
                       </small>
+                      <Left left={item.left} />
                     </span>
                     {item.soldOut ? (
                       <span>{W.soldOut}</span>

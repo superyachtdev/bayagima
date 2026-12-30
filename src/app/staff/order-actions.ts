@@ -48,7 +48,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
     if (count.data === 0) continue;
     if (item.soldOut) return no(`${item.name} has just sold out.`);
     const { name, kind, lkr } = item;
-    lines.push({ name, kind, lkr, cents: fromRupees(lkr, rate), count: count.data });
+    lines.push({ item: item.id, name, kind, lkr, cents: fromRupees(lkr, rate), count: count.data });
   }
   if (lines.length === 0) return no("Please choose something from the menu.");
 

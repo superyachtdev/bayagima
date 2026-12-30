@@ -62,6 +62,13 @@ const LIST = {
   orders: { area: "Service", name: "Take and serve food and drink orders, and take payment from outside guests" },
   menu: { area: "Service", name: "Change the menu and its prices", needs: "orders" },
 
+  "hotel-stock": { area: "Stock", name: "See the hotel’s stock, and enter deliveries, waste and counts" },
+  "villa-stock": {
+    area: "Stock",
+    name: "See the villa’s stock, and enter what was used, deliveries, waste and counts",
+  },
+  recipes: { area: "Stock", name: "Change ingredients and recipes, for each stock they can see" },
+
   "hotel-rates": { area: "Rooms and sales", name: "Change hotel rates and booking terms" },
   discounts: { area: "Rooms and sales", name: "Make and stop discount codes, hotel and villa" },
   rooms: { area: "Rooms and sales", name: "Change rooms, room types and the opening date" },

@@ -127,6 +127,13 @@
       "when": 1798606591836,
       "tag": "0017_customer_screen",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798620903194,
+      "tag": "0018_stock",
+      "breakpoints": true
     }
   ]
 }

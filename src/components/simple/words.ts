@@ -177,6 +177,52 @@ export const W = {
   cancelLine: (what: string) => `Cancel ${what}`,
   justDone: "Just done",
 
+  stock: "Stock",
+  stockOf: { hotel: "Hotel stock", villa: "Villa stock" },
+  stockButton: (n: number) => (n > 0 ? `${n} to buy` : "Nothing to buy"),
+  jobs: {
+    dishes: {
+      name: "Food and drinks made",
+      button: "Takes the ingredients out for you",
+      help: "Fill in how many you made. Leave the rest empty.",
+    },
+    used: {
+      name: "Ingredients used",
+      button: "Such as breakfast or a barbecue",
+      help: "Fill in what you used. Leave the rest empty.",
+    },
+    delivery: {
+      name: "Something was delivered",
+      button: "Add it to the stock",
+      help: "Fill in what came in. Leave the rest empty.",
+    },
+    waste: {
+      name: "Something was thrown away",
+      button: "Broken, spilled or gone bad",
+      help: "Fill in what was thrown away. Leave the rest empty.",
+    },
+    count: {
+      name: "Count the stock",
+      button: "Write down what is really there",
+      help: "Count it and fill in what is there. Fill in 0 if there is none. Leave out what you did not count.",
+    },
+  },
+  onePack: (pack: string, amount: string, pieces: boolean) =>
+    `1 ${pack} is ${amount}${pieces ? " pieces" : ""}`,
+  pieces: "pieces",
+  made: "made",
+  searchStock: "Search",
+  nothingFound: "Nothing matches that.",
+  stockNote: "Note, if you like",
+  save: "Save",
+  toBuy: "To buy",
+  nothingToBuy: "Nothing is running low.",
+  countIt: "Please count it",
+  stillHave: (amount: string) => `${amount} left`,
+  allStock: "See everything in stock",
+  noneLeft: "The stock says there is none left",
+  fewLeft: (n: number) => `About ${n} left`,
+
   cleaning: "Rooms to clean",
   cleaningCount: (n: number) => (n > 0 ? s(n, "room", "rooms") : "All clean"),
   yourRooms: "Your rooms",

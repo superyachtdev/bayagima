@@ -563,7 +563,7 @@ describe("staff logins", () => {
     expect(groups[1].can).toContain("payments");
     expect(groups[1].can).not.toContain("hotel-refunds");
     expect(groups[2].can).toEqual(["housekeeping", "repairs"]);
-    expect(groups[3].can).toEqual(["orders"]);
+    expect(groups[3].can).toEqual(["orders", "hotel-stock"]);
     // Everything in them is a real permission, with what it needs.
     for (const g of groups) expect(complete(g.can)).toEqual(g.can);
 
