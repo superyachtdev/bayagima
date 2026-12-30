@@ -5,7 +5,7 @@
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable
 
-# Browsers keep these for a year, so a changed film needs a new name (villa-3).
+# Browsers keep these for a year, so a changed film needs a new name (villa-4).
 /film/*
   Cache-Control: public,max-age=31536000,immutable
 
