@@ -158,6 +158,16 @@ export default async function SimplePage() {
           </div>
         </section>
       )}
+      {who.personId && (
+        <section>
+          <h2>{W.forYou}</h2>
+          <div className="bigs">
+            <Big href="/staff/simple/shifts" icon="roster" name={W.myShifts}>
+              {W.myShiftsHelp}
+            </Big>
+          </div>
+        </section>
+      )}
       {others.length > 0 && (
         <details className="easy__more">
           <summary>{W.otherJobs}</summary>

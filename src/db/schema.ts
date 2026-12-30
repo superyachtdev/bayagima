@@ -314,6 +314,8 @@ export const team = sqliteTable("team", {
   id: integer().primaryKey(),
   name: text().notNull(),
   position: text().notNull(),
+  /** They use an iPad, so they are in the list there. For others the roster counts as their hours. */
+  clocksIn: integer({ mode: "boolean" }).notNull().default(true),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
 
@@ -329,6 +331,41 @@ export const shifts = sqliteTable(
     endedAt: time(),
   },
   (t) => [index("shifts_person").on(t.personId, t.startedAt)],
+);
+
+/** The plan: who works when, as times in Sri Lanka. One row for each person and day. */
+export const roster = sqliteTable(
+  "roster",
+  {
+    personId: integer()
+      .notNull()
+      .references(() => team.id),
+    day: text().notNull(),
+    /** Like "07:00". When `until` is not later than `from`, the shift ends the next morning. */
+    from: text().notNull(),
+    until: text().notNull(),
+    /** They can't come. The row stays, so that everyone sees who was meant to work. */
+    sick: integer({ mode: "boolean" }).notNull().default(false),
+    /** The sick person whose shift this was. */
+    coversId: integer().references(() => team.id),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.personId] })],
+);
+
+/**
+ * What someone earns in a month, in rupee cents, from a day on until the next row. A new salary is
+ * a new row, so earlier months stay as they were. 0 means that they stopped working here.
+ */
+export const salaries = sqliteTable(
+  "salaries",
+  {
+    personId: integer()
+      .notNull()
+      .references(() => team.id),
+    fromDay: text().notNull(),
+    lkr: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personId, t.fromDay] })],
 );
 
 /** Browsers that are signed in. Only a hash of what the browser holds is kept. */

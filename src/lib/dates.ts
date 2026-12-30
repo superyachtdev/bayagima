@@ -32,6 +32,16 @@ export function todayInSriLanka(now = new Date()): Day {
 export const formatTime = (at: Date): string =>
   at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
 
+/** The time of day in Sri Lanka, such as "16:34". */
+export const timeInSriLanka = (at: Date): string =>
+  at.toLocaleTimeString("en-GB", { timeZone: "Asia/Colombo", hour: "2-digit", minute: "2-digit" });
+
+/** The other way round: a day and a time in Sri Lanka as a moment. */
+export const momentInSriLanka = (day: Day, time: string): Date => new Date(`${day}T${time}:00+05:30`);
+
+/** The Monday of the week that a day is in. */
+export const mondayOf = (day: Day): Day => addDays(day, -((new Date(day).getUTCDay() + 6) % 7));
+
 /** The month `offset` months after the one `from` falls in. */
 export function monthAt(from: Day, offset: number) {
   const year = Number(from.slice(0, 4));

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { requireStaff } from "../session";
-import { bringBackTeamMember, removeTeamMember, saveTeamMember } from "../team-actions";
+import { bringBackTeamMember, removeTeamMember, saveSalary, saveTeamMember } from "../team-actions";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { formatTime } from "@/lib/dates";
+import { formatDay, formatTime, todayInSriLanka } from "@/lib/dates";
+import { rupees } from "@/lib/rupees";
+import { readSalaries } from "@/lib/salaries";
 import { readAtWork, readTeam, type Person } from "@/lib/team";
 
 export const metadata: Metadata = { title: "Manage staff" };
@@ -16,7 +18,13 @@ const USUAL = ["Manager", "Front desk", "Waiter", "Bartender", "Chef", "Housekee
 export default async function TeamPage() {
   const who = await requireStaff("team");
   const db = getDb();
-  const [everyone, atWork] = await Promise.all([readTeam(db), readAtWork(db)]);
+  const today = todayInSriLanka();
+  const seesPay = who.can.includes("salaries");
+  const [everyone, atWork, pay] = await Promise.all([
+    readTeam(db),
+    readAtWork(db),
+    seesPay ? readSalaries(db, today) : null,
+  ]);
   const people = everyone.filter((p) => p.active);
   const left = everyone.filter((p) => !p.active);
   const positions = [...new Set([...people.map((p) => p.position), ...USUAL])];
@@ -27,7 +35,7 @@ export default async function TeamPage() {
       <main>
         <Head
           title="Manage staff"
-          about="These names are in the list when someone clocks in on a shared iPad."
+          about="Everyone who works here. Those who use an iPad are in its list when they clock in."
         />
         <datalist id="positions">
           {positions.map((p) => (
@@ -40,6 +48,12 @@ export default async function TeamPage() {
           {/* A new key empties the form once they are on the list. */}
           <ResultForm action={saveTeamMember} className="row" key={everyone.length}>
             <Fields />
+            {seesPay && (
+              <label>
+                Salary a month, in rupees
+                <input name="salary" inputMode="decimal" autoComplete="off" placeholder="Can wait" />
+              </label>
+            )}
             <button>Add</button>
           </ResultForm>
         </section>
@@ -54,6 +68,18 @@ export default async function TeamPage() {
               <li key={p.id}>
                 <span>
                   <b>{p.name}</b> ({p.position})
+                  {pay && (
+                    <>
+                      <br />
+                      {pay.has(p.id) ? `${rupees(pay.get(p.id)!.lkr)} a month` : "No salary yet"}
+                    </>
+                  )}
+                  {!p.clocksIn && (
+                    <>
+                      <br />
+                      <small>Doesn’t clock in</small>
+                    </>
+                  )}
                   {atWork.has(p.id) && (
                     <>
                       <br />
@@ -70,6 +96,48 @@ export default async function TeamPage() {
                       <button>Save</button>
                     </ResultForm>
                   </details>
+                  {pay && (
+                    <details>
+                      <summary>Salary</summary>
+                      <ResultForm action={saveSalary}>
+                        <input type="hidden" name="id" value={p.id} />
+                        {pay.has(p.id) && (
+                          <p>
+                            Since{" "}
+                            {formatDay(pay.get(p.id)!.fromDay, {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                            . Earlier months keep the old salary.
+                          </p>
+                        )}
+                        <label>
+                          Salary a month, in rupees
+                          <input
+                            name="salary"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            required
+                            defaultValue={
+                              pay.has(p.id) ? (pay.get(p.id)!.lkr / 100).toLocaleString("en") : ""
+                            }
+                          />
+                        </label>
+                        <label>
+                          From
+                          <input
+                            name="from"
+                            type="date"
+                            required
+                            max={today}
+                            defaultValue={`${today.slice(0, 7)}-01`}
+                          />
+                        </label>
+                        <button>Save salary</button>
+                      </ResultForm>
+                    </details>
+                  )}
                   <ResultForm action={removeTeamMember}>
                     <input type="hidden" name="id" value={p.id} />
                     <button className="plain">Remove</button>
@@ -121,6 +189,10 @@ const Fields = ({ person }: { person?: Person }) => (
         list="positions"
         defaultValue={person?.position}
       />
+    </label>
+    <label className="tick">
+      <input type="checkbox" name="clocksIn" defaultChecked={person?.clocksIn ?? true} />
+      Clocks in on the iPad
     </label>
   </>
 );
