@@ -77,7 +77,7 @@ Guests are sent to Airbnb until all of this is done. The Bookings page of the ba
    - `OWNER_PASSWORD`: at least 16 characters. It is the password of the user `owner` at `/staff`.
    - `STRIPE_SECRET_KEY`: from Stripe, under Developers, API keys. Start with the test key.
    - `STRIPE_PUBLISHABLE_KEY`: from the same page. It starts with `pk_`, and guests' browsers get to see it. It must be of the same mode, test or live, as the secret key.
-2. In Stripe, under Developers, Webhooks, add an endpoint with the site's address followed by `/stripe`. Choose the events `checkout.session.completed`, `checkout.session.expired` and `payment_intent.canceled`. Save its signing secret in Cloudflare as `STRIPE_WEBHOOK_SECRET`.
+2. In Stripe, under Developers, Webhooks, add an endpoint with the site's address followed by `/stripe`. Choose the events `checkout.session.completed`, `checkout.session.expired` and `payment_intent.canceled`, and the three under [Disputed payments](#disputed-payments). Save its signing secret in Cloudflare as `STRIPE_WEBHOOK_SECRET`.
 3. In the backend, under Rates, check the prices and the cancellation terms, then turn on "Take bookings on the website".
 
 With the test key, pay with card number 4242 4242 4242 4242. For real payments, replace all three Stripe values with the live ones. Live mode needs its own webhook endpoint.
@@ -125,6 +125,42 @@ When a guest has paid, for the villa or a hotel room, the site sends them a conf
 Until the domain is verified, Resend only delivers from `onboarding@resend.dev` to the address of your own Resend account. That is enough to try the notices to us.
 
 An email that fails is noted in `booking_emails` and tried again for three days, every quarter of an hour and whenever someone opens the villa's Reserve page, a booking or the villa's bookings page. That page also lists what has not gone out. A guest who cancels online gets an email too, and so do we. Bookings that staff add themselves, and those that staff cancel, send none (`src/lib/booking-emails.ts`).
+
+### Messages from guests
+
+Staff read and answer everything under Guests, Messages. Each way in is off until it is set up.
+
+- **The booking page:** turn it on under Guests, Messages, Setup. The guest sees the answer on that page, and gets it by email.
+- **Our mailbox at Spacemail:** save the full address as `SPACEMAIL_USER` (usually `contact@bayagima.com`) and its password as the secret `SPACEMAIL_PASSWORD` in Cloudflare. Addresses that are only an alias of that mailbox, such as `reservations@`, come along. Another mailbox does not.
+  - We look every five minutes and when someone opens Messages (`src/lib/mailbox.ts`). Folders are opened read-only, so nothing gets marked, moved or deleted, and mail programs go on as before.
+  - It starts with new emails. Newsletters, automatic answers, our own notices and everything from Airbnb stay out.
+  - Answers leave through Resend, and a copy goes into the mailbox's Sent folder. An answer that someone sends from a mail program shows in Messages too.
+- **WhatsApp:** at Meta, make a business app with WhatsApp and add the number. Save `WHATSAPP_TOKEN` (a permanent one), `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_VERIFY`, which is any long word you make up. As the webhook enter the site's address followed by `/messages/whatsapp` and that word, and subscribe to `messages`. A number that is used here can't stay in the normal WhatsApp app, unless one of Meta's partners connects both.
+
+The AI only drafts and translates. It never sees a guest's email, phone number or passport from the booking, though it does see what they wrote.
+
+### Booking sites
+
+Sites such as Booking.com are reached through [Channex](https://channex.io), under Rates, Booking sites. The villa never goes there. This part has only been tested with an imitation of Channex.
+
+1. Ask Channex if they take a single hotel with its own system. They usually sell to software makers.
+2. There, make the hotel, one room type for each of ours, and for each site its own rate for each room type. Connect the sites.
+3. Save `CHANNEX_KEY` as a secret and `CHANNEX_URL` as Channex gives it, up to and including `/api/v1`. Use their test system first.
+4. Copy the ids of the hotel, the rooms and the rates into Rates, Booking sites, and turn it on.
+
+Every five minutes we take in new, changed and cancelled bookings, and send free rooms and prices that changed. Between two looks a room can still be sold twice. What the system can't do by itself shows on Today. The commission is on the site's page under Agents and companies.
+
+### Disputed payments
+
+In Stripe, add the events `charge.dispute.created`, `charge.dispute.updated` and `charge.dispute.closed` to the webhook. A dispute then shows on Today or the villa's bookings page, with a page of proof to save as a PDF and add to the answer in Stripe.
+
+### The staff phone app
+
+The backend can stand on a phone's home screen (Help and phone app in the menu). Notes are empty knocks, and the phone then asks us what is new, so no guest details pass through Google or Apple.
+
+### Other languages and ads
+
+Under Settings, Languages and ads. The AI translates the texts of the public pages, and staff correct them. Texts that only appear after pressing something can stay in English. The tags of Google and Meta load only after a visitor says yes. In Google Analytics, turn off "Page changes based on browser history events", because we count pages ourselves and leave out the private address of a booking.
 
 ### Hotel emails around a stay, offers and news
 

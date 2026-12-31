@@ -205,7 +205,7 @@ function Counting({ googleTag, metaPixel }: Settings) {
     setAnswer(said);
   };
   return (
-    <aside className="ask" aria-label="Counting visits">
+    <aside className="consent" aria-label="Counting visits">
       <p>
         May we use cookies to see which of our ads bring people here? The website works the same
         either way. <a href="/privacy">Privacy</a>

@@ -2036,7 +2036,7 @@ figcaption {
   cursor: pointer;
   font-size: 16px;
 }
-.ask {
+.consent {
   position: fixed;
   inset: auto 20px 20px;
   z-index: 60;
@@ -2046,14 +2046,14 @@ figcaption {
   box-shadow: 0 8px 40px rgb(20 40 33 / 22%);
   font-size: 15px;
 }
-.ask p {
+.consent p {
   margin: 0 0 14px;
 }
-.ask div {
+.consent div {
   display: flex;
   gap: 10px;
 }
-.ask button {
+.consent button {
   min-height: 44px;
   padding: 0 22px;
   border: 1px solid var(--brand);
@@ -2062,9 +2062,22 @@ figcaption {
   font: inherit;
   cursor: pointer;
 }
-.ask button:hover {
+.consent button:hover {
   background: var(--brand);
   color: #fff;
+}
+/* On a phone it stays clear of the WhatsApp button, and the header makes room for the two letters. */
+@media (max-width: 600px) {
+  .consent {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .top__end:has(#languages > *) {
+    gap: 6px;
+  }
+  .top__end:has(#languages > *) .go {
+    padding: 10px 12px;
+    letter-spacing: 0.04em;
+  }
 }
 .pick__else {
   color: var(--muted);
