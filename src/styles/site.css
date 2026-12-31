@@ -1903,3 +1903,32 @@ figcaption {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- the booking page while a guest is in the house */
+.booked__ask {
+  max-width: 62ch;
+  margin-top: 20px;
+}
+.booked__ask div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.booked__ask button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.booked__ask button:hover {
+  border-color: var(--brand);
+}
+.booked .booked__bill div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}

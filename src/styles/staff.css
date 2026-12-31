@@ -1881,3 +1881,20 @@
 .adm .list li:has(> select) {
   flex-wrap: nowrap;
 }
+
+/* ---------- what guests ask for, on Today */
+.adm .wish {
+  margin-top: 8px;
+}
+
+/* ---------- papers of a booking */
+.adm .thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+}
+.adm .thumbs .photo {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+}

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { bookingEmails, bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
+import { bookingEmails, bookingNights, bookings, guests, photos, rooms, roomTypes, stayGuests } from "@/db/schema";
 import { isOwing, isUnlocked, owedOf } from "./bills";
 import { newReference, readBooking, saveBooking, type Booking } from "./bookings";
 import { addDays, formatDay, nightsBetween, type Block, type Day, leavesOn } from "./dates";
@@ -466,6 +466,14 @@ export async function undoDesk(db: Db, id: string, today: Day): Promise<"in" | "
 /** Deletes passport details once they are no longer needed. 0 days keeps them. */
 export async function forgetPassports(db: Db, keepDays: number, today: Day): Promise<void> {
   if (keepDays <= 0) return;
+  // Papers of a booking are mostly passports too.
+  await db.delete(photos).where(
+    and(
+      eq(photos.kind, "booking"),
+      sql`${photos.ref} in (select ${bookings.id} from ${bookings}
+        where ${bookings.endsOn} < ${addDays(today, -keepDays)})`,
+    ),
+  );
   await db
     .update(stayGuests)
     .set({ passport: "", bornOn: "", address: "" })

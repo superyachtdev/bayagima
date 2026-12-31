@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { Id, Money, no, Period, yes, type Result } from "../forms";
+import { Id, Money, no, Period, Photo, yes, type Result } from "../forms";
 import { requireStaff } from "../session";
 import { getDb } from "@/db";
 import { cancelBooking, nameOf, readBooking } from "@/lib/bookings";
@@ -17,6 +17,7 @@ import {
   retirePartner,
   savePartner,
 } from "@/lib/partners";
+import { addPhoto, listPhotos, removePhoto } from "@/lib/photos";
 import { readRoomTypes } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
 import {
@@ -127,6 +128,31 @@ export async function splitRooms(_: Result, form: FormData): Promise<Result> {
   const day = formatDay(from, { day: "numeric", month: "long" });
   await log(db, who, `Planned a move of ${booking.reference} to ${next?.name} on ${day}`);
   return yes(`They move to ${next?.name} on ${day}.`);
+}
+
+export async function addPaper(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("check-in");
+  const db = getDb();
+  const stay = await readStay(db, String(form.get("id") ?? ""));
+  const name = text(80).safeParse(form.get("name") ?? "");
+  const photo = Photo.safeParse(form.get("photo") ?? "").data;
+  if (!stay || !name.success || !photo) return no("Please choose a photo.");
+  const { id, reference } = stay.booking;
+  if ((await listPhotos(db, "booking", id)).length >= 12) return no("There are 12 papers already.");
+  await addPhoto(db, { kind: "booking", ref: id, name: name.data, who: who.name, jpeg: photo });
+  await log(db, who, `Added a paper to ${reference}`);
+  return yes("Added.");
+}
+
+export async function removePaper(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("check-in");
+  const db = getDb();
+  const stay = await readStay(db, String(form.get("id") ?? ""));
+  const photo = Id.safeParse(form.get("photo"));
+  if (!stay || !photo.success) return no("That didn’t work. Please try again.");
+  await removePhoto(db, "booking", stay.booking.id, photo.data);
+  await log(db, who, `Deleted a paper of ${stay.booking.reference}`);
+  return yes("Deleted.");
 }
 
 // ---------------------------------------------------------------- agents and companies

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Fragment } from "react";
 import { setArrivalTime } from "../../guest-actions";
-import { saveBookingContact, splitRooms } from "../actions";
+import { addPaper, removePaper, saveBookingContact, splitRooms } from "../actions";
 import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
@@ -18,6 +18,8 @@ import { Fact } from "@/components/staff/fact";
 import { Icon } from "@/components/staff/icon";
 import { Tile } from "@/components/staff/tile";
 import { MaybeLink } from "@/components/staff/maybe-link";
+import { StaffPhoto } from "@/components/staff/job-tabs";
+import { PhotoField } from "@/components/staff/photo-field";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
@@ -32,6 +34,7 @@ import type { Permission } from "@/lib/permissions";
 import { money, stayLength } from "@/lib/rates";
 import { inRupees, rupees } from "@/lib/rupees";
 import { readPartner, readPartners, commissionOf } from "@/lib/partners";
+import { listPhotos } from "@/lib/photos";
 import { readRoomGroup } from "@/lib/room-groups";
 import { sourceOf } from "@/lib/sources";
 import { readLogOf } from "@/lib/staff";
@@ -52,7 +55,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
   const { booking: b, type, room, rooms: roomsOn } = stay;
   const may = (p: Permission) => who.can.includes(p);
   const today = todayInSriLanka();
-  const [{ bills, papers }, people, rooms, extras, settings, steps, group, partners, wedding, history] = await Promise.all([
+  const [{ bills, papers }, people, rooms, extras, settings, steps, group, partners, wedding, history, papersOf] = await Promise.all([
     readBills(db, b),
     readPeople(db, id),
     b.status === "confirmed" ? readRoomsToday(db, today) : [],
@@ -63,6 +66,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
     readPartners(db),
     b.roomGroupId ? readRoomGroup(db, b.roomGroupId) : null,
     readLogOf(db, b.reference),
+    may("check-in") ? listPhotos(db, "booking", id) : [],
   ]);
   const partner = b.partnerId ? await readPartner(db, b.partnerId) : null;
   const together = wedding ? [] : group.filter((o) => o.id !== id);
@@ -335,6 +339,41 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                     <CameFrom partners={partners} booking={b} />
                     <button>Save</button>
                   </ResultForm>
+                </details>
+              )}
+              {may("check-in") && (
+                <details className="fold">
+                  <summary>Papers{papersOf.length > 0 && ` (${papersOf.length})`}</summary>
+                  <div className="thumbs">
+                    {papersOf.map((p) => (
+                      <div key={p.id}>
+                        <StaffPhoto id={p.id} alt={p.name || "Photo"} />
+                        <p>{p.name}</p>
+                        <ResultForm action={removePaper}>
+                          <input type="hidden" name="id" value={b.id} />
+                          <button className="plain small" name="photo" value={p.id}>
+                            Delete
+                          </button>
+                        </ResultForm>
+                      </div>
+                    ))}
+                  </div>
+                  <ResultForm action={addPaper} key={papersOf.length}>
+                    <input type="hidden" name="id" value={b.id} />
+                    <label>
+                      What it is, such as “Signed registration card”
+                      <input name="name" maxLength={80} />
+                    </label>
+                    <PhotoField label="Photo" />
+                    <button>Add</button>
+                  </ResultForm>
+                  <p>
+                    <small>
+                      {settings.keepPassportDays > 0
+                        ? `Deleted ${settings.keepPassportDays} days after they leave, together with the passport details.`
+                        : "Kept until you delete them. Settings can delete them with the passport details."}
+                    </small>
+                  </p>
                 </details>
               )}
               {history.length > 0 && (

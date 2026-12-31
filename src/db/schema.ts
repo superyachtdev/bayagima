@@ -699,6 +699,92 @@ export const repairPhotos = sqliteTable("repair_photos", {
 });
 
 /**
+ * Things to do that are not repairs: what guests ask for on their page, and jobs that staff write
+ * down or that come back by themselves.
+ */
+export const jobs = sqliteTable(
+  "jobs",
+  {
+    id: integer().primaryKey(),
+    what: text().notNull(),
+    roomId: integer().references(() => rooms.id),
+    /** The guest who asked. */
+    bookingId: text().references(() => bookings.id, { onDelete: "cascade" }),
+    /** Not before this day. */
+    day: text().notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+    doneAt: time(),
+    doneBy: text(),
+    repeatId: integer().references(() => repeatingJobs.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    index("jobs_done").on(t.doneAt, t.day),
+    index("jobs_booking").on(t.bookingId),
+    // Two timers at once make one job.
+    unique("jobs_repeat").on(t.repeatId, t.day),
+  ],
+);
+
+/** Jobs that come back, such as cleaning the pool filter. The timer puts them on the list. */
+export const repeatingJobs = sqliteTable("repeating_jobs", {
+  id: integer().primaryKey(),
+  what: text().notNull(),
+  roomId: integer().references(() => rooms.id),
+  /** Every so many days. */
+  every: integer().notNull(),
+  /** The next day it is due. */
+  next: text().notNull(),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/** A room that was cleaned with the checklist, and what was ticked. Rows are only added. */
+export const cleanings = sqliteTable(
+  "cleanings",
+  {
+    id: integer().primaryKey(),
+    roomId: integer()
+      .notNull()
+      .references(() => rooms.id),
+    at: time().notNull(),
+    who: text().notNull(),
+    ticked: text({ mode: "json" }).$type<string[]>().notNull(),
+  },
+  (t) => [index("cleanings_room").on(t.roomId, t.at)],
+);
+
+/** What guests left behind. */
+export const foundItems = sqliteTable("found_items", {
+  id: integer().primaryKey(),
+  what: text().notNull(),
+  /** Where it was, such as "Pool" or "Room 4". */
+  place: text().notNull(),
+  day: text().notNull(),
+  who: text().notNull(),
+  /** Where we keep it, or who it may belong to. */
+  note: text().notNull().default(""),
+  status: text({ enum: ["kept", "returned", "gone"] }).notNull().default("kept"),
+  doneDay: text(),
+  doneBy: text(),
+});
+
+/** Photos that belong to something else, apart from it so that lists stay quick. */
+export const photos = sqliteTable(
+  "photos",
+  {
+    id: integer().primaryKey(),
+    /** A paper of a booking, a cleaned room or something found. `ref` is the id of that. */
+    kind: text({ enum: ["booking", "cleaning", "found"] }).notNull(),
+    ref: text().notNull(),
+    name: text().notNull().default(""),
+    at: time().notNull(),
+    who: text().notNull(),
+    jpeg: blob({ mode: "buffer" }).notNull(),
+  },
+  (t) => [index("photos_ref").on(t.kind, t.ref)],
+);
+
+/**
  * Days whose books are closed, usually one at a time. What is added to a bill afterwards counts
  * for the day after. `report` is how the days ended.
  */

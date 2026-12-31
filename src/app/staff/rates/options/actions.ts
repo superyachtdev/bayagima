@@ -129,3 +129,24 @@ export async function saveExtraGuests(_: Result, form: FormData): Promise<Result
   );
   return yes("Saved.");
 }
+
+/** One thing on each line, as people type it. */
+const lines = (form: FormData, name: string) =>
+  String(form.get(name) ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+export async function saveGuestPage(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("hotel-rates");
+  const asks = z.array(z.string().max(80)).max(12).safeParse(lines(form, "askFor"));
+  if (!asks.success) return no("Please keep it to 12 short lines.");
+  const db = getDb();
+  await saveSettings(db, {
+    showBill: form.get("showBill") === "on",
+    leaveOnline: form.get("leaveOnline") === "on",
+    askFor: asks.data,
+  });
+  await log(db, who, "Changed what guests can do on their page during the stay");
+  return yes("Saved.");
+}

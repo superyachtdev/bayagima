@@ -10,6 +10,7 @@ import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
 import { readDay } from "@/lib/front-desk";
 import { readRepairs, readRoomsToday } from "@/lib/housekeeping";
+import { readJobs } from "@/lib/jobs";
 import { readOrders } from "@/lib/orders";
 import type { Permission } from "@/lib/permissions";
 import { OWNER_ID } from "@/lib/staff";
@@ -36,7 +37,7 @@ export default async function SimplePage() {
   const may = (p: Permission) => who.can.includes(p);
   const db = getDb();
   const today = todayInSriLanka();
-  const [day, rooms, orders, repairs, tables, hotelStock, villaStock] = await Promise.all([
+  const [day, rooms, orders, repairs, tables, hotelStock, villaStock, jobs] = await Promise.all([
     may("check-in") ? readDay(db, today) : null,
     may("housekeeping") ? readRoomsToday(db, today) : null,
     may("orders") ? readOrders(db) : null,
@@ -44,8 +45,10 @@ export default async function SimplePage() {
     may("orders") ? openTables(db) : [],
     may("hotel-stock") ? readIngredients(db, "hotel") : null,
     may("villa-stock") ? readIngredients(db, "villa") : null,
+    may("repairs") ? readJobs(db, today) : null,
   ]);
   const others = [
+    ...(jobs && jobs.open.length === 0 ? [{ href: "/staff/simple/jobs", name: W.toDo }] : []),
     ...(may("book") ? [{ href: "/staff/bookings/new", name: "New booking" }] : []),
     // What only the normal pages can do.
     ...(may("room-checks") ? [{ href: "/staff/housekeeping", name: "Who cleans which room" }] : []),
@@ -121,6 +124,12 @@ export default async function SimplePage() {
             {rooms && (
               <Big href="/staff/simple/cleaning" icon="housekeeping" name={W.cleaning}>
                 {W.cleaningCount(rooms.filter((r) => r.cleaning === "dirty" && !r.closed).length)}
+              </Big>
+            )}
+            {/* Only while there is something, so that the screen stays short. */}
+            {jobs && jobs.open.length > 0 && (
+              <Big href="/staff/simple/jobs" icon="bell" name={W.toDo}>
+                {W.toDoCount(jobs.open.length)}
               </Big>
             )}
             {repairs && (

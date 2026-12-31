@@ -28,7 +28,7 @@ export const MENU: { name: string; pages: Page[] }[] = [
         icon: "housekeeping",
         needs: "housekeeping",
       },
-      { href: "/staff/repairs", name: "Repairs", icon: "repairs", needs: "repairs" },
+      { href: "/staff/repairs", name: "Jobs and repairs", icon: "repairs", needs: "repairs" },
       { href: "/staff/orders", name: "Orders", icon: "orders", needs: "orders" },
     ],
   },

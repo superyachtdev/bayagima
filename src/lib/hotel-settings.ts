@@ -48,6 +48,14 @@ export const HotelSettings = z.object({
   noArrival: z.array(z.number().int().min(0).max(6)).max(6).default([]),
   /** Guests can fill in who is coming before they arrive, from this many days ahead. 0 is off. */
   checkInDays: z.number().int().min(0).max(60).default(0),
+  /** What guests can do on their booking page while they are here. */
+  showBill: z.boolean().default(false),
+  /** What guests can ask for with one tap. Empty turns requests off. */
+  askFor: z.array(z.string().min(1).max(80)).max(12).default([]),
+  leaveOnline: z.boolean().default(false),
+  /** What to do in a room, for one whose guest leaves and one whose guest stays. Empty is off. */
+  cleanLeaving: z.array(z.string().min(1).max(120)).max(30).default([]),
+  cleanStaying: z.array(z.string().min(1).max(120)).max(30).default([]),
   /** The emails around a stay. Off until a manager has read the words and turned them on. */
   mailBefore: z.boolean().default(false),
   beforeDays: z.number().int().min(1).max(14).default(3),

@@ -3,6 +3,7 @@ import { markFixed, reportRepair } from "../house-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
+import { JobTabs } from "@/components/staff/job-tabs";
 import { PhotoField } from "@/components/staff/photo-field";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
@@ -24,6 +25,7 @@ export default async function RepairsPage() {
       <Bar who={who} here="/staff/repairs" />
       <main>
         <Head title="Repairs" about={open.length > 0 ? `${open.length} open` : undefined} />
+        <JobTabs here="repairs" />
         {open.length === 0 && <p className="card">Nothing needs fixing.</p>}
         <div className="rooms">
           {open.map(({ repair: r, room, photo }) => (

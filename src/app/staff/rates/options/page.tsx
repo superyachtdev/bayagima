@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { saveBookingSettings, saveOnlineExtras, savePlan } from "./actions";
+import { saveBookingSettings, saveGuestPage, saveOnlineExtras, savePlan } from "./actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -119,6 +119,32 @@ export default async function BookingOptionsPage() {
             <summary>Add a rate</summary>
             <PlanForm />
           </details>
+        </section>
+
+        <section className="card">
+          <h2>During the stay</h2>
+          <p>What guests can do on their booking page once they have checked in.</p>
+          <ResultForm action={saveGuestPage}>
+            <label className="tick">
+              <input type="checkbox" name="showBill" defaultChecked={s.showBill} />
+              See their bill, and pay it by card
+            </label>
+            <label className="tick">
+              <input type="checkbox" name="leaveOnline" defaultChecked={s.leaveOnline} />
+              Check out themselves on the last day, once everything is paid
+            </label>
+            <label>
+              Ask for something with one tap, one on each line. Empty is off
+              <textarea
+                name="askFor"
+                rows={5}
+                maxLength={1000}
+                defaultValue={s.askFor.join("\n")}
+                placeholder={"Fresh towels\nDrinking water\nClean my room now\nA taxi or tuk tuk"}
+              />
+            </label>
+            <button>Save</button>
+          </ResultForm>
         </section>
 
         <section className="card">

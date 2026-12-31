@@ -5,10 +5,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { letGo, nameOf, readBooking, readGroup, startBooking, Stay } from "@/lib/bookings";
 import { getDb } from "@/db";
-import { readPeopleForm, saveArrivalTime, savePeopleAhead } from "@/lib/front-desk";
+import { checkOut, readPeopleForm, saveArrivalTime, savePeopleAhead } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
+import { askFor } from "@/lib/jobs";
 import { startLaterPayment } from "@/lib/later-payments";
-import { nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { leavesOn, nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { agree } from "@/lib/news";
 import { guestCancels } from "@/lib/guest-cancel";
 import { sendBookingEmails } from "@/lib/booking-emails";
@@ -166,4 +167,36 @@ export async function chooseOtherDates(form: FormData): Promise<void> {
     if (booking && booking.roomTypeId !== VILLA) next = "/reserve/hotel";
   }
   redirect(next);
+}
+
+/** A guest in the house asks for something. Staff see it on their list. */
+export async function askStaff(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const db = getDb();
+  let asked = false;
+  if (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT)) {
+    const { askFor: choices } = await readSettings(db);
+    const own = String(form.get("other") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const what = choices.find((c) => c === form.get("what")) ?? own;
+    // Of rooms that were booked together, the guest says which one it is for.
+    const room = (await readGroup(db, id)).find((b) => b.id === form.get("room"))?.id ?? id;
+    if (what && choices.length > 0) asked = await askFor(db, room, what, todayInSriLanka());
+  }
+  redirect(`${pageOf(id)}?asked=${asked ? 1 : 0}#stay`);
+}
+
+/** Checking out without the desk, on the last day and with nothing left to pay. */
+export async function leaveOnline(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const db = getDb();
+  const today = todayInSriLanka();
+  const [settings, group] = await Promise.all([readSettings(db), readGroup(db, id)]);
+  let done = false;
+  if (settings.leaveOnline && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
+    for (const b of group) {
+      // A room with something left to pay stays open, and they are sent to the desk.
+      if (b.arrivedAt && !b.leftAt && leavesOn(b) <= today) done = await checkOut(db, b.id, today);
+    }
+  }
+  redirect(`${pageOf(id)}?left=${done ? 1 : 0}#stay`);
 }

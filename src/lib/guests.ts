@@ -3,6 +3,8 @@ import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-
 import type { Db } from "@/db";
 import {
   billNames,
+  jobs,
+  photos,
   bookings,
   charges,
   guestEmails,
@@ -218,7 +220,7 @@ export async function exportGuest(db: Db, id: string) {
   const { guest, stays } = found;
   const emails = await emailsOf(db, guest);
   const ids = stays.map((s) => s.booking.id);
-  const [people, bills, paid, papers, news, signups, food] = await Promise.all([
+  const [people, bills, paid, papers, news, signups, food, asked] = await Promise.all([
     ids.length ? db.select().from(stayGuests).where(inArray(stayGuests.bookingId, ids)) : [],
     ids.length ? db.select().from(charges).where(inArray(charges.bookingId, ids)) : [],
     ids.length ? db.select().from(payments).where(inArray(payments.bookingId, ids)) : [],
@@ -226,6 +228,7 @@ export async function exportGuest(db: Db, id: string) {
     emails.length ? db.select().from(newsList).where(inArray(newsList.email, emails)) : [],
     emails.length ? db.select().from(hotelSignups).where(inArray(hotelSignups.email, emails)) : [],
     ids.length ? db.select().from(orders).where(inArray(orders.bookingId, ids)) : [],
+    ids.length ? db.select().from(jobs).where(inArray(jobs.bookingId, ids)) : [],
   ]);
   return {
     profile: guest,
@@ -234,6 +237,7 @@ export async function exportGuest(db: Db, id: string) {
     peopleInTheRoom: people,
     extras: bills,
     orders: food,
+    requests: asked,
     payments: paid,
     invoices: papers,
     news: news.map(({ email, agreedAt, how, stoppedAt }) => ({ email, agreedAt, how, stoppedAt })),
@@ -261,6 +265,8 @@ export async function forgetGuest(
   await db.batch([
     db.delete(stayGuests).where(sql`${stayGuests.bookingId} in ${theirs}`),
     db.delete(billNames).where(sql`${billNames.bookingId} in ${theirs}`),
+    db.delete(jobs).where(sql`${jobs.bookingId} in ${theirs}`),
+    db.delete(photos).where(and(eq(photos.kind, "booking"), sql`${photos.ref} in ${theirs}`)),
     db.update(orders).set({ note: "" }).where(sql`${orders.bookingId} in ${theirs}`),
     ...(emails.length > 0
       ? [
