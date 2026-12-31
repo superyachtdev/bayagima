@@ -1,0 +1,224 @@
+/* The menu on the phone of a guest. */
+.dine {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 36px 20px 110px;
+}
+.dine > header {
+  text-align: center;
+}
+.dine__logo {
+  width: 150px;
+  height: auto;
+  margin: 0 auto 26px;
+}
+.dine h1 {
+  font-size: 48px;
+}
+.dine nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 22px;
+  margin: 26px -20px 0;
+  padding: 0 20px;
+  overflow-x: auto;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+.dine nav a {
+  padding: 14px 0;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.dine section {
+  padding-top: 40px;
+  scroll-margin-top: 30px;
+}
+.dine h2 {
+  font-size: 32px;
+}
+.dine section li {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dine section li > div {
+  flex: 1;
+  min-width: 0;
+}
+.dine section li.is-out {
+  opacity: 0.55;
+}
+.dine section img {
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.dine h3 {
+  font-size: 22px;
+}
+.dine section li p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.dine .dine__choices {
+  color: var(--muted);
+}
+.dine .dine__price {
+  color: var(--ink);
+}
+.dine small,
+.dine s {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.dine__add {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--brand);
+  border-radius: 50%;
+  color: var(--brand);
+  font-size: 18px;
+  touch-action: manipulation;
+}
+.dine .dine__thanks {
+  margin: 26px 0 0;
+  padding: 20px;
+  background: var(--mist);
+  text-align: center;
+}
+.dine__order {
+  margin-top: 48px;
+  padding: 26px 20px;
+  background: var(--mist-2);
+}
+.dine__order ul {
+  margin: 14px 0 20px;
+}
+.dine__order li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dine__order li span {
+  flex: 1;
+}
+.dine__order li small {
+  display: block;
+  margin: 2px 0 0;
+}
+.dine__order li button {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+}
+.dine__order output {
+  min-width: 20px;
+  text-align: center;
+}
+.dine__order label {
+  display: block;
+  font-size: 14px;
+}
+.dine__order input:not([type="hidden"]) {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+}
+.dine__total {
+  display: flex;
+  justify-content: space-between;
+  margin: 22px 0;
+}
+.dine__order .go {
+  width: 100%;
+}
+.dine__order > p:last-child {
+  margin: 14px 0 0;
+  font-size: 13px;
+  text-align: center;
+}
+.dine__bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  padding: 18px 24px calc(18px + env(safe-area-inset-bottom));
+  background: var(--deep);
+  color: #fff;
+}
+.dine > footer {
+  padding-top: 40px;
+  font-size: 13px;
+  text-align: center;
+}
+.dine .chooser {
+  width: min(460px, calc(100vw - 32px));
+  margin: auto;
+  padding: 26px 22px;
+  border: 0;
+  border-radius: 8px;
+}
+.chooser::backdrop {
+  background: rgb(20 40 33 / 0.45);
+}
+.dine .chooser__list {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dine .chooser__list label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.dine .chooser__list input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand);
+}
+.dine .chooser__list small {
+  margin-left: auto;
+}
+.dine .chooser__do {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+.dine .chooser__do button {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+}
+.dine .chooser__do button.plain {
+  background: none;
+  color: var(--ink);
+}
+.dine button:not(.go) {
+  display: grid;
+  place-items: center;
+}
+.dine__order output {
+  display: block;
+}

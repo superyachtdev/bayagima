@@ -4,7 +4,9 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import { hotelSettings } from "@/db/schema";
 import { HOTEL } from "./hotel";
+import { PLAN } from "./table-plan";
 
+const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const percent = z.number().min(0).max(100);
 
 /** Everything has a default, so new settings can be added without touching what is saved. */
@@ -56,6 +58,30 @@ export const HotelSettings = z.object({
   /** What to do in a room, for one whose guest leaves and one whose guest stays. Empty is off. */
   cleanLeaving: z.array(z.string().min(1).max(120)).max(30).default([]),
   cleanStaying: z.array(z.string().min(1).max(120)).max(30).default([]),
+  /** Money off food and drinks at some hours, in Sri Lanka's time. 0 percent is off. */
+  happyPercent: z.number().int().min(0).max(90).default(0),
+  happyFrom: Clock.default("17:00"),
+  happyUntil: Clock.default("19:00"),
+  /** Days of the week, 0 is Sunday. Empty is every day. */
+  happyDays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  /** The categories of the menu it is for. Empty is every drink. */
+  happyFor: z.array(z.string().max(30)).max(40).default([]),
+  /** Where the tables stand, in squares from the top left. Empty hides the plan. */
+  tables: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(20),
+        seats: z.number().int().min(1).max(30),
+        x: z.number().int().min(0).max(PLAN.across - 1),
+        y: z.number().int().min(0).max(PLAN.down - 1),
+      }),
+    )
+    .max(PLAN.across * PLAN.down)
+    .default([]),
+  /** The menu that guests open with a QR code: not there, to read, or to order from at a table. */
+  guestMenu: z.enum(["off", "read", "order"]).default("off"),
+  /** In the address that the ticket printers ask. Empty is off. */
+  printKey: z.string().max(60).default(""),
   /** The emails around a stay. Off until a manager has read the words and turned them on. */
   mailBefore: z.boolean().default(false),
   beforeDays: z.number().int().min(1).max(14).default(3),

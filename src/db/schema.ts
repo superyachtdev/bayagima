@@ -1,3 +1,4 @@
+import type { Choices, Wanted } from "../lib/dish";
 import { sql } from "drizzle-orm";
 import {
   blob,
@@ -841,6 +842,8 @@ export const menuItems = sqliteTable("menu_items", {
   active: integer({ mode: "boolean" }).notNull().default(true),
   /** Its recipe is an estimate that nobody in the kitchen has checked. Saving the recipe ends that. */
   recipeGuess: integer({ mode: "boolean" }).notNull().default(false),
+  /** What guests choose about it, such as the size, see `src/lib/dish.ts`. */
+  choices: text({ mode: "json" }).$type<Choices>().notNull().default({ one: [], extra: [] }),
 });
 
 /** Photos that staff uploaded, apart from the menu so that reading it stays quick. */
@@ -955,6 +958,58 @@ export const recipeLines = sqliteTable(
     primaryKey({ columns: [t.menuItemId, t.ingredientId] }),
     check("recipe_lines_amount", sql`${t.amount} > 0`),
   ],
+);
+
+/** What one choice adds to a recipe, such as the milk in "Oat milk". By its name on the menu. */
+export const optionRecipes = sqliteTable(
+  "option_recipes",
+  {
+    menuItemId: integer()
+      .notNull()
+      .references(() => menuItems.id),
+    option: text().notNull(),
+    ingredientId: integer()
+      .notNull()
+      .references(() => ingredients.id),
+    amount: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.menuItemId, t.option, t.ingredientId] }),
+    check("option_recipes_amount", sql`${t.amount} > 0`),
+  ],
+);
+
+/**
+ * What guests at a table sent from their phone. Anyone with the link can send one, so nothing is
+ * made and nothing is on a bill until staff take it.
+ */
+export const phoneOrders = sqliteTable(
+  "phone_orders",
+  {
+    /** Made up by the phone, so sending it twice makes one. The order that staff make has it too. */
+    id: text().primaryKey(),
+    table: text().notNull(),
+    lines: text({ mode: "json" }).$type<Wanted[]>().notNull(),
+    note: text().notNull(),
+    at: time().notNull(),
+    /** When staff took it or said no. */
+    doneAt: time(),
+    doneBy: text(),
+  },
+  (t) => [index("phone_orders_done").on(t.doneAt)],
+);
+
+/** Tickets that came out of the printer in the kitchen or at the bar. */
+export const printedTickets = sqliteTable(
+  "printed_tickets",
+  {
+    orderId: text()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["food", "drinks"] }).notNull(),
+    at: time().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.kind] })],
 );
 
 /**

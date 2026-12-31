@@ -8,8 +8,9 @@ import { Head, Tabs } from "@/components/staff/head";
 import { RecipeForm } from "@/components/stock/recipe-form";
 import { getDb } from "@/db";
 import { amountText } from "@/lib/amounts";
+import { optionsOf } from "@/lib/dish";
 import { readMenu } from "@/lib/orders";
-import { isLow, PLACES, readIngredients, readPortions, readRecipes } from "@/lib/stock";
+import { isLow, PLACES, readIngredients, readOptionRecipes, readPortions, readRecipes } from "@/lib/stock";
 
 export const metadata: Metadata = { title: "Recipes" };
 
@@ -21,11 +22,12 @@ export default async function RecipesPage({ params }: PageProps<"/staff/stock/[p
   const who = await requireStaff(`${here}-stock`);
   const mayChange = who.can.includes("recipes");
   const db = getDb();
-  const [menu, all, recipes, portions] = await Promise.all([
+  const [menu, all, recipes, portions, added] = await Promise.all([
     readMenu(db, here),
     readIngredients(db, here),
     readRecipes(db, here),
     readPortions(db, here),
+    readOptionRecipes(db, here),
   ]);
   const choices = all.map(({ id, name, unit }) => ({ id, name, unit }));
   const guesses = menu.filter((item) => item.recipeGuess).length;
@@ -101,6 +103,19 @@ export default async function RecipesPage({ params }: PageProps<"/staff/stock/[p
                             lines={lines}
                             choices={choices}
                           />
+                          {optionsOf(item.choices).map((option) => (
+                            <details key={option.name}>
+                              <summary>What “{option.name}” adds</summary>
+                              <RecipeForm
+                                place={here}
+                                item={item.id}
+                                dish={`${item.name}, ${option.name}`}
+                                option={option.name}
+                                lines={added(item.id, option.name)}
+                                choices={choices}
+                              />
+                            </details>
+                          ))}
                         </details>
                       )}
                     </li>

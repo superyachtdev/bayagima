@@ -1,12 +1,18 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useState } from "react";
 import { sendOrder } from "@/app/staff/order-actions";
+import { useCart } from "@/components/use-cart";
 import { Icon } from "@/components/staff/icon";
 import { ResultForm } from "@/components/staff/result-form";
 import { OrderMenu } from "@/components/staff/order-menu";
+import type { Choices } from "@/lib/dish";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
+import { billName, type PlanTable } from "@/lib/table-plan";
+import { keepForLater, LateOrders } from "./late-orders";
+import { TablePlan } from "./table-plan";
 import { W } from "./words";
 
 type Item = {
@@ -17,6 +23,8 @@ type Item = {
   category: string;
   photo: string;
   lkr: number;
+  was?: number;
+  choices: Choices;
   soldOut: boolean;
   /** How many the stock is enough for, if it has a recipe. */
   left?: number;
@@ -40,6 +48,10 @@ type Props = {
   menus: { hotel: Group[]; villa: Group[] };
   /** Rupees for one dollar. */
   rate: number;
+  /** The tables of the restaurant, if someone has put them on the plan. */
+  plan: PlanTable[];
+  /** Start with the menu, for new guests at the table with this number. */
+  number?: string;
   /** Start with the table number, or with the villa. */
   start?: "outside" | "villa";
   /** Start with the menu, for the table or the villa with this bill. */
@@ -61,7 +73,8 @@ const villaPayer = (tabs: VillaTab[]): Payer | null =>
       : null;
 
 /** An order: who pays, where it goes, and then the menu with the order beside it. */
-export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start, tab, room, simple }: Props) {
+export function OrderSteps(props: Props) {
+  const { stays, tables, villa: villaTabs, menus, rate, plan, number, start, tab, room, simple } = props;
   const more = tables.find((t) => t.id === tab);
   const guest = stays.find((s) => s.id === room);
   const [payer, setPayer] = useState<Payer | null>(() => {
@@ -69,6 +82,7 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
     if (guest) return { stay: guest };
     const mine = villaTabs.find((t) => t.id === tab);
     if (mine) return { villa: "on", name: mine.name, tab: mine.id };
+    if (number) return { table: billName(number) };
     return start === "villa" ? villaPayer(villaTabs) : null;
   });
   const [step, setStep] = useState<Step>(() => {
@@ -80,18 +94,10 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
   const [order, setOrder] = useState(() => crypto.randomUUID());
   const [place, setPlace] = useState<Place | null>(null);
   const [spot, setSpot] = useState("");
-  const [counts, setCounts] = useState<Record<number, number>>({});
   const [note, setNote] = useState("");
-  /** For one dish or drink. An empty one is a field that nobody has typed in yet. */
-  const [notes, setNotes] = useState<Record<number, string | undefined>>({});
-
   const groups = payer && "villa" in payer ? menus.villa : menus.hotel;
   const items = groups.flatMap((group) => group.items);
-  const chosen = items.filter((item) => counts[item.id] > 0);
-  const pieces = chosen.reduce((sum, item) => sum + counts[item.id], 0);
-  const total = chosen.reduce((sum, item) => sum + item.lkr * counts[item.id], 0);
-  const add = (id: number, by: number) =>
-    setCounts((now) => ({ ...now, [id]: Math.min(Math.max((now[id] ?? 0) + by, 0), 50) }));
+  const { lines, counts, pieces, total, sent, add, change, setNote: setLineNote, clear } = useCart(items);
   const go = (to: Step) => {
     setStep(to);
     window.scrollTo(0, 0);
@@ -115,6 +121,28 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
       {W.back}
     </button>
   );
+  /** Without internet the order waits on this iPad, and the next one can be taken. */
+  const send: typeof sendOrder = async (before, form) => {
+    try {
+      if (navigator.onLine) return await sendOrder(before, form);
+    } catch (problem) {
+      // After an order that did arrive, Next.js goes on to the next page this way.
+      unstable_rethrow(problem);
+      if (navigator.onLine && !(problem instanceof TypeError)) throw problem;
+    }
+    const whose = stay ? stay.room : payer && "table" in payer ? payer.table : W.villa;
+    const what = `${whose}: ${lines.map((l) => `${l.count} ${l.name}`).join(", ")}`;
+    try {
+      keepForLater(form, what);
+    } catch {
+      return { ok: false, message: W.noInternet };
+    }
+    clear();
+    setNote("");
+    setPayer(null);
+    go("room");
+    return null;
+  };
   const allergies = stay?.allergies && <p className="bad">{W.allergies(stay.allergies)}</p>;
 
   if (step === "table") {
@@ -123,6 +151,20 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
     return (
       <>
         <h2>{W.whichTable}</h2>
+        {plan.length > 0 && (
+          <>
+            <TablePlan
+              tables={plan}
+              open={tables}
+              onPick={(name) => {
+                const bill = tables.some((t) => t.name.toLowerCase() === billName(name).toLowerCase());
+                setTable(name);
+                if (!bill) pick({ table: billName(name) });
+              }}
+            />
+            <h2>{W.orType}</h2>
+          </>
+        )}
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -138,7 +180,7 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
               autoComplete="off"
               maxLength={20}
               required
-              autoFocus
+              autoFocus={plan.length === 0}
             />
           </label>
           {open.length > 0 && <p className="warn">{W.hasBill}</p>}
@@ -193,6 +235,7 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
   if (step === "room" || !payer) {
     return (
       <>
+        <LateOrders />
         <button type="button" className="big big--go" onClick={() => go("table")}>
           <Icon name="orders" />
           <span>
@@ -281,7 +324,8 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
 
   const isChecking = step === "check";
   return (
-    <ResultForm action={sendOrder} className="pos-form">
+    <ResultForm action={send} className="pos-form">
+      <input type="hidden" name="lines" value={sent} />
       <input type="hidden" name="order" value={order} />
       {"stay" in payer ? (
         <>
@@ -324,78 +368,67 @@ export function OrderSteps({ stays, tables, villa: villaTabs, menus, rate, start
             </button>
           </header>
           {allergies}
-          {chosen.length === 0 ? (
+          {lines.length === 0 ? (
             <p className="pos__empty">{W.tapToAdd}</p>
           ) : (
             <ul className="pos__lines">
-              {chosen.map((item) => {
-                const count = counts[item.id];
-                return (
-                  <li key={item.id}>
-                    <input type="hidden" name={`item-${item.id}`} value={count} />
-                    <div className="pos__what">
-                      <b>{item.name}</b>
+              {lines.map(({ key, name, lkr, count, note: about }) => (
+                <li key={key}>
+                  <div className="pos__what">
+                    <b>{name}</b>
+                    <button
+                      type="button"
+                      className="plain pos__icon pos__remove"
+                      aria-label={W.removeAll(name)}
+                      onClick={() => change(key, -count)}
+                    >
+                      <Icon name="trash" />
+                    </button>
+                  </div>
+                  <p>
+                    {rupees(lkr)} × {count} = <b>{rupees(lkr * count)}</b>
+                  </p>
+                  <div className="pos__do">
+                    <button
+                      type="button"
+                      className="plain pos__icon"
+                      aria-label={W.oneLess(name)}
+                      onClick={() => change(key, -1)}
+                    >
+                      −
+                    </button>
+                    <output aria-label={W.howMany(name)}>{count}</output>
+                    <button
+                      type="button"
+                      className="pos__icon"
+                      aria-label={W.oneMoreOf(name)}
+                      onClick={() => change(key, 1)}
+                    >
+                      +
+                    </button>
+                    {about === undefined && (
                       <button
                         type="button"
-                        className="plain pos__icon pos__remove"
-                        aria-label={W.removeAll(item.name)}
-                        onClick={() => {
-                          add(item.id, -count);
-                          setNotes((now) => ({ ...now, [item.id]: undefined }));
-                        }}
+                        className="plain pos__note"
+                        onClick={() => setLineNote(key, "")}
                       >
-                        <Icon name="trash" />
+                        <Icon name="note" /> {W.addNote}
                       </button>
-                    </div>
-                    <p>
-                      {rupees(item.lkr)} × {count} = <b>{rupees(item.lkr * count)}</b>
-                    </p>
-                    <div className="pos__do">
-                      <button
-                        type="button"
-                        className="plain pos__icon"
-                        aria-label={W.oneLess(item.name)}
-                        onClick={() => add(item.id, -1)}
-                      >
-                        −
-                      </button>
-                      <output aria-label={W.howMany(item.name)}>{count}</output>
-                      <button
-                        type="button"
-                        className="pos__icon"
-                        aria-label={W.oneMoreOf(item.name)}
-                        onClick={() => add(item.id, 1)}
-                      >
-                        +
-                      </button>
-                      {notes[item.id] === undefined && (
-                        <button
-                          type="button"
-                          className="plain pos__note"
-                          onClick={() => setNotes((now) => ({ ...now, [item.id]: "" }))}
-                        >
-                          <Icon name="note" /> {W.addNote}
-                        </button>
-                      )}
-                    </div>
-                    {notes[item.id] !== undefined && (
-                      <input
-                        name={`note-${item.id}`}
-                        aria-label={W.noteFor(item.name)}
-                        placeholder={W.itemExample}
-                        value={notes[item.id]}
-                        onChange={(event) => {
-                          const { value } = event.target;
-                          setNotes((now) => ({ ...now, [item.id]: value }));
-                        }}
-                        maxLength={120}
-                        autoComplete="off"
-                        autoFocus={!notes[item.id]}
-                      />
                     )}
-                  </li>
-                );
-              })}
+                  </div>
+                  {about !== undefined && (
+                    <input
+                      aria-label={W.noteFor(name)}
+                      placeholder={W.itemExample}
+                      value={about}
+                      onChange={(event) => setLineNote(key, event.target.value)}
+                      maxLength={120}
+                      autoComplete="off"
+                      autoFocus={!about}
+                    />
+                  )}
+                </li>
+              ))}
             </ul>
           )}
           <footer>

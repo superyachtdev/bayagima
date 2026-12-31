@@ -10,12 +10,14 @@ type Props = {
   place: string;
   item: number;
   dish: string;
+  /** For what one choice of it adds. */
+  option?: string;
   lines: { id: number; amount: number }[];
   choices: Choice[];
 };
 
 /** What goes into one of a dish or drink. */
-export function RecipeForm({ place, item, dish, lines, choices }: Props) {
+export function RecipeForm({ place, item, dish, option, lines, choices }: Props) {
   const [rows, setRows] = useState(() =>
     [...lines, { id: 0, amount: 0 }].map((line, key) => ({ ...line, key })),
   );
@@ -24,6 +26,7 @@ export function RecipeForm({ place, item, dish, lines, choices }: Props) {
     <ResultForm action={changeRecipe}>
       <input type="hidden" name="place" value={place} />
       <input type="hidden" name="item" value={item} />
+      {option && <input type="hidden" name="option" value={option} />}
       {rows.map((row) => {
         const unit = unitOf(row.id);
         return (

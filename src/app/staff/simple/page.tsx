@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAnyone } from "../session";
 import { clockOut } from "../team-actions";
 import { Big, EasyPage } from "@/components/simple/easy";
+import { LateOrders } from "@/components/simple/late-orders";
 import { W } from "@/components/simple/words";
 import { Icon } from "@/components/staff/icon";
 import { MENU } from "@/components/staff/menu";
@@ -12,6 +13,7 @@ import { readDay } from "@/lib/front-desk";
 import { readRepairs, readRoomsToday } from "@/lib/housekeeping";
 import { readJobs } from "@/lib/jobs";
 import { readOrders } from "@/lib/orders";
+import { readFromPhones } from "@/lib/phone-orders";
 import type { Permission } from "@/lib/permissions";
 import { OWNER_ID } from "@/lib/staff";
 import { isLow, readIngredients } from "@/lib/stock";
@@ -37,7 +39,7 @@ export default async function SimplePage() {
   const may = (p: Permission) => who.can.includes(p);
   const db = getDb();
   const today = todayInSriLanka();
-  const [day, rooms, orders, repairs, tables, hotelStock, villaStock, jobs] = await Promise.all([
+  const [day, rooms, orders, repairs, tables, hotelStock, villaStock, jobs, phones] = await Promise.all([
     may("check-in") ? readDay(db, today) : null,
     may("housekeeping") ? readRoomsToday(db, today) : null,
     may("orders") ? readOrders(db) : null,
@@ -46,6 +48,7 @@ export default async function SimplePage() {
     may("hotel-stock") ? readIngredients(db, "hotel") : null,
     may("villa-stock") ? readIngredients(db, "villa") : null,
     may("repairs") ? readJobs(db, today) : null,
+    may("orders") ? readFromPhones(db) : [],
   ]);
   const others = [
     ...(jobs && jobs.open.length === 0 ? [{ href: "/staff/simple/jobs", name: W.toDo }] : []),
@@ -101,6 +104,7 @@ export default async function SimplePage() {
           </div>
         </section>
       )}
+      {orders && <LateOrders />}
       {(orders || rooms || repairs) && (
         <section>
           <h2>{W.service}</h2>
@@ -111,7 +115,7 @@ export default async function SimplePage() {
                   {W.takeOrderHelp}
                 </Big>
                 <Big href="/staff/simple/orders" icon="orders" name={W.orders}>
-                  {W.ordersCount(orders.open.length)}
+                  {phones.length > 0 ? W.phoneCount(phones.length) : W.ordersCount(orders.open.length)}
                 </Big>
                 <Big href="/staff/simple/tabs" icon="bookings" name={W.tabs}>
                   {W.tabsButton}

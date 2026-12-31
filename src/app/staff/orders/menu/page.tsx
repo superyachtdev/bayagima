@@ -13,6 +13,7 @@ import { ResultForm } from "@/components/staff/result-form";
 import { Left } from "@/components/stock/left";
 import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
+import { listText, optionsOf } from "@/lib/dish";
 import { readMenu, type MenuItem } from "@/lib/orders";
 import { readPortions, type Place } from "@/lib/stock";
 import { money } from "@/lib/rates";
@@ -46,6 +47,11 @@ export default async function MenuPage({ searchParams }: PageProps<"/staff/order
           {who.can.includes(`${place}-stock`) && (
             <Link href={`/staff/stock/${place}/recipes`} className="as-button plain">
               Recipes
+            </Link>
+          )}
+          {mayChange && place === "hotel" && (
+            <Link href="/staff/orders/setup" className="as-button plain">
+              Tables, happy hour and phones
             </Link>
           )}
           <Link href="/staff/orders" className="as-button plain">
@@ -93,6 +99,17 @@ export default async function MenuPage({ searchParams }: PageProps<"/staff/order
                         <>
                           <br />
                           <small>{[item.category, item.about].filter(Boolean).join(". ")}</small>
+                        </>
+                      )}
+                      {optionsOf(item.choices).length > 0 && (
+                        <>
+                          <br />
+                          <small>
+                            {[...item.choices.one, item.choices.extra]
+                              .filter((list) => list.length > 0)
+                              .map(listText)
+                              .join(". ")}
+                          </small>
                         </>
                       )}
                     </span>
@@ -182,6 +199,29 @@ function ItemForm({ place, item }: { place: Place; item?: MenuItem }) {
           placeholder="Empty for the name and description"
         />
       </label>
+      <details open={!!item && optionsOf(item.choices).length > 0} className="wide">
+        <summary>Sizes and extras</summary>
+        <label>
+          Guests choose one, each choice on its own line. The number is added to the price
+          <textarea
+            name="one"
+            rows={2}
+            maxLength={600}
+            placeholder={"Small, Large +500\nCow’s milk, Oat milk +200"}
+            defaultValue={item?.choices.one.map(listText).join("\n")}
+          />
+        </label>
+        <label>
+          Guests can add
+          <input
+            name="extra"
+            maxLength={600}
+            placeholder="Egg +250, Cheese +300"
+            defaultValue={item && listText(item.choices.extra)}
+            autoComplete="off"
+          />
+        </label>
+      </details>
       <PhotoField label={item?.photo ? "Another photo" : "Photo"} longestSide={640} />
       {item?.photo && (
         <label className="tick">
