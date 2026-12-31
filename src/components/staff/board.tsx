@@ -96,10 +96,22 @@ const whyStuck = (s: BoardStay, can: Permission[]) =>
  * it would all move into one room. For someone who is here, only the nights to come change.
  */
 const endsOf = (s: BoardStay, can: Permission[], today: Day) => {
-  if (!canMove(s, can) || s.end !== s.leave) return { head: false, tail: false };
+  if (!canMove(s, can) || (s.end !== s.leave && !isSameDay(s))) return { head: false, tail: false };
   const isWhole = s.start === s.arrive;
   return { head: isWhole && s.look !== "in", tail: isWhole || (s.look === "in" && s.start <= today) };
 };
+
+/** Such a stay still has the room for one night, so `end` is the morning after `leave`. */
+const isSameDay = (s: BoardStay) => s.arrive === s.leave;
+
+/**
+ * The dates after a move. A same-day stay that gets longer ends where its bar does, so it becomes a
+ * normal one.
+ */
+const datesAfter = ({ stay: s, head, tail }: Omit<Move, "room">) => ({
+  arrive: addDays(s.arrive, head),
+  leave: addDays(head !== tail && isSameDay(s) ? s.end : s.leave, tail),
+});
 
 /** How far that end can go: at least one night stays, none is in the past, and none is taken. */
 function stretch(s: BoardStay, end: "head" | "tail", nights: number, stays: BoardStay[], today: Day) {
@@ -109,8 +121,11 @@ function stretch(s: BoardStay, end: "head" | "tail", nights: number, stays: Boar
   let shift = 0;
   while (shift !== nights) {
     const next = shift + step;
-    const [arrive, leave] =
-      end === "head" ? [addDays(s.arrive, next), s.leave] : [s.arrive, addDays(s.leave, next)];
+    const { arrive, leave } = datesAfter({
+      stay: s,
+      head: end === "head" ? next : 0,
+      tail: end === "tail" ? next : 0,
+    });
     if (arrive >= leave) break;
     if (end === "head" && step < 0 && (arrive < today || isTaken(arrive))) break;
     if (end === "tail" && step > 0 && isTaken(addDays(leave, -1))) break;
@@ -776,8 +791,7 @@ type MoveProps = {
 
 function MoveCard({ move, name, stays, cancel }: MoveProps) {
   const { stay: s, room, head, tail } = move;
-  const arrive = addDays(s.arrive, head);
-  const leave = addDays(s.leave, tail);
+  const { arrive, leave } = datesAfter(move);
   const isLonger = tail - head;
   // The page reads the calendar again after a change, so the booking is then where it should be.
   const now = stays.find((other) => other.id === s.id);
