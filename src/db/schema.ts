@@ -367,6 +367,26 @@ export const bookingEmails = sqliteTable(
   ],
 );
 
+/** What an email to a guest said, word for word, so staff can read it back. Kept from the day this was added. */
+export const sentEmails = sqliteTable(
+  "sent_emails",
+  {
+    id: integer().primaryKey(),
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    /** One of the kinds in `bookingEmails`, or "invoice". */
+    kind: text().notNull(),
+    at: time().notNull(),
+    /** Which of us sent it. Empty when the system did. */
+    who: text().notNull().default(""),
+    address: text().notNull(),
+    subject: text().notNull(),
+    text: text().notNull(),
+  },
+  (t) => [index("sent_emails_booking").on(t.bookingId)],
+);
+
 /** One row for each room and night that is not free. The key makes a double booking impossible. */
 export const bookingNights = sqliteTable(
   "booking_nights",

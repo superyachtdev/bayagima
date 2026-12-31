@@ -17,6 +17,7 @@ import {
   payments,
   reviews,
   roomTypes,
+  sentEmails,
   stayGuests,
 } from "@/db/schema";
 import { owedOf } from "./bills";
@@ -229,7 +230,7 @@ export async function exportGuest(db: Db, id: string) {
   const { guest, stays } = found;
   const emails = await emailsOf(db, guest);
   const ids = stays.map((s) => s.booking.id);
-  const [people, bills, paid, papers, news, signups, food, asked, said, talk] = await Promise.all([
+  const [people, bills, paid, papers, news, signups, food, asked, said, talk, letters] = await Promise.all([
     ids.length ? db.select().from(stayGuests).where(inArray(stayGuests.bookingId, ids)) : [],
     ids.length ? db.select().from(charges).where(inArray(charges.bookingId, ids)) : [],
     ids.length ? db.select().from(payments).where(inArray(payments.bookingId, ids)) : [],
@@ -240,6 +241,7 @@ export async function exportGuest(db: Db, id: string) {
     ids.length ? db.select().from(jobs).where(inArray(jobs.bookingId, ids)) : [],
     ids.length ? db.select().from(reviews).where(inArray(reviews.bookingId, ids)) : [],
     readMessagesOf(db, ids),
+    ids.length ? db.select().from(sentEmails).where(inArray(sentEmails.bookingId, ids)) : [],
   ]);
   return {
     profile: guest,
@@ -251,6 +253,7 @@ export async function exportGuest(db: Db, id: string) {
     requests: asked,
     reviews: said,
     messages: talk,
+    emailsToThem: letters,
     payments: paid,
     invoices: papers,
     news: news.map(({ email, agreedAt, how, stoppedAt }) => ({ email, agreedAt, how, stoppedAt })),
@@ -278,6 +281,7 @@ export async function forgetGuest(
   await db.batch([
     forgetMessages(db, stays.map((s) => s.booking.id), emails),
     db.delete(stayGuests).where(sql`${stayGuests.bookingId} in ${theirs}`),
+    db.delete(sentEmails).where(sql`${sentEmails.bookingId} in ${theirs}`),
     db.delete(billNames).where(sql`${billNames.bookingId} in ${theirs}`),
     db.update(reviews).set({ name: "Forgotten guest" }).where(sql`${reviews.bookingId} in ${theirs}`),
     db.delete(jobs).where(sql`${jobs.bookingId} in ${theirs}`),

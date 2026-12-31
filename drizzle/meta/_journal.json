@@ -232,6 +232,13 @@
       "when": 1798685443639,
       "tag": "0032_own_mailboxes",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798707411916,
+      "tag": "0033_sent_emails",
+      "breakpoints": true
     }
   ]
 }
