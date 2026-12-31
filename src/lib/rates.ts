@@ -26,6 +26,22 @@ export type Rates = {
   lastMinute: { days: number; percent: number } | null;
   /** Nights that staff marked by hand. They come before the season. */
   periods: Period[];
+  /** What guests above a number cost each night. Only for hotel rooms. */
+  extraGuests?: { included: number; adultCents: number; childCents: number } | null;
+};
+
+export type Party = { adults: number; children: number };
+
+/** Another way to book the same room, see `rate_plans`. */
+export type Plan = {
+  id: number;
+  name: string;
+  about: string;
+  percentOff: number;
+  guestCents: number;
+  terms: string;
+  cancelDays: number | null;
+  payInFull: boolean;
 };
 
 export type Discount = "long-stay" | "last-minute" | "offer";
@@ -34,6 +50,8 @@ export type Quote = {
   nights: number;
   /** Nights at the same rate, together. */
   lines: { nights: number; nightlyCents: number }[];
+  /** What depends on the number of guests, such as an extra bed or breakfast. */
+  guestLines: PriceLine[];
   cleaningCents: number;
   servicePercent: number;
   serviceCents: number;
@@ -69,14 +87,38 @@ type QuoteOptions = {
   offerPercent?: number;
   /** The day the guest books. Without it there is no last-minute discount. */
   today?: Day;
+  /** Without it, the price is for as many guests as it covers. */
+  party?: Party;
+  plan?: Plan | null;
 };
+
+/** Children come last, so they are the extra ones before an adult is. */
+function guestLinesOf(rates: Rates, nights: number, party?: Party, plan?: Plan | null): PriceLine[] {
+  if (!party) return [];
+  const { adults, children } = party;
+  const all = adults + children;
+  const { included, adultCents, childCents } = rates.extraGuests ?? NOBODY_EXTRA;
+  const over = included > 0 ? Math.max(all - included, 0) : 0;
+  const moreChildren = Math.min(over, children);
+  const moreAdults = over - moreChildren;
+  const line = (count: number, what: string, cents: number) => ({
+    what: `${what}, ${countNights(nights)}`,
+    cents: count * cents * nights,
+  });
+  return [
+    line(moreAdults, moreAdults === 1 ? "Extra adult" : `${moreAdults} extra adults`, adultCents),
+    line(moreChildren, moreChildren === 1 ? "Extra child" : `${moreChildren} extra children`, childCents),
+    line(all, `${plan?.name} for ${all}`, plan?.guestCents ?? 0),
+  ].filter((l) => l.cents > 0);
+}
+const NOBODY_EXTRA = { included: 0, adultCents: 0, childCents: 0 };
 
 /** A guest who qualifies for several discounts gets the largest one, not all of them. */
 export function quote(
   rates: Rates,
   arrive: Day,
   leave: Day,
-  { offerPercent = 0, today }: QuoteOptions = {},
+  { offerPercent = 0, today, party, plan }: QuoteOptions = {},
 ): Quote {
   const nights = nightsBetween(arrive, leave);
   const { longStay, lastMinute } = rates;
@@ -92,7 +134,8 @@ export function quote(
   consider(offerPercent, "offer");
   const lines: Quote["lines"] = [];
   for (let i = 0; i < nights; i++) {
-    const full = rateOf(rates, addDays(arrive, i)).nightlyCents;
+    const usual = rateOf(rates, addDays(arrive, i)).nightlyCents;
+    const full = plan ? Math.round((usual * (100 - plan.percentOff)) / 100) : usual;
     const nightlyCents = Math.round((full * (100 - percentOff)) / 100);
     const line = lines.find((l) => l.nightlyCents === nightlyCents);
     if (line) line.nights++;
@@ -100,14 +143,17 @@ export function quote(
   }
   const { cleaningCents, servicePercent } = rates;
   const nightsCents = lines.reduce((sum, l) => sum + l.nights * l.nightlyCents, 0);
-  const serviceCents = Math.round((nightsCents * servicePercent) / 100);
+  const guestLines = guestLinesOf(rates, nights, party, plan);
+  const guestCents = guestLines.reduce((sum, l) => sum + l.cents, 0);
+  const serviceCents = Math.round(((nightsCents + guestCents) * servicePercent) / 100);
   return {
     nights,
     lines,
+    guestLines,
     cleaningCents,
     servicePercent,
     serviceCents,
-    totalCents: nightsCents + cleaningCents + serviceCents,
+    totalCents: nightsCents + guestCents + cleaningCents + serviceCents,
     percentOff,
     discount,
     minNights: rateOf(rates, arrive).minNights,
@@ -124,11 +170,79 @@ export function priceLines(price: Quote, currency: string): PriceLine[] {
       what: `${countNights(l.nights)} at ${money(l.nightlyCents, currency)}${off}`,
       cents: l.nights * l.nightlyCents,
     })),
+    ...price.guestLines,
     ...(price.cleaningCents > 0 ? [{ what: "Cleaning", cents: price.cleaningCents }] : []),
     ...(price.serviceCents > 0
       ? [{ what: `Staff service fee (${price.servicePercent}%)`, cents: price.serviceCents }]
       : []),
   ];
+}
+
+// ---------------------------------------------------------------- extras and deposits
+
+/** Something a guest can add while booking, see `extras`. */
+export type OnlineExtra = {
+  id: number;
+  name: string;
+  kind: "food" | "drinks" | "tours" | "transport" | "laundry" | "other";
+  cents: number;
+  per: "stay" | "night" | "guest" | "guest-night";
+};
+export type ChosenExtra = Pick<OnlineExtra, "id" | "kind" | "cents"> & { what: string };
+
+export const PER = {
+  stay: "once",
+  night: "per night",
+  guest: "per guest",
+  "guest-night": "per guest and night",
+} satisfies Record<OnlineExtra["per"], string>;
+
+/** An extra as it goes on the bill, with the price for the whole stay. */
+export function chooseExtra(extra: OnlineExtra, guests: number, nights: number): ChosenExtra {
+  const { id, name, kind, cents, per } = extra;
+  const count =
+    (per === "guest" || per === "guest-night" ? guests : 1) *
+    (per === "night" || per === "guest-night" ? nights : 1);
+  return { id, kind, what: count > 1 ? `${name} × ${count}` : name, cents: cents * count };
+}
+
+export const sumOf = (lines: { cents: number }[]) => lines.reduce((sum, l) => sum + l.cents, 0);
+
+/** How much a guest pays to book, and how many days before arrival the rest is due. */
+export type DepositRule = { percent: number; balanceDays: number };
+
+/**
+ * The deposit for a price, or null when all of it is paid at once. That is also so when the rest
+ * would be due today already. `balanceOn` is null when the rest is paid at the hotel.
+ */
+export function depositOf(
+  cents: number,
+  rule: DepositRule | null,
+  arrive: Day,
+  today: Day,
+): { cents: number; balanceOn: Day | null } | null {
+  if (!rule || rule.percent <= 0 || rule.percent >= 100) return null;
+  const balanceOn = rule.balanceDays > 0 ? addDays(arrive, -rule.balanceDays) : null;
+  if (balanceOn && balanceOn <= today) return null;
+  const deposit = Math.round((cents * rule.percent) / 100);
+  return deposit > 0 && deposit < cents ? { cents: deposit, balanceOn } : null;
+}
+
+/**
+ * Spreads guests over rooms that sleep this many each. Every room gets an adult, and each other
+ * guest goes where the most space is left. Null if they don't fit.
+ */
+export function spreadGuests({ adults, children }: Party, sleeps: number[]): Party[] | null {
+  if (adults < sleeps.length || adults + children > sleeps.reduce((sum, n) => sum + n, 0)) return null;
+  const rooms = sleeps.map(() => ({ adults: 1, children: 0 }));
+  const space = (i: number) => sleeps[i] - rooms[i].adults - rooms[i].children;
+  const place = (who: keyof Party) => {
+    const best = rooms.reduce((most, _, i) => (space(i) > space(most) ? i : most), 0);
+    rooms[best][who]++;
+  };
+  for (let i = sleeps.length; i < adults; i++) place("adults");
+  for (let i = 0; i < children; i++) place("children");
+  return rooms;
 }
 
 /** "US$1,039", or "US$1,039.50" when there are cents. */

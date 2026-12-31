@@ -13,7 +13,7 @@ import { bookings, calendarBlocks } from "@/db/schema";
 import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { cancelBooking, describeStay, nameOf, readBooking } from "@/lib/bookings";
 import { formatDay } from "@/lib/dates";
-import { readCardFee } from "@/lib/guest-cancel";
+import { readFee } from "@/lib/guest-cancel";
 import {
   HostToolsError,
   isHostOn,
@@ -105,7 +105,7 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
     if (input.data.everything) refund = before.paidCents;
     else if (before.cancelDays !== null && before.stripePayment && refund !== 0) {
       // These guests agreed that Stripe's fee is not refunded.
-      const fee = stripe && (await readCardFee(stripe, before.stripePayment));
+      const fee = stripe && (await readFee({ db, stripe }, before));
       if (!fee) return no("Stripe hasn’t told us its fee yet, so nothing was cancelled. Try again in an hour.");
       const most = Math.max(before.paidCents - fee.feeCents, 0);
       refund ??= most;
@@ -129,7 +129,7 @@ export async function cancel(_: Result, form: FormData): Promise<Result> {
   const refunded = money(booking.refundedCents, booking.currency);
   await log(db, who, `Cancelled ${booking.reference} and refunded ${refunded}`);
   const services = getServices(db);
-  const state = services && (await readRefundState(services.stripe, booking).catch(() => null));
+  const state = services && (await readRefundState(services, booking).catch(() => null));
   const held =
     state === "waiting"
       ? " Stripe is holding the card refund, usually because your balance there is too low. Add money to the balance in Stripe, or the refund fails after 45 days."

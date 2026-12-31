@@ -11,17 +11,31 @@ import {
   payments,
   properties,
   roomTypes,
+  stayGuests,
 } from "@/db/schema";
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, stayIsFree, todayInSriLanka, type Day } from "./dates";
-import { paymentRow, type Method } from "./bills";
+import { chargeRow, paymentRow, type Method } from "./bills";
 import { cancelledRows, emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
+import { depositRule, readSettings } from "./hotel-settings";
 import { HOST_FEED, tellHostTools } from "./host-tools";
-import { freeUnits, HOTEL, nightAlreadySold, sellNights } from "./hotel";
-import { money, priceLines, quote, type Quote, stayLength } from "./rates";
+import { freeUnits, freeUnitsByType, HOTEL, nightAlreadySold, sellNights } from "./hotel";
+import {
+  chooseExtra,
+  depositOf,
+  money,
+  priceLines,
+  quote,
+  spreadGuests,
+  stayLength,
+  sumOf,
+  type ChosenExtra,
+  type Party,
+  type Quote,
+} from "./rates";
 import { readOffer } from "./offers";
-import { readRoomType, type RoomType } from "./rate-store";
+import { readOnlineExtras, readPlans, readRoomType, type RoomType } from "./rate-store";
 
 export type Booking = typeof bookings.$inferSelect;
 /** What the booking code needs from outside. Tests pass their own. */
@@ -48,8 +62,8 @@ export const Stay = z
   .object({
     arrive: day,
     leave: day,
-    /** The room type. */
-    room: text(60),
+    /** The room type, or several with commas between them. */
+    room: text(400),
     /** Both stay at 0 for the villa, which is rented whole, whatever the size of the group. */
     adults: z.coerce.number().int().min(0).default(0),
     children: z.coerce.number().int().min(0).default(0),
@@ -63,6 +77,10 @@ export const Stay = z
     offer: text(40).optional(),
     /** Only for the hotel: the box for news. */
     news: text(5).optional(),
+    /** Only for the hotel: the rate plan, or nothing for the usual price. */
+    plan: text(12).optional(),
+    /** Only for the hotel: the ids of extras, with commas between them. */
+    extras: text(200).optional(),
   })
   .refine((s) => s.leave > s.arrive);
 export type Stay = z.infer<typeof Stay>;
@@ -83,33 +101,66 @@ export async function startBooking(
   now = new Date(),
   byStaff?: { unit?: number },
 ): Promise<StartResult> {
-  const found = await readRoomType(db, stay.room).catch(() => null);
-  if (!found) return { ok: false, reason: "closed" };
-  const { room, rates } = found;
+  const wanted = stay.room.split(",");
+  const kinds = await Promise.all(
+    [...new Set(wanted)].map((id) => readRoomType(db, id).catch(() => null)),
+  );
+  if (kinds.includes(null)) return { ok: false, reason: "closed" };
+  const picked = wanted.map((id) => kinds.find((k) => k!.room.id === id)!);
+  const { room, rates } = picked[0];
   const isVilla = room.id === VILLA;
   if (byStaff && isVilla) return { ok: false, reason: "closed" };
-  if (!room.terms || (!byStaff && !room.bookable)) return { ok: false, reason: "closed" };
+  if (picked.length > 1 && picked.some((p) => p.room.propertyId !== HOTEL)) {
+    return { ok: false, reason: "closed" };
+  }
+  if (picked.some((p) => !p.room.terms || (!byStaff && !p.room.bookable))) {
+    return { ok: false, reason: "closed" };
+  }
+  const settings = isVilla ? null : await readSettings(db);
+  if (!byStaff && picked.length > (settings?.mostRooms ?? 1)) return { ok: false, reason: "closed" };
 
   const today = todayInSriLanka(now);
   // A code that has ended changes the total, and the guest is then shown the new one.
   const offer = stay.offer
     ? await readOffer(db, isVilla ? VILLA : HOTEL, stay.offer, today)
     : null;
-  const price = quote(rates, stay.arrive, stay.leave, { offerPercent: offer?.percent, today });
+  const plan = stay.plan && !isVilla ? (await readPlans(db)).find((p) => String(p.id) === stay.plan) : null;
+  // The plan is no longer offered, so the guest has to choose again.
+  if (plan === undefined) return { ok: false, reason: "price" };
+  const parties: (Party | undefined)[] | null = isVilla
+    ? [undefined]
+    : spreadGuests(stay, picked.map((p) => p.room.maxGuests));
+  if (!parties) return { ok: false, reason: "dates" };
+  const parts = picked.map((p, i) => ({
+    ...p,
+    party: parties[i],
+    price: quote(p.rates, stay.arrive, stay.leave, {
+      offerPercent: offer?.percent,
+      today,
+      party: parties[i],
+      plan,
+    }),
+  }));
+  const { price } = parts[0];
+  const wantedExtras = isVilla ? [] : (stay.extras?.split(",").filter(Boolean) ?? []);
+  const onOffer = wantedExtras.length > 0 ? await readOnlineExtras(db) : [];
+  const chosenExtras = onOffer
+    .filter((e) => wantedExtras.includes(String(e.id)))
+    .map((e) => chooseExtra(e, stay.adults + stay.children, price.nights));
   const [place] = isVilla
     ? []
     : await db.select().from(properties).where(eq(properties.id, room.propertyId));
   if (
-    stay.arrive < addDays(today, byStaff ? 0 : rates.noticeDays) ||
+    parts.some((p) => stay.arrive < addDays(today, byStaff ? 0 : p.rates.noticeDays)) ||
     (!byStaff && place?.opensOn && stay.arrive < place.opensOn) ||
     stay.leave > addDays(today, FURTHEST_AHEAD) ||
-    (!byStaff && price.nights < price.minNights) ||
-    price.nights > LONGEST_STAY ||
-    (!isVilla && (stay.adults < 1 || stay.adults + stay.children > room.maxGuests))
+    (!byStaff && parts.some((p) => p.price.nights < p.price.minNights)) ||
+    price.nights > LONGEST_STAY
   ) {
     return { ok: false, reason: "dates" };
   }
-  if (price.totalCents !== stay.total) return { ok: false, reason: "price" };
+  const total = parts.reduce((sum, p) => sum + p.price.totalCents, sumOf(chosenExtras));
+  if (total !== stay.total) return { ok: false, reason: "price" };
 
   await releaseOldHolds({ db, stripe, airbnbUrl }, now);
   if (isVilla) {
@@ -119,38 +170,50 @@ export async function startBooking(
 
   const payWithin = byStaff ? PAY_LINK_WITHIN : PAY_WITHIN;
   const id = crypto.randomUUID();
-  const booking = {
-    id,
-    reference: newReference(),
-    roomTypeId: room.id,
-    source: byStaff ? ("staff" as const) : ("website" as const),
-    status: "held" as const,
-    startsOn: stay.arrive,
-    endsOn: stay.leave,
-    adults: isVilla ? 0 : stay.adults,
-    children: isVilla ? 0 : stay.children,
-    name: stay.name,
-    email: stay.email,
-    phone: stay.phone,
-    note: stay.note,
-    currency: rates.currency,
-    totalCents: price.totalCents,
-    priceLines: priceLines(price, rates.currency),
-    terms: room.terms,
-    cancelDays: room.cancelDays,
-    offerCode: price.discount === "offer" ? offer!.code : "",
-    wantsNews: !isVilla && !!stay.news,
-    heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
-    createdAt: now,
-  };
+  const rule = settings && !plan?.payInFull ? depositRule(settings) : null;
+  const made = parts.map(({ room, party, price }, i) => {
+    // Extras are for everyone, so they go on the first room.
+    const extras = i === 0 ? chosenExtras : [];
+    const deposit = depositOf(price.totalCents + sumOf(extras), rule, stay.arrive, today);
+    return {
+      id: i === 0 ? id : crypto.randomUUID(),
+      groupId: parts.length > 1 ? id : null,
+      reference: newReference(),
+      roomTypeId: room.id,
+      source: byStaff ? ("staff" as const) : ("website" as const),
+      status: "held" as const,
+      startsOn: stay.arrive,
+      endsOn: stay.leave,
+      adults: party?.adults ?? 0,
+      children: party?.children ?? 0,
+      name: stay.name,
+      email: stay.email,
+      phone: stay.phone,
+      note: stay.note,
+      currency: rates.currency,
+      totalCents: price.totalCents,
+      priceLines: priceLines(price, rates.currency),
+      terms: plan?.terms || room.terms,
+      cancelDays: plan?.terms ? plan.cancelDays : room.cancelDays,
+      planId: plan?.id,
+      planName: plan?.name ?? "",
+      chosenExtras: extras,
+      depositCents: deposit?.cents,
+      balanceOn: deposit?.balanceOn,
+      offerCode: price.discount === "offer" ? offer!.code : "",
+      wantsNews: !isVilla && !!stay.news,
+      heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
+      createdAt: now,
+    };
+  });
   const units = isVilla ? [1] : byStaff?.unit ? [byStaff.unit] : undefined;
-  if (!(await saveBooking(db, booking, units))) {
+  if (!(await (made.length > 1 ? saveTogether(db, made) : saveBooking(db, made[0], units)))) {
     return { ok: false, reason: "taken" };
   }
 
   try {
     const session = await stripe.checkout.sessions.create(
-      checkout(booking, room, price, siteUrl, new Date(now.getTime() + payWithin)),
+      checkout(made, parts, siteUrl, new Date(now.getTime() + payWithin)),
       { idempotencyKey: `checkout-${id}` },
     );
     await db.update(bookings).set({ stripeSession: session.id }).where(eq(bookings.id, id));
@@ -215,15 +278,43 @@ export async function saveBooking(
   return false;
 }
 
+/** The same for several rooms. Either each gets one for all the nights, or nothing is saved. */
+export async function saveTogether(db: Db, all: (typeof bookings.$inferInsert)[]): Promise<boolean> {
+  const [{ startsOn: start, endsOn: end }] = all;
+  const types = [...new Set(all.map((b) => b.roomTypeId))];
+  // Each time around, someone else has taken a room, so this ends.
+  for (;;) {
+    const free = await freeUnitsByType(db, types, start, end);
+    const units = all.map((b) => free.get(b.roomTypeId)?.shift());
+    if (units.includes(undefined)) return false;
+    try {
+      const [first, ...rest] = all.flatMap((b, i) => [
+        db.insert(bookings).values(b),
+        sellNights(db, b.id!, b.roomTypeId, units[i]!, { start, end }),
+      ]);
+      await db.batch([first, ...rest]);
+      return true;
+    } catch (error) {
+      if (!nightAlreadySold(error)) throw error;
+    }
+  }
+}
+
 const pageOf = (id: string, siteUrl: string) => new URL(`/reserve/booking/${id}`, siteUrl).href;
 
+type ToPay = Pick<
+  typeof bookings.$inferInsert,
+  "reference" | "startsOn" | "endsOn" | "email" | "currency" | "totalCents" | "depositCents"
+> & { id: string; chosenExtras: ChosenExtra[] };
+
 function checkout(
-  booking: Pick<Booking, "id" | "reference" | "startsOn" | "endsOn" | "email" | "currency">,
-  room: RoomType,
-  price: Quote,
+  made: ToPay[],
+  parts: { room: RoomType; price: Quote }[],
   siteUrl: string,
   payUntil: Date,
 ): Stripe.Checkout.SessionCreateParams {
+  const booking = made[0];
+  const names = parts.map((p) => p.room.name).join(", ");
   const long = (value: Day) =>
     formatDay(value, { day: "numeric", month: "long", year: "numeric" });
   const line = (name: string, unit_amount: number, quantity: number) => ({
@@ -238,20 +329,28 @@ function checkout(
     allowed_payment_method_types: ["card"],
     // Guests pay in the currency they saw, so refunds match to the cent.
     adaptive_pricing: { enabled: false },
-    line_items: [
-      ...price.lines.map((l) => line(`${room.name}, ${dates}, per night`, l.nightlyCents, l.nights)),
-      ...(price.cleaningCents ? [line("Cleaning", price.cleaningCents, 1)] : []),
-      ...(price.serviceCents
-        ? [line(`Staff service fee (${price.servicePercent}%)`, price.serviceCents, 1)]
-        : []),
-    ],
+    line_items: made.some((b) => b.depositCents)
+      ? [line(`Deposit: ${names}, ${dates}`, made.reduce((sum, b) => sum + firstPayment(b), 0), 1)]
+      : [
+          ...parts.flatMap(({ room, price }) => [
+            ...price.lines.map((l) =>
+              line(`${room.name}, ${dates}, per night`, l.nightlyCents, l.nights),
+            ),
+            ...price.guestLines.map((l) => line(`${room.name}: ${l.what}`, l.cents, 1)),
+            ...(price.cleaningCents ? [line("Cleaning", price.cleaningCents, 1)] : []),
+            ...(price.serviceCents
+              ? [line(`Staff service fee (${price.servicePercent}%)`, price.serviceCents, 1)]
+              : []),
+          ]),
+          ...booking.chosenExtras.map((e) => line(e.what, e.cents, 1)),
+        ],
     customer_email: booking.email,
     client_reference_id: booking.id,
     metadata: { booking: booking.id },
     payment_intent_data: {
       // The card is approved first and charged a moment later, after a last look at Airbnb.
       capture_method: "manual",
-      description: `Bayagima ${booking.reference}: ${room.name}, ${dates}`,
+      description: `Bayagima ${booking.reference}: ${names}, ${dates}`,
       receipt_email: booking.email,
       metadata: { booking: booking.id },
     },
@@ -259,6 +358,11 @@ function checkout(
     return_url: pageOf(booking.id, siteUrl),
   };
 }
+
+/** What a guest pays to book: the deposit, or all of it with the extras they chose. */
+export const firstPayment = (
+  b: Pick<ToPay, "totalCents" | "depositCents" | "chosenExtras">,
+): number => b.depositCents ?? b.totalCents + sumOf(b.chosenExtras);
 
 /** Six letters and digits that are hard to mix up when read out. */
 export function newReference(): string {
@@ -273,9 +377,12 @@ export function newReference(): string {
  * stay, or frees the nights. It is safe to call at any time and more than once, because Stripe
  * reports the same payment to us in several ways.
  */
-export async function settle(services: Services, id: string, now = new Date()): Promise<void> {
+export async function settle(services: Services, any: string, now = new Date()): Promise<void> {
   const { db, stripe } = services;
-  const booking = await readBooking(db, id);
+  const group = await readGroup(db, any);
+  // The first room has the payment, and the others follow it.
+  const [booking] = group;
+  const id = booking?.id;
   if (!booking || booking.status === "confirmed" || booking.status === "cancelled") return;
   const late = booking.heldUntil < now;
 
@@ -305,27 +412,45 @@ export async function settle(services: Services, id: string, now = new Date()): 
   }
 
   if (payment?.status === "succeeded") {
-    const [, , [paid]] = await db.batch([
+    const stripePayment = payment.id;
+    const rows = group.flatMap((b) => [
       paymentRow(
         db,
         {
-          bookingId: id,
+          bookingId: b.id,
           bill: 1,
-          cents: booking.totalCents,
+          cents: firstPayment(b),
           method: "stripe",
           who: "Website",
-          stripePayment: payment.id,
+          stripePayment,
         },
-        hotelBookingIs(id, "held"),
+        hotelBookingIs(b.id, "held"),
         now,
       ),
-      emailRows(db, id, now),
+      ...b.chosenExtras.map((e) =>
+        chargeRow(
+          db,
+          { bookingId: b.id, bill: 1, kind: e.kind, what: e.what, cents: e.cents, who: "Website" },
+          hotelBookingIs(b.id, "held"),
+          now,
+        ),
+      ),
+    ]);
+    const confirmed = group.map((b) =>
       db
         .update(bookings)
-        .set({ status: "confirmed", stripePayment: payment.id, paidCents: bookings.totalCents })
-        .where(and(eq(bookings.id, id), eq(bookings.status, "held")))
+        .set({
+          status: "confirmed",
+          stripePayment,
+          paidCents: firstPayment(b),
+          extrasCents: sumOf(b.chosenExtras),
+        })
+        .where(and(eq(bookings.id, b.id), eq(bookings.status, "held")))
         .returning({ id: bookings.id }),
-    ]);
+    );
+    // In this order, because the rows are only written for rooms that are still held.
+    const results = await db.batch([emailRows(db, id, now), ...rows, ...confirmed]);
+    const [paid] = results[results.length - 1] as { id: string }[];
     if (!paid && (await readBooking(db, id))?.status !== "confirmed") {
       throw new Error(`Booking ${booking.reference} was paid after it ended. Refund it in Stripe.`);
     }
@@ -357,12 +482,16 @@ async function soldOnAirbnb({ db, airbnbUrl }: Services, booking: Booking, now: 
 
 /** Ends an unpaid booking and frees its nights. The guest's details are no longer needed. */
 async function finish(db: Db, id: string, status: "expired" | "clashed") {
+  const all = sql`(${bookings.id} = ${id} or ${bookings.groupId} = ${id})`;
   await db.batch([
     db
       .update(bookings)
       .set({ status, name: "", email: "", phone: "", note: "" })
-      .where(and(eq(bookings.id, id), eq(bookings.status, "held"))),
-    freeNights(db, id),
+      .where(and(all, eq(bookings.status, "held"))),
+    db.delete(bookingNights).where(
+      sql`${bookingNights.bookingId} in (select ${bookings.id} from ${bookings} where ${all}
+        and ${bookings.status} not in ('held', 'confirmed', 'closed'))`,
+    ),
   ]);
 }
 
@@ -379,7 +508,7 @@ const freeNights = (db: Db, id: string) =>
 /** Settles bookings that nobody paid for in time. Stripe normally tells us, so this is a safety net. */
 export async function releaseOldHolds(services: Services, now = new Date()): Promise<void> {
   const old = await services.db
-    .select({ id: bookings.id })
+    .selectDistinct({ id: sql<string>`coalesce(${bookings.groupId}, ${bookings.id})` })
     .from(bookings)
     .where(and(eq(bookings.status, "held"), lt(bookings.heldUntil, now)))
     .limit(3);
@@ -392,7 +521,7 @@ export async function releaseOldHolds(services: Services, now = new Date()): Pro
 
 /** The guest wants other dates. If they have just paid, the booking stands instead. */
 export async function letGo(services: Services, id: string, now = new Date()): Promise<void> {
-  const booking = await readBooking(services.db, id);
+  const [booking] = await readGroup(services.db, id);
   if (booking?.status !== "held") return;
   if (booking.stripeSession) {
     // This fails when the page was already paid or closed, and settle sorts that out.
@@ -421,13 +550,14 @@ export async function cancelBooking(
   if (booking?.status !== "confirmed" || booking.arrivedAt) return null;
   if (refundCents < 0 || refundCents > booking.paidCents) return null;
 
-  let byCard = 0;
+  let cards: CardRefund[] = [];
   if (booking.stripePayment && refundCents > 0) {
     if (!stripe) return null;
-    byCard = await refundCard({ db, stripe }, booking.stripePayment, refundCents, `refund-${id}`);
+    cards = await refundCards({ db, stripe }, booking, refundCents, `refund-${id}`);
   }
+  const byCard = sumOf(cards);
   const byHand = Math.max(refundCents - byCard, 0);
-  const back = (method: Method, cents: number) =>
+  const back = (method: Method, cents: number, stripePayment: string | null = null) =>
     paymentRow(
       db,
       {
@@ -436,23 +566,69 @@ export async function cancelBooking(
         cents: -cents,
         method,
         who: desk.who,
-        stripePayment: method === "stripe" ? booking.stripePayment : null,
+        stripePayment,
       },
       sql`${cents} > 0 and ${hotelBookingIs(id, "confirmed")}`,
       now,
     );
   await db.batch([
-    back("stripe", byCard),
     back(desk.method, byHand),
+    ...cards.map((c) => back("stripe", c.cents, c.stripePayment)),
     ...(desk.byGuest ? [cancelledRows(db, id, now)] : []),
     db
       .update(bookings)
       .set({ status: "cancelled", refundedCents: byCard + byHand })
       .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"))),
     freeNights(db, id),
+    // Who was coming is of no use any more, and there can be passport numbers in it.
+    db.delete(stayGuests).where(
+      and(
+        eq(stayGuests.bookingId, id),
+        sql`exists (select 1 from ${bookings} where ${bookings.id} = ${id} and ${bookings.status} = 'cancelled')`,
+      ),
+    ),
   ]);
   if (booking.roomTypeId === VILLA) await tellHostTools(db, now);
   return { byHand };
+}
+
+/** What is left of each payment that a guest made on the website for one booking. */
+export async function cardPayments(db: Db, booking: Booking): Promise<CardRefund[]> {
+  const cents = sql<number>`sum(${payments.cents})`;
+  const rows = await db
+    .select({ stripePayment: payments.stripePayment, cents })
+    .from(payments)
+    .where(and(eq(payments.bookingId, booking.id), eq(payments.method, "stripe")))
+    .groupBy(payments.stripePayment);
+  // The villa is paid once, and that is not written down as a payment.
+  if (rows.length === 0 && booking.stripePayment && booking.roomTypeId === VILLA) {
+    return [{ stripePayment: booking.stripePayment, cents: booking.paidCents }];
+  }
+  return rows.flatMap((r) =>
+    r.stripePayment && r.cents > 0 ? [{ stripePayment: r.stripePayment, cents: r.cents }] : [],
+  );
+}
+
+export type CardRefund = { stripePayment: string; cents: number };
+
+/** Refunds `cents` of a booking from its card payments, one after the other. */
+export async function refundCards(
+  services: { db: Db; stripe: Stripe },
+  booking: Booking,
+  cents: number,
+  key: string,
+): Promise<CardRefund[]> {
+  const done: CardRefund[] = [];
+  let left = cents;
+  for (const paid of await cardPayments(services.db, booking)) {
+    if (left <= 0) break;
+    const { stripePayment } = paid;
+    const own = stripePayment === booking.stripePayment ? key : `${key}-${stripePayment}`;
+    const back = await refundCard(services, stripePayment, Math.min(left, paid.cents), own, booking.id);
+    if (back > 0) done.push({ stripePayment, cents: back });
+    left -= back;
+  }
+  return done;
 }
 
 /**
@@ -464,6 +640,7 @@ export async function refundCard(
   stripePayment: string,
   cents: number,
   key: string,
+  bookingId: string,
 ): Promise<number> {
   const [payment, [ours]] = await Promise.all([
     stripe.paymentIntents.retrieve(stripePayment, { expand: ["latest_charge"] }),
@@ -480,7 +657,8 @@ export async function refundCard(
   const missing = byCard - already;
   if (missing > 0) {
     const { status } = await stripe.refunds.create(
-      { payment_intent: stripePayment, amount: missing },
+      // One payment can be for several rooms, and this says which one the refund is for.
+      { payment_intent: stripePayment, amount: missing, metadata: { booking: bookingId } },
       { idempotencyKey: key },
     );
     if (status === "failed" || status === "canceled") throw new Error("The refund failed");
@@ -495,8 +673,17 @@ export async function readBooking(db: Db, id: string): Promise<Booking | undefin
   return booking;
 }
 
+/** A booking with the rooms that were booked together with it, the first one first. */
+export async function readGroup(db: Db, id: string): Promise<Booking[]> {
+  const booking = await readBooking(db, id);
+  if (!booking?.groupId) return booking ? [booking] : [];
+  const { groupId } = booking;
+  const all = await db.select().from(bookings).where(eq(bookings.groupId, groupId));
+  return all.sort((a, b) => Number(b.id === groupId) - Number(a.id === groupId) || (a.id < b.id ? -1 : 1));
+}
+
 /** What the guest's browser needs to pay. Null once the time to pay is over. */
-export async function readClientSecret({ stripe }: Services, booking: Booking) {
+export async function readClientSecret({ stripe }: Services, booking: Pick<Booking, "stripeSession">) {
   if (!booking.stripeSession) return null;
   const session = await stripe.checkout.sessions.retrieve(booking.stripeSession);
   return session.status === "open" ? session.client_secret : null;

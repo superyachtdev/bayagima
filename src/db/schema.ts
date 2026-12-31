@@ -11,7 +11,7 @@ import {
   unique,
 } from "drizzle-orm/sqlite-core";
 
-import type { PriceLine } from "@/lib/rates";
+import type { ChosenExtra, PriceLine } from "@/lib/rates";
 
 const time = () => integer({ mode: "timestamp_ms" });
 
@@ -95,8 +95,35 @@ export const roomTypes = sqliteTable("room_types", {
    * less Stripe's fee. Empty while the terms say something else.
    */
   cancelDays: integer(),
+  /** Guests that the price of a night covers. 0 means as many as the room sleeps. Hotel only. */
+  includedGuests: integer().notNull().default(0),
+  /** What each guest above that adds to every night. */
+  extraAdultCents: integer().notNull().default(0),
+  extraChildCents: integer().notNull().default(0),
   /** Whether guests can book and pay on this site. */
   bookable: integer({ mode: "boolean" }).notNull().default(false),
+});
+
+/**
+ * Other ways to book the same hotel room, such as with breakfast or for less without a refund. They
+ * count for every hotel room type, next to the usual price. One that is switched off stays here,
+ * because bookings refer to it.
+ */
+export const ratePlans = sqliteTable("rate_plans", {
+  id: integer().primaryKey(),
+  name: text().notNull(),
+  /** One line for the guest about what is different. */
+  about: text().notNull().default(""),
+  /** A percentage off the usual price of each night. */
+  percentOff: integer().notNull().default(0),
+  /** Added for each guest and night, such as breakfast. */
+  guestCents: integer().notNull().default(0),
+  /** Its own cancellation terms. Empty for the usual ones, and then `cancelDays` does not count. */
+  terms: text().notNull().default(""),
+  cancelDays: integer(),
+  /** The whole price is paid when booking, even if the hotel takes deposits. */
+  payInFull: integer({ mode: "boolean" }).notNull().default(false),
+  active: integer({ mode: "boolean" }).notNull().default(true),
 });
 
 /** The rooms of each type. `unit` counts from 1 and never changes, because sold nights refer to it. */
@@ -230,9 +257,24 @@ export const bookings = sqliteTable(
     offerCode: text().notNull().default(""),
     /** They ticked that they want news and offers. */
     wantsNews: integer({ mode: "boolean" }).notNull().default(false),
+    /**
+     * Rooms that were booked together share this. It is the id of the first of them, which also
+     * holds the payment page. Empty for a room on its own.
+     */
+    groupId: text(),
+    /** The rate plan and its name then. Empty for the usual price. */
+    planId: integer().references(() => ratePlans.id),
+    planName: text().notNull().default(""),
+    /** Extras the guest chose while booking. They go on the bill once the booking is paid. */
+    chosenExtras: text({ mode: "json" }).$type<ChosenExtra[]>().notNull().default([]),
+    /** The deposit, when the guest pays less than everything to book. */
+    depositCents: integer(),
+    /** The day the rest is due. Empty when it is paid at the hotel, or was all paid at once. */
+    balanceOn: text(),
   },
   (t) => [
     index("bookings_status_end").on(t.status, t.endsOn),
+    index("bookings_group").on(t.groupId),
     check("bookings_dates", sql`${t.endsOn} > ${t.startsOn}`),
   ],
 );
@@ -240,7 +282,7 @@ export const bookings = sqliteTable(
 /**
  * Emails about a booking. `guest` and `us` tell that it was just paid, and are saved together with
  * the payment. `cancelled` and `cancelled-us` tell that the guest called it off online. `before`
- * and `after` go to hotel guests around their stay. An email that could not
+ * and `after` go to hotel guests around their stay, and `balance` asks for the rest after a deposit. An email that could not
  * be sent waits here and is tried again.
  */
 export const bookingEmails = sqliteTable(
@@ -249,7 +291,7 @@ export const bookingEmails = sqliteTable(
     bookingId: text()
       .notNull()
       .references(() => bookings.id, { onDelete: "cascade" }),
-    kind: text({ enum: ["guest", "us", "before", "after", "cancelled", "cancelled-us"] }).notNull(),
+    kind: text({ enum: ["guest", "us", "before", "after", "cancelled", "cancelled-us", "balance"] }).notNull(),
     createdAt: time().notNull(),
     triedAt: time(),
     sentAt: time(),
@@ -429,6 +471,10 @@ export const extras = sqliteTable("extras", {
   kind: text({ enum: ["food", "drinks", "tours", "transport", "laundry", "other"] }).notNull(),
   cents: integer().notNull(),
   active: integer({ mode: "boolean" }).notNull().default(true),
+  /** Guests can add it themselves while they book. */
+  online: integer({ mode: "boolean" }).notNull().default(false),
+  /** What the price is for when they do. */
+  per: text({ enum: ["stay", "night", "guest", "guest-night"] }).notNull().default("stay"),
 });
 
 /**
@@ -482,6 +528,28 @@ export const payments = sqliteTable(
     rate: real(),
   },
   (t) => [index("payments_booking").on(t.bookingId), index("payments_day").on(t.day)],
+);
+
+/**
+ * A payment on the website for a hotel booking that stands, such as the rest after a deposit.
+ * `shares` says how much of it is for which room, because rooms can be booked together.
+ */
+export const laterPayments = sqliteTable(
+  "later_payments",
+  {
+    id: text().primaryKey(),
+    /** The booking whose page the guest pays on. */
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    status: text({ enum: ["open", "paid", "ended"] }).notNull(),
+    cents: integer().notNull(),
+    shares: text({ mode: "json" }).$type<{ bookingId: string; cents: number }[]>().notNull(),
+    stripeSession: text(),
+    until: time().notNull(),
+    createdAt: time().notNull(),
+  },
+  (t) => [index("later_payments_booking").on(t.bookingId), index("later_payments_status").on(t.status)],
 );
 
 /** The iPad that shows outside guests their bill. There is one, so this table has one row. */

@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/db";
-import { properties, ratePeriods, roomTypes } from "@/db/schema";
+import { extras, properties, ratePeriods, ratePlans, roomTypes } from "@/db/schema";
 import { addDays, type Block, type Day } from "./dates";
 import { HOTEL } from "./hotel";
 import { readSettings } from "./hotel-settings";
@@ -91,6 +91,14 @@ function ratesOf(
       room.lastMinutePercent > 0
         ? { days: room.lastMinuteDays, percent: room.lastMinutePercent }
         : null,
+    extraGuests:
+      room.includedGuests > 0
+        ? {
+            included: room.includedGuests,
+            adultCents: room.extraAdultCents,
+            childCents: room.extraChildCents,
+          }
+        : null,
     periods: periods.map((p) => ({
       start: p.startsOn,
       end: p.endsOn,
@@ -100,6 +108,18 @@ function ratesOf(
     })),
   };
 }
+
+/** The other ways to book a hotel room, as guests see them. */
+export const readPlans = (db: Db) =>
+  db.select().from(ratePlans).where(eq(ratePlans.active, true)).orderBy(asc(ratePlans.id));
+
+/** What guests can add while they book. */
+export const readOnlineExtras = (db: Db) =>
+  db
+    .select()
+    .from(extras)
+    .where(and(eq(extras.active, true), eq(extras.online, true)))
+    .orderBy(asc(extras.kind), asc(extras.name));
 
 export type RoomTypeSettings = Partial<Omit<RoomType, "id" | "propertyId">>;
 

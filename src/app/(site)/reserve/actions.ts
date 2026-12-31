@@ -3,10 +3,12 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { letGo, nameOf, readBooking, startBooking, Stay } from "@/lib/bookings";
+import { letGo, nameOf, readBooking, readGroup, startBooking, Stay } from "@/lib/bookings";
 import { getDb } from "@/db";
-import { saveArrivalTime } from "@/lib/front-desk";
-import { todayInSriLanka } from "@/lib/dates";
+import { readPeopleForm, saveArrivalTime, savePeopleAhead } from "@/lib/front-desk";
+import { readSettings } from "@/lib/hotel-settings";
+import { startLaterPayment } from "@/lib/later-payments";
+import { nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { agree } from "@/lib/news";
 import { guestCancels } from "@/lib/guest-cancel";
 import { sendBookingEmails } from "@/lib/booking-emails";
@@ -85,6 +87,37 @@ export async function checkVillaCode(typed: string): Promise<CodeCheck> {
 export async function notePaymentProblem(reason: string): Promise<void> {
   if (!(await withinLimit(getCloudflareContext().env.CODE_LIMIT))) return;
   console.error("Payment problem on the page:", JSON.stringify(String(reason).slice(0, 400)));
+}
+
+/** Opens the card form for what is still owed. */
+export async function payRest(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  let pay: string | null = "failed";
+  try {
+    const services = getServices();
+    if (services && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
+      pay = await startLaterPayment(services, id, await siteUrl());
+    }
+  } catch (error) {
+    console.error("Could not start a later payment:", nameOf(error));
+  }
+  redirect(pay ? `${pageOf(id)}?pay=${pay}` : pageOf(id));
+}
+
+/** Who is coming, for each room of a booking. The desk checks it against the passports. */
+export async function checkInOnline(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const db = getDb();
+  const { checkInDays } = await readSettings(db);
+  let saved = false;
+  if (checkInDays > 0 && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
+    for (const b of await readGroup(db, id)) {
+      if (nightsBetween(todayInSriLanka(), b.startsOn) > checkInDays) continue;
+      const people = readPeopleForm(form, `${b.id}-`);
+      if (people && people.length > 0) saved = (await savePeopleAhead(db, b.id, people)) || saved;
+    }
+  }
+  redirect(`${pageOf(id)}?saved=${saved ? 1 : 0}#check-in`);
 }
 
 /** What a hotel guest tells us before they come, on their booking page. */

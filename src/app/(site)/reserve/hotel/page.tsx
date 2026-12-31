@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
-import { BookingForm } from "@/components/booking-form";
+import { HotelBookingForm } from "@/components/hotel-booking-form";
 import { HotelDates } from "@/components/hotel-dates";
 import { StaySwitch } from "@/components/stay-switch";
 import { getDb } from "@/db";
@@ -12,7 +12,7 @@ import { addDays, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { freeUnitsByType, HOTEL } from "@/lib/hotel";
 import { getHotelOffer, type HotelOffer } from "@/lib/offer";
 import { readOffer, type Offer as Discount } from "@/lib/offers";
-import { countNights, money, quote } from "@/lib/rates";
+import { countNights, money, quote, spreadGuests } from "@/lib/rates";
 
 export const metadata: Metadata = {
   title: "Book a room",
@@ -37,7 +37,7 @@ export default function HotelReservePage({ searchParams }: PageProps<"/reserve/h
 }
 
 type Search = PageProps<"/reserve/hotel">["searchParams"];
-type Stay = { arrive: Day; leave: Day; adults: number; childCount: number };
+type Stay = { arrive: Day; leave: Day; adults: number; childCount: number; rooms: number };
 
 /** Everything chosen so far is in the address, so going back and sharing a link both work. */
 async function HotelBooking({ searchParams }: { searchParams: Search }) {
@@ -48,12 +48,13 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
 
   const day = z.iso.date().nullable().catch(null);
   const guests = (min: number, usual: number) =>
-    z.coerce.number().int().min(min).max(12).catch(usual);
+    z.coerce.number().int().min(min).max(60).catch(usual);
   const arrive = day.parse(query.arrive ?? null);
   const leave = day.parse(query.leave ?? null);
-  const adults = guests(1, 2).parse(query.adults);
+  const rooms = z.coerce.number().int().min(1).max(offer.mostRooms).catch(1).parse(query.rooms);
+  const adults = Math.max(guests(1, 2).parse(query.adults), rooms);
   const childCount = guests(0, 0).parse(query.children);
-  const roomId = z.string().nullable().catch(null).parse(query.room ?? null);
+  const roomIds = z.string().max(400).catch("").parse(query.room ?? "").split(",").filter(Boolean);
 
   const code = z.string().max(40).catch("").parse(query.offer ?? "");
   const discount = await readOffer(getDb(), HOTEL, code, today);
@@ -62,21 +63,23 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
   const firstArrival = soonest < offer.opensOn ? offer.opensOn : soonest;
   const nights = arrive && leave ? nightsBetween(arrive, leave) : 0;
   const ready = arrive && leave && arrive >= firstArrival && nights > 0 && nights <= LONGEST_STAY;
-  const stay = ready ? { arrive, leave, adults, childCount } : null;
+  const stay = ready ? { arrive, leave, adults, childCount, rooms } : null;
 
   return (
     <>
       <HotelDates
-        key={`${arrive}${leave}${adults}${childCount}${code}`}
+        key={`${arrive}${leave}${adults}${childCount}${rooms}${code}`}
         today={today}
         firstArrival={firstArrival}
         full={offer.full}
         maxGuests={Math.max(...offer.types.map((t) => t.room.maxGuests))}
+        mostRooms={offer.mostRooms}
         chosen={{
           arrive: stay && arrive,
           leave: stay && leave,
           adults,
           childCount,
+          rooms,
         }}
         code={code}
       />
@@ -88,105 +91,175 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
         </p>
       )}
       {stay && (
-        <Rooms stay={stay} offer={offer} today={today} roomId={roomId} discount={discount} />
+        <Rooms stay={stay} offer={offer} today={today} roomIds={roomIds} discount={discount} />
       )}
     </>
   );
 }
 
-type RoomsProps = { stay: Stay; offer: HotelOffer; today: Day; roomId: string | null; discount: Discount | null };
+type RoomsProps = { stay: Stay; offer: HotelOffer; today: Day; roomIds: string[]; discount: Discount | null };
 
-async function Rooms({ stay, offer, today, roomId, discount }: RoomsProps) {
-  const { arrive, leave, adults, childCount } = stay;
+async function Rooms({ stay, offer, today, roomIds, discount }: RoomsProps) {
+  const { arrive, leave, adults, childCount, rooms } = stay;
   const free = await freeUnitsByType(
     getDb(),
     offer.types.map((t) => t.room.id),
     arrive,
     leave,
   );
-  const choices = offer.types.map(({ room, offer: roomOffer }) => {
-    const price = quote(roomOffer.rates, arrive, leave, { offerPercent: discount?.percent, today });
+  // Rooms that were chosen already, one after the other, as long as they are still there.
+  const picked: HotelOffer["types"] = [];
+  let gone: string | null = null;
+  const leftOf = (id: string) =>
+    (free.get(id)?.length ?? 0) - picked.filter((p) => p.room.id === id).length;
+  const isSeveral = rooms > 1;
+  const everyone = adults + childCount;
+  const largest = Math.max(...offer.types.map((t) => t.room.maxGuests));
+
+  const choose = (type: HotelOffer["types"][number]) => {
+    const { room, offer: roomOffer } = type;
+    const price = quote(roomOffer.rates, arrive, leave, {
+      offerPercent: discount?.percent,
+      today,
+      // Who sleeps in which room is only known once all rooms are chosen.
+      party: isSeveral ? undefined : { adults, children: childCount },
+    });
+    const sleeps = picked.reduce((sum, p) => sum + p.room.maxGuests, room.maxGuests);
+    const toCome = Math.max(rooms - picked.length - 1, 0);
     let whyNot: string | null = null;
-    if (adults + childCount > room.maxGuests) {
-      whyNot = `Sleeps ${room.maxGuests} at most.`;
+    if (everyone > sleeps + toCome * largest) {
+      whyNot = isSeveral ? "Too small for all of you." : `Sleeps ${room.maxGuests} at most.`;
     } else if (price.nights < price.minNights) {
       whyNot = `The shortest stay on these dates is ${countNights(price.minNights)}.`;
     } else if (arrive < addDays(today, room.noticeDays)) {
       whyNot = `Please book at least ${room.noticeDays} days ahead.`;
-    } else if (!free.get(room.id)?.length) {
+    } else if (leftOf(room.id) < 1) {
       whyNot = "Booked on these dates.";
     }
-    return { room, offer: roomOffer, price, whyNot };
-  });
-  const wanted = choices.find((c) => c.room.id === roomId);
-  const chosen = wanted?.whyNot ? undefined : wanted;
-  const linkTo = (id: string) => {
+    return { ...type, price, whyNot };
+  };
+  for (const id of roomIds.slice(0, rooms)) {
+    const type = offer.types.find((t) => t.room.id === id);
+    if (!type) continue;
+    if (choose(type).whyNot) {
+      gone = type.room.name;
+      break;
+    }
+    picked.push(type);
+  }
+  const isDone = picked.length === rooms;
+  const parties = isDone
+    ? spreadGuests({ adults, children: childCount }, picked.map((p) => p.room.maxGuests))
+    : null;
+  // With one room, the list stays so that a guest can compare. With several, it asks for the next.
+  const showList = !isSeveral || !isDone;
+  const last = !isSeveral && isDone ? picked.pop() : undefined;
+  const choices = offer.types.map(choose);
+  if (last) picked.push(last);
+
+  const linkTo = (ids: string[]) => {
     const query = new URLSearchParams({
       arrive,
       leave,
       adults: String(adults),
       children: String(childCount),
-      room: id,
+      ...(isSeveral && { rooms: String(rooms) }),
+      ...(ids.length > 0 && { room: ids.join(",") }),
       ...(discount && { offer: discount.code }),
     });
-    return `/reserve/hotel?${query}#book`;
+    return `/reserve/hotel?${query}#${ids.length === rooms ? "book" : "rooms"}`;
   };
+  const ids = picked.map((p) => p.room.id);
 
   return (
-    <section className="pick" aria-label="Rooms">
+    <section className="pick" aria-label="Rooms" id="rooms">
       <h2>Rooms for {describeStay({ startsOn: arrive, endsOn: leave })}</h2>
-      {wanted?.whyNot && (
-        <p role="alert">Sorry, you can’t book the {wanted.room.name} for this stay any more.</p>
+      {gone && <p role="alert">Sorry, you can’t book the {gone} for this stay any more.</p>}
+      {isSeveral && picked.length > 0 && (
+        <ul className="pick__own">
+          {picked.map((p, i) => (
+            <li key={i}>
+              <span>
+                Room {i + 1}: <b>{p.room.name}</b>
+              </span>
+              <Link href={linkTo(ids.filter((_, j) => j !== i))} className="ln" scroll={false}>
+                Change<span className="unseen"> room {i + 1}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
-      {choices.every((c) => c.whyNot) && (
+      {isSeveral && !isDone && (
+        <p>
+          Choose room {picked.length + 1} of {rooms}.
+        </p>
+      )}
+      {showList && choices.every((c) => c.whyNot) && (
         <p>Nothing fits these dates and guests. Please try other dates.</p>
       )}
-      <ul>
-        {choices.map(({ room, offer: roomOffer, price, whyNot }) => (
-          <li key={room.id} className={whyNot ? "pick__no" : undefined}>
-            <div>
-              <h3>{room.name}</h3>
-              <p>
-                {[room.beds, `up to ${room.maxGuests} guests`].filter(Boolean).join(", ")}
-              </p>
-              {room.about && <p>{room.about}</p>}
-            </div>
-            <div>
-              {whyNot ? (
-                <p>{whyNot}</p>
-              ) : (
-                <>
-                  <p>
-                    <b>{money(price.totalCents, roomOffer.rates.currency)}</b> for{" "}
-                    {countNights(price.nights)}
-                    {price.serviceCents > 0 && `, with the ${price.servicePercent}% service fee`}
-                    {price.percentOff > 0 && `, after ${price.percentOff}% off${price.discount === "offer" ? "" : " for a longer stay"}`}
-                  </p>
-                  {chosen?.room.id === room.id ? (
-                    <p>Chosen</p>
-                  ) : (
-                    <Link href={linkTo(room.id)} className="go">
-                      Choose<span className="unseen"> {room.name}</span>
-                    </Link>
-                  )}
-                </>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {chosen && (
+      {showList && (
+        <ul>
+          {choices.map(({ room, offer: roomOffer, price, whyNot }) => (
+            <li key={room.id} className={whyNot ? "pick__no" : undefined}>
+              <div>
+                <h3>{room.name}</h3>
+                <p>
+                  {[room.beds, `up to ${room.maxGuests} guests`].filter(Boolean).join(", ")}
+                </p>
+                {room.about && <p>{room.about}</p>}
+              </div>
+              <div>
+                {whyNot ? (
+                  <p>{whyNot}</p>
+                ) : (
+                  <>
+                    <p>
+                      {isSeveral && roomOffer.rates.extraGuests && "From "}
+                      <b>{money(price.totalCents, roomOffer.rates.currency)}</b> for{" "}
+                      {countNights(price.nights)}
+                      {price.serviceCents > 0 && `, with the ${price.servicePercent}% service fee`}
+                      {price.percentOff > 0 && `, after ${price.percentOff}% off${price.discount === "offer" ? "" : " for a longer stay"}`}
+                    </p>
+                    {last?.room.id === room.id ? (
+                      <p>Chosen</p>
+                    ) : (
+                      <Link
+                        href={linkTo(isSeveral ? [...ids, room.id] : [room.id])}
+                        className="go"
+                        scroll={ids.length + 1 >= rooms}
+                      >
+                        Choose<span className="unseen"> {room.name}</span>
+                      </Link>
+                    )}
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {isDone && !parties && (
+        <p role="alert">These rooms don’t fit all of you. Please change one, or the number of guests.</p>
+      )}
+      {parties && (
         <div className="pick__book" id="book">
-          <h2>{chosen.room.name}</h2>
-          <BookingForm
-            key={`${chosen.room.id}${arrive}${leave}`}
-            room={chosen.room.id}
+          <h2>{isSeveral ? "Your rooms" : picked[0].room.name}</h2>
+          <HotelBookingForm
+            key={`${ids.join()}${arrive}${leave}`}
+            rooms={picked.map(({ room, offer: { rates } }, i) => ({
+              id: room.id,
+              name: room.name,
+              rates,
+              party: parties[i],
+            }))}
             arrive={arrive}
             leave={leave}
-            guests={{ adults, children: childCount }}
-            offer={chosen.offer}
-            price={chosen.price}
-            code={discount?.code}
+            today={today}
+            offer={picked[0].offer}
+            plans={offer.plans}
+            extras={offer.extras}
+            deposit={offer.deposit}
+            discount={discount ? { code: discount.code, percent: discount.percent } : undefined}
           />
         </div>
       )}

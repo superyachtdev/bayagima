@@ -13,8 +13,9 @@ import { addStay, ENTER_LATE, closeRoom, moveStay, readStay, reopenRoom } from "
 import { readGuest } from "@/lib/guests";
 import { addRoom, addRoomType, HOTEL, readHotel, renameRoom, retireRoom } from "@/lib/hotel";
 import { getServices } from "@/lib/offer";
-import { readRoomType, saveRoomType } from "@/lib/rate-store";
-import { money, quote } from "@/lib/rates";
+import { readPlans, readRoomType, saveRoomType } from "@/lib/rate-store";
+import { money, priceLines, quote } from "@/lib/rates";
+import { sendBookingEmails } from "@/lib/booking-emails";
 import { siteUrl } from "@/lib/site-url";
 import { publishableKey } from "@/lib/stripe";
 import { log } from "@/lib/staff";
@@ -68,10 +69,12 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       guest: z.uuid().or(z.string().regex(/^[0-9a-f]{32}$/)).optional(),
       pay: z.enum(["later", "link"]),
       agreed: z.literal("").or(Money).default(""),
+      plan: text(12),
+      confirm: z.literal("on").optional(),
     })
     .safeParse(fields);
   if (!input.success) return no("Please check the guest’s name and email, and the price.");
-  const { room: choice, pay, agreed, guest, ...person } = input.data;
+  const { room: choice, pay, agreed, guest, plan: planId, confirm, ...person } = input.data;
   const { stay, leave, sameDay } = dates.data;
   const today = todayInSriLanka();
   if (leave < today || stay.start < addDays(today, pay === "link" ? 0 : -ENTER_LATE)) {
@@ -86,7 +89,10 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
   if (agreed !== "" && !who.can.includes("agree-price")) return no(NO_PRICE);
 
   const db = getDb();
-  const price = quote(rates, stay.start, stay.end);
+  const plan = planId ? (await readPlans(db)).find((p) => String(p.id) === planId) : null;
+  if (plan === undefined) return no("That rate is no longer offered. Please open this page again.");
+  const party = { adults: person.adults, children: person.children };
+  const price = quote(rates, stay.start, stay.end, { party, plan });
   let id: string | null = null;
   if (pay === "link") {
     if (sameDay) return no("A payment link needs at least one night. Take the money at the desk.");
@@ -108,6 +114,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
           leave: stay.end,
           room: room.id,
           total: price.totalCents,
+          plan: planId,
         },
         await siteUrl(),
         new Date(),
@@ -135,7 +142,11 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       sameDay,
       currency: rates.currency,
       totalCents: agreed === "" ? price.totalCents : agreed,
-      terms: room.terms,
+      terms: plan?.terms || room.terms,
+      planId: plan?.id,
+      planName: plan?.name,
+      priceLines: agreed === "" ? priceLines(price, rates.currency) : [],
+      confirm: !!confirm,
       guestId: known ? guest : undefined,
     });
     if (!id) return no("That room has just been taken. Please choose another.");
@@ -146,6 +157,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
     who,
     `Added booking ${booking.reference}: ${room.name}, ${describeStay(booking)}, ${money(booking.totalCents, booking.currency)}${pay === "link" ? ", with a payment link" : ""}`,
   );
+  if (confirm) await sendBookingEmails(db);
   redirect(pageOf(id));
 }
 
@@ -180,7 +192,13 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
 
   let totalCents = booking.totalCents;
   if (booking.status === "confirmed" && price === "normal") {
-    totalCents = quote(found.rates, stay.start, stay.end).totalCents;
+    const { adults, children, planId } = booking;
+    const plan = planId ? (await readPlans(db)).find((p) => p.id === planId) : null;
+    if (plan === undefined) {
+      return no(`The rate “${booking.planName}” is no longer offered. Keep the price or agree one.`);
+    }
+    const party = { adults, children };
+    totalCents = quote(found.rates, stay.start, stay.end, { party, plan }).totalCents;
   } else if (booking.status === "confirmed" && price === "agreed") {
     if (!who.can.includes("agree-price")) return no(NO_PRICE);
     if (agreed === "") return no("Please enter the agreed total.");

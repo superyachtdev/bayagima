@@ -1,11 +1,13 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "@/db";
-import { bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
+import { bookingEmails, bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
 import { isOwing, isUnlocked, owedOf } from "./bills";
 import { newReference, readBooking, saveBooking, type Booking } from "./bookings";
-import { addDays, formatDay, type Block, type Day, leavesOn } from "./dates";
+import { addDays, formatDay, nightsBetween, type Block, type Day, leavesOn } from "./dates";
 import { linkGuests } from "./guests";
+import type { PriceLine } from "./rates";
 import { HOTEL, nightAlreadySold, sellNights, type Room } from "./hotel";
 
 /** What staff do with hotel bookings. The villa is always let whole, so it is not in here. */
@@ -26,6 +28,12 @@ export type NewStay = {
   currency: string;
   totalCents: number;
   terms: string;
+  planId?: number;
+  planName?: string;
+  /** How the price was made up. Empty when it was agreed. */
+  priceLines?: PriceLine[];
+  /** Sends the guest an email that the stay is booked. */
+  confirm?: boolean;
   /** Someone who has a profile already. */
   guestId?: string;
 };
@@ -59,6 +67,9 @@ export async function addStay(db: Db, s: NewStay, now = new Date()): Promise<str
       currency: s.currency,
       totalCents: s.totalCents,
       terms: s.terms,
+      planId: s.planId,
+      planName: s.planName,
+      priceLines: s.priceLines,
       guestId: s.guestId ?? newGuest,
       heldUntil: now,
       createdAt: now,
@@ -68,6 +79,9 @@ export async function addStay(db: Db, s: NewStay, now = new Date()): Promise<str
   if (!saved) {
     if (newGuest) await db.delete(guests).where(eq(guests.id, newGuest));
     return null;
+  }
+  if (s.confirm && s.email) {
+    await db.insert(bookingEmails).values({ bookingId: id, kind: "guest", createdAt: now });
   }
   await linkGuests(db);
   return id;
@@ -140,6 +154,8 @@ export async function moveStay(
           startsOn: to.stay.start,
           endsOn: to.stay.end,
           sameDay: to.sameDay ?? false,
+          // The rest of the price is due just as long before the new arrival.
+          balanceOn: sql`date(${bookings.balanceOn}, ${`${nightsBetween(before.startsOn, to.stay.start)} days`})`,
           ...(to.totalCents === undefined ? {} : { totalCents: to.totalCents }),
         })
         .where(
@@ -213,6 +229,37 @@ const inUse = (room: Pick<Room, "roomTypeId" | "unit">) =>
 
 export type Person = Omit<typeof stayGuests.$inferInsert, "id" | "bookingId">;
 
+const MOST_PEOPLE = 12;
+const typed = (max: number) => z.string().trim().max(max).default("");
+const PersonForm = z.object({
+  name: typed(120),
+  nationality: typed(80),
+  passport: typed(40),
+  bornOn: z.literal("").or(z.iso.date()).default(""),
+  address: typed(300),
+});
+
+/** The people in a form with fields like "name-0". Null if something in it can’t be right. */
+export function readPeopleForm(form: FormData, before = ""): Person[] | null {
+  const people: Person[] = [];
+  for (let i = 0; i < MOST_PEOPLE; i++) {
+    const fields = Object.keys(PersonForm.shape).map((name) => [
+      name,
+      form.get(`${before}${name}-${i}`) ?? undefined,
+    ]);
+    const person = PersonForm.safeParse(Object.fromEntries(fields));
+    if (!person.success) return null;
+    if (person.data.name) people.push(person.data);
+  }
+  return people;
+}
+
+const personRow = (db: Db, id: string, p: Person, when: SQL) =>
+  db.insert(stayGuests).select(
+    sql`select null, ${id}, ${p.name}, ${p.nationality}, ${p.passport}, ${p.bornOn}, ${p.address}
+      where ${when}`,
+  );
+
 /**
  * Checks a guest in, or saves who stays in the room once they are in. False if it is not their
  * time. The morning they leave still counts, for a night when the internet was down.
@@ -242,14 +289,24 @@ export async function checkIn(
       ),
     db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.id, id), isIn)),
     db.delete(stayGuests).where(and(eq(stayGuests.bookingId, id), isIn)),
-    ...people.map((p) =>
-      db.insert(stayGuests).select(
-        sql`select null, ${id}, ${p.name}, ${p.nationality}, ${p.passport}, ${p.bornOn}, ${p.address}
-          where ${isIn}`,
-      ),
-    ),
+    ...people.map((p) => personRow(db, id, p, isIn)),
   ]);
   return !!arrived;
+}
+
+/**
+ * Guests write down who is coming before they arrive, and the desk then only checks it against the
+ * passports. False once they are here, or when there is no such booking.
+ */
+export async function savePeopleAhead(db: Db, id: string, people: Person[]): Promise<boolean> {
+  const isComing = sql`exists (select 1 from ${bookings} where ${bookings.id} = ${id}
+    and ${bookings.status} = 'confirmed' and ${bookings.arrivedAt} is null and ${isHotel(bookings.roomTypeId)})`;
+  const [saved] = await db.batch([
+    db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.id, id), isComing)),
+    db.delete(stayGuests).where(and(eq(stayGuests.bookingId, id), isComing)),
+    ...people.map((p) => personRow(db, id, p, isComing)),
+  ]);
+  return saved.length > 0;
 }
 
 export const readPeople = (db: Db, id: string) =>

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gt, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb, type Db } from "@/db";
 import { bookingEmails, bookings, roomTypes } from "@/db/schema";
@@ -84,7 +84,7 @@ export async function sendWaiting(
         canTry,
         stillTrue,
         // Nobody wants to read "see you soon" once they are here.
-        or(ne(bookingEmails.kind, "before"), isNull(bookings.arrivedAt)),
+        or(notInArray(bookingEmails.kind, ["before", "balance"]), isNull(bookings.arrivedAt)),
       ),
     )
     .orderBy(asc(bookingEmails.createdAt))
@@ -101,12 +101,14 @@ export async function sendWaiting(
       .where(and(row, canTry))
       .returning({ kind: bookingEmails.kind });
     if (mine.length === 0) continue;
+    const rooms = await roomsOf(db, booking, room);
     let email: Email;
-    if (kind === "us") email = forUs(booking, room, url, settings.us);
-    else if (kind === "guest") email = forGuest(booking, room, url);
-    else if (kind === "cancelled") email = cancelledForGuest(booking, url);
-    else if (kind === "cancelled-us") email = cancelledForUs(booking, room, url, settings.us);
-    else if (kind === "before") email = beforeStay(booking, room, url, hotel!.beforeText);
+    if (kind === "balance") email = payTheRest(booking, rooms, url);
+    else if (kind === "us") email = forUs(booking, rooms, url, settings.us);
+    else if (kind === "guest") email = forGuest(booking, rooms, url);
+    else if (kind === "cancelled") email = cancelledForGuest(booking, url, rooms);
+    else if (kind === "cancelled-us") email = cancelledForUs(booking, rooms, url, settings.us);
+    else if (kind === "before") email = beforeStay(booking, rooms, url, hotel!.beforeText);
     else {
       // An offer is advertising, so it only goes to people who agreed to that.
       const key = (await activeKeys(db, [booking.email])).get(booking.email);
@@ -123,6 +125,29 @@ export async function sendWaiting(
   }
 }
 
+/** How long before the rest is due we ask for it. */
+const REMIND_DAYS = 3;
+/** Of rooms that were booked together, only one gets these emails. */
+const isFirstOfGroup = sql`not exists (select 1 from bookings as other
+  where other.group_id = ${bookings.groupId} and other.status = 'confirmed' and other.id < ${bookings.id})`;
+const owedByGroup = sql`(select sum(other.total_cents + other.extras_cents - other.paid_cents)
+  from bookings as other where other.status = 'confirmed'
+  and (other.id = ${bookings.id} or other.group_id = ${bookings.groupId}))`;
+
+/** One room, with what it is called. */
+export type NamedRoom = { booking: Booking; room: string };
+
+/** The rooms that an email is about, with this one first. */
+async function roomsOf(db: Db, booking: Booking, room: string): Promise<NamedRoom[]> {
+  if (!booking.groupId) return [{ booking, room }];
+  const all = await db
+    .select({ booking: bookings, room: roomTypes.name })
+    .from(bookings)
+    .innerJoin(roomTypes, eq(roomTypes.id, bookings.roomTypeId))
+    .where(and(eq(bookings.groupId, booking.groupId), eq(bookings.status, booking.status)));
+  return [{ booking, room }, ...all.filter((o) => o.booking.id !== booking.id)];
+}
+
 /**
  * Notes down the emails for hotel guests who arrive in the next days, and for those who have just
  * left. Each booking gets each of them once. Both are off until a manager turns them on.
@@ -130,15 +155,23 @@ export async function sendWaiting(
 export async function planStayEmails(db: Db, now = new Date()): Promise<void> {
   const { mailBefore, beforeDays, mailAfter } = await readSettings(db);
   const today = todayInSriLanka(now);
-  const add = (kind: "before" | "after", when: SQL) =>
+  const add = (kind: "before" | "after" | "balance", when: SQL) =>
     db
       .insert(bookingEmails)
       .select(
         sql`select ${bookings.id}, ${kind}, ${now.getTime()}, null, null, null from ${bookings}
           where ${bookings.status} = 'confirmed' and ${bookings.email} <> '' and ${when}
-          and ${bookings.roomTypeId} in (select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL})`,
+          and ${bookings.roomTypeId} in (select ${roomTypes.id} from ${roomTypes} where ${roomTypes.propertyId} = ${HOTEL})
+          and ${isFirstOfGroup}`,
       )
       .onConflictDoNothing();
+  // Someone who paid a deposit agreed to pay the rest by a day, so this one is always on.
+  await add(
+    "balance",
+    sql`${bookings.arrivedAt} is null and ${bookings.balanceOn} is not null
+      and ${bookings.balanceOn} <= ${addDays(today, REMIND_DAYS)} and ${bookings.startsOn} >= ${today}
+      and ${owedByGroup} > 0`,
+  );
   if (mailBefore) {
     await add(
       "before",
@@ -188,26 +221,55 @@ export const readUnsent = (db: Db, now = new Date()) =>
 
 const short = (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
 
-function stayFacts(b: Booking, isVilla: boolean): [string, string][] {
+const total = (rooms: NamedRoom[], of: (b: Booking) => number) =>
+  rooms.reduce((sum, r) => sum + of(r.booking), 0);
+const namesOf = (rooms: NamedRoom[]) => rooms.map((r) => r.room).join(", ");
+
+/** What it cost, room by room when there are several. */
+const priceFacts = (rooms: NamedRoom[]): [string, string][] =>
+  rooms.flatMap(({ booking: b, room }) => [
+    ...(rooms.length > 1 ? ([[room, `Reference ${b.reference}`]] as [string, string][]) : []),
+    ...(b.planName ? ([["Rate", b.planName]] as [string, string][]) : []),
+    ...[...b.priceLines, ...b.chosenExtras].map((l): [string, string] => [
+      l.what,
+      money(l.cents, b.currency),
+    ]),
+  ]);
+
+/** What is paid, and when the rest is due. */
+function paidFacts(rooms: NamedRoom[]): [string, string][] {
+  const { currency, balanceOn } = rooms[0].booking;
+  const owed = total(rooms, owedOf);
+  const paid = money(total(rooms, (b) => b.paidCents), currency);
+  if (owed <= 0) return [["Paid", paid]];
+  const when = balanceOn ? `Please pay it by ${longDay(balanceOn)}` : "You can pay it at the hotel";
+  return [
+    ["Paid", paid],
+    ["Still to pay", `${money(owed, currency)}. ${when}`],
+  ];
+}
+
+function stayFacts(rooms: NamedRoom[], isVilla: boolean): [string, string][] {
+  const [{ booking: b }] = rooms;
   return [
     ["Arrive", longDay(b.startsOn)],
     ["Leave", longDay(leavesOn(b))],
     ["Stay", stayLength(b)],
-    ...(isVilla ? [] : ([["Guests", String(b.adults + b.children)]] as [string, string][])),
+    ...(isVilla ? [] : ([["Guests", String(total(rooms, (r) => r.adults + r.children))]] as [string, string][])),
   ];
 }
 
-export function forGuest(b: Booking, room: string, url: string): Email {
+export function forGuest(b: Booking, rooms: NamedRoom[], url: string): Email {
   const isVilla = b.roomTypeId === VILLA;
   const until = cancelUntil(b, todayInSriLanka(b.createdAt));
   const letter: Letter = {
     title: "Your stay is booked",
-    intro: `Thank you, ${oneLine(b.name)}. ${isVilla ? "The whole villa is yours for these dates." : `Your ${room} is booked.`}`,
+    intro: `Thank you, ${oneLine(b.name)}. ${isVilla ? "The whole villa is yours for these dates." : `Your ${namesOf(rooms)} ${rooms.length > 1 ? "are" : "is"} booked.`}`,
     facts: [
       ["Booking reference", b.reference],
-      ...stayFacts(b, isVilla),
-      ...b.priceLines.map((l): [string, string] => [l.what, money(l.cents, b.currency)]),
-      ["Paid", money(b.paidCents, b.currency)],
+      ...stayFacts(rooms, isVilla),
+      ...priceFacts(rooms),
+      ...paidFacts(rooms),
       ...(isVilla ? ([["Address", site.address]] as [string, string][]) : []),
       ...(b.terms ? ([["Cancellation", b.terms]] as [string, string][]) : []),
       ...(until ? ([["Cancel online", until]] as [string, string][]) : []),
@@ -223,15 +285,17 @@ export function forGuest(b: Booking, room: string, url: string): Email {
   };
 }
 
-export function forUs(b: Booking, room: string, url: string, to: string[]): Email {
+export function forUs(b: Booking, rooms: NamedRoom[], url: string, to: string[]): Email {
+  const room = namesOf(rooms);
   const isVilla = b.roomTypeId === VILLA;
   const letter: Letter = {
     title: "New booking",
-    intro: `${oneLine(b.name)} booked ${room} and has paid.`,
+    intro: `${oneLine(b.name)} booked ${room} and has paid${total(rooms, owedOf) > 0 ? " a deposit" : ""}.`,
     facts: [
       ["Booking reference", b.reference],
-      ...stayFacts(b, isVilla),
-      ["Paid", money(b.paidCents, b.currency)],
+      ...stayFacts(rooms, isVilla),
+      ...(isVilla ? [] : priceFacts(rooms)),
+      ...paidFacts(rooms),
       ["Email", b.email],
       ["Phone", b.phone],
       ...(b.note ? ([["Note", b.note]] as [string, string][]) : []),
@@ -249,7 +313,7 @@ export function forUs(b: Booking, room: string, url: string, to: string[]): Emai
   };
 }
 
-export function cancelledForGuest(b: Booking, url: string): Email {
+export function cancelledForGuest(b: Booking, url: string, rooms: NamedRoom[]): Email {
   return {
     to: [b.email],
     replyTo: site.email,
@@ -259,8 +323,8 @@ export function cancelledForGuest(b: Booking, url: string): Email {
       intro: `${oneLine(b.name)}, you cancelled this stay. Your refund goes to the card you paid with. It can take a week or two to show there, and your booking page says when it has been sent.`,
       facts: [
         ["Booking reference", b.reference],
-        ...stayFacts(b, b.roomTypeId === VILLA),
-        ...moneyBack(b),
+        ...stayFacts(rooms, b.roomTypeId === VILLA),
+        ...moneyBack(rooms),
       ],
       link: ["See my booking", `${url}/reserve/booking/${b.id}`],
       end: `Didn’t cancel this, or have a question? Reply to this email or call ${site.phone.label}.`,
@@ -268,7 +332,8 @@ export function cancelledForGuest(b: Booking, url: string): Email {
   };
 }
 
-export function cancelledForUs(b: Booking, room: string, url: string, to: string[]): Email {
+export function cancelledForUs(b: Booking, rooms: NamedRoom[], url: string, to: string[]): Email {
+  const room = namesOf(rooms);
   const isVilla = b.roomTypeId === VILLA;
   return {
     to,
@@ -279,8 +344,8 @@ export function cancelledForUs(b: Booking, room: string, url: string, to: string
       intro: `${oneLine(b.name)} cancelled ${room} on the website. The dates are open again. Stripe takes the refund from your balance there. If that is too low, the refund waits, and the backend tells you.`,
       facts: [
         ["Booking reference", b.reference],
-        ...stayFacts(b, isVilla),
-        ...moneyBack(b),
+        ...stayFacts(rooms, isVilla),
+        ...moneyBack(rooms),
         ["Email", b.email],
         ["Phone", b.phone],
       ],
@@ -292,15 +357,42 @@ export function cancelledForUs(b: Booking, room: string, url: string, to: string
   };
 }
 
-const moneyBack = (b: Booking): [string, string][] => [
-  ["Paid", money(b.paidCents, b.currency)],
-  ["Card payment fee", money(b.paidCents - b.refundedCents, b.currency)],
-  ["Refund", money(b.refundedCents, b.currency)],
-];
+function moneyBack(rooms: NamedRoom[]): [string, string][] {
+  const { currency } = rooms[0].booking;
+  // Once a booking is cancelled, what was paid stays on it and the refund is next to it.
+  const paid = total(rooms, (b) => b.paidCents);
+  const back = total(rooms, (b) => b.refundedCents);
+  return [
+    ["Paid", money(paid, currency)],
+    ["Card payment fee", money(paid - back, currency)],
+    ["Refund", money(back, currency)],
+  ];
+}
+
+/** A few days before the rest is due, for guests who paid a deposit. */
+export function payTheRest(b: Booking, rooms: NamedRoom[], url: string): Email {
+  const owed = money(total(rooms, owedOf), b.currency);
+  return {
+    to: [b.email],
+    replyTo: site.email,
+    subject: `${testMark()}The rest of your stay at ${site.name}`,
+    ...write({
+      title: "The rest of your stay",
+      intro: `Dear ${oneLine(b.name)}, you paid a deposit when you booked. Please pay the rest by ${longDay(b.balanceOn!)}. If you have just done that, there is nothing left to do.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(rooms, false),
+        ["Still to pay", owed],
+      ],
+      link: ["Pay on my booking page", `${url}/reserve/booking/${b.groupId ?? b.id}`],
+      end: `Questions? Reply to this email or call ${site.phone.label}.`,
+    }),
+  };
+}
 
 /** A few days before a hotel guest arrives. `words` is what the manager wrote. */
-export function beforeStay(b: Booking, room: string, url: string, words: string): Email {
-  const owed = owedOf(b);
+export function beforeStay(b: Booking, rooms: NamedRoom[], url: string, words: string): Email {
+  const owed = total(rooms, owedOf);
   return {
     to: [b.email],
     replyTo: site.email,
@@ -311,14 +403,14 @@ export function beforeStay(b: Booking, room: string, url: string, words: string)
       more: words,
       facts: [
         ["Booking reference", b.reference],
-        ["Room", room],
-        ...stayFacts(b, false),
+        [rooms.length > 1 ? "Rooms" : "Room", namesOf(rooms)],
+        ...stayFacts(rooms, false),
         ...(owed > 0
           ? ([["Still to pay", money(owed, b.currency)]] as [string, string][])
           : []),
         ["Address", site.address],
       ],
-      link: ["Tell us when you arrive", `${url}/reserve/booking/${b.id}`],
+      link: ["Tell us when you arrive", `${url}/reserve/booking/${b.groupId ?? b.id}`],
       end: `Questions? Reply to this email or call ${site.phone.label}.`,
     }),
   };
@@ -391,10 +483,16 @@ export async function sampleEmails(
     offerCode: "",
     priceLines: [],
     wantsNews: false,
+    groupId: null,
+    planId: null,
+    planName: "",
+    chosenExtras: [],
+    depositCents: null,
+    balanceOn: null,
   };
   const offer = await readOffer(db, HOTEL, hotel.afterOffer, today);
   return [
-    beforeStay(booking, "example room", url, hotel.beforeText),
+    beforeStay(booking, [{ booking, room: "example room" }], url, hotel.beforeText),
     afterStay(booking, url, hotel.afterText, offer && { offer, key: "example" }),
   ];
 }

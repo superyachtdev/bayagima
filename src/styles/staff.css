@@ -1873,3 +1873,11 @@
   padding-top: 16px;
   border-top: 1px solid var(--edge);
 }
+/* A choice at the end of a line in a list */
+.adm .list li > select {
+  width: auto;
+  margin: 0;
+}
+.adm .list li:has(> select) {
+  flex-wrap: nowrap;
+}

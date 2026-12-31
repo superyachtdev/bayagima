@@ -319,7 +319,7 @@ describe("a guest who cancels online", () => {
   it("gets back what they paid less Stripe's fee, once, however often they press", async () => {
     const id = await paid();
     const booking = (await readBooking(db, id))!;
-    expect(await readRefund(stripe(), booking)).toEqual({ feeCents: FEE, refundCents: REFUND });
+    expect(await readRefund({ db, stripe: stripe() }, [booking])).toMatchObject({ feeCents: FEE, refundCents: REFUND });
     const results = await Promise.all([1, 2, 3].map(() => guestCancels(services, id, REFUND, NOW)));
     expect(results).toEqual(["done", "done", "done"]);
     expect(await guestCancels(services, id, REFUND, NOW)).toBe("done");
@@ -357,7 +357,7 @@ describe("a guest who cancels online", () => {
     expect(await guestCancels(services, id, REFUND, NOW)).toBe("done");
     const booking = (await readBooking(db, id))!;
     const seen = async () => [
-      await readRefundState(stripe(), booking),
+      await readRefundState({ db, stripe: stripe() }, booking),
       (await readStuckRefunds(stripe(), db, NOW)).map((s) => s.state),
     ];
     expect(await seen()).toEqual(["waiting", ["waiting"]]);
@@ -393,6 +393,7 @@ describe("rates", () => {
     await markNights(db, VILLA, { start: "2027-02-05", end: "2027-02-10", rate: "peak", minNights: 5 });
     expect(await priceOf("2027-02-03", "2027-02-06")).toEqual({
       nights: 3,
+      guestLines: [],
       lines: [
         { nights: 2, nightlyCents: 103900 },
         { nights: 1, nightlyCents: 150000 },

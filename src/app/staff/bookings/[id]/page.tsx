@@ -18,7 +18,7 @@ import { Tile } from "@/components/staff/tile";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
-import type { Booking } from "@/lib/bookings";
+import { readGroup, type Booking } from "@/lib/bookings";
 import { formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
@@ -45,14 +45,16 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
   const { booking: b, type, room } = stay;
   const may = (p: Permission) => who.can.includes(p);
   const today = todayInSriLanka();
-  const [{ bills, papers }, people, rooms, extras, settings, steps] = await Promise.all([
+  const [{ bills, papers }, people, rooms, extras, settings, steps, group] = await Promise.all([
     readBills(db, b),
     readPeople(db, id),
     b.status === "confirmed" ? readRoomsToday(db, today) : [],
     readExtras(db),
     readSettings(db),
     readStepsOn(db, id),
+    readGroup(db, id),
   ]);
+  const together = group.filter((o) => o.id !== id);
   const say = (cents: number) => money(cents, b.currency);
   const owedLkr = bills.reduce(
     (sum, bill) => sum + (inRupees(bill, settings.rupees)?.owed ?? 0),
@@ -120,7 +122,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   , Sri Lanka time. Then the room is free again.
                 </p>
                 <p>
-                  <code>{`${await siteUrl()}/reserve/booking/${b.id}`}</code>
+                  <code>{`${await siteUrl()}/reserve/booking/${b.groupId ?? b.id}`}</code>
                 </p>
                 <ResultForm action={stopWaiting}>
                   <input type="hidden" name="id" value={b.id} />
@@ -217,6 +219,17 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   </Fact>
                 )}
                 {b.note && <Fact name="Note">{b.note}</Fact>}
+                {b.planName && <Fact name="Rate">{b.planName}</Fact>}
+                {together.length > 0 && (
+                  <Fact name="Booked together with">
+                    {together.map((o, i) => (
+                      <Fragment key={o.id}>
+                        {i > 0 && ", "}
+                        <Link href={`/staff/bookings/${o.id}`}>{o.reference}</Link>
+                      </Fragment>
+                    ))}
+                  </Fact>
+                )}
                 {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}
                 <Fact name="Room price">{say(b.totalCents)}</Fact>
                 {b.extrasCents !== 0 && <Fact name="Extras">{say(b.extrasCents)}</Fact>}
@@ -224,6 +237,14 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   {say(b.paidCents)}
                   {b.refundedCents > 0 && `, ${say(b.refundedCents)} refunded`}
                 </Fact>
+                {owed > 0 && b.balanceOn && <Fact name="The rest is due">{date(b.balanceOn)}</Fact>}
+                {b.status === "confirmed" && (
+                  <Fact name="Guest’s page">
+                    <a href={`/reserve/booking/${b.groupId ?? b.id}`} target="_blank" rel="noopener">
+                      {owed > 0 ? "They can pay the rest there" : "Open"}
+                    </a>
+                  </Fact>
+                )}
                 <Fact name="Booked on">{date(todayInSriLanka(b.createdAt))}</Fact>
               </dl>
             </section>

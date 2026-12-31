@@ -183,6 +183,13 @@
       "when": 1798635319076,
       "tag": "0025_photo_ideas",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798680204204,
+      "tag": "0026_booking_choices",
+      "breakpoints": true
     }
   ]
 }

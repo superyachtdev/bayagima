@@ -19,15 +19,15 @@ import {
   takeOff,
   takePayment,
 } from "@/lib/bills";
-import { nameOf, refundCard } from "@/lib/bookings";
+import { nameOf, refundCards, type CardRefund } from "@/lib/bookings";
 import { formatDay, todayInSriLanka } from "@/lib/dates";
-import { checkIn, checkOut, readStay, undoDesk, type Person } from "@/lib/front-desk";
+import { checkIn, checkOut, readPeopleForm, readStay, undoDesk } from "@/lib/front-desk";
 import { emailSettings, sendEmail } from "@/lib/email";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
 import { invoiceEmail } from "@/lib/invoice-email";
 import { readRoomsToday } from "@/lib/housekeeping";
 import { getServices } from "@/lib/offer";
-import { money, stayLength } from "@/lib/rates";
+import { money, stayLength, sumOf } from "@/lib/rates";
 import { log } from "@/lib/staff";
 
 /** What the front desk does with a booking, its bills and its invoices. */
@@ -44,33 +44,12 @@ const GONE = "That booking no longer exists.";
 
 // ---------------------------------------------------------------- arriving and leaving
 
-const MOST_PEOPLE = 12;
-
 export async function checkGuestIn(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("check-in");
   const stay = await stayOf(form);
   if (!stay) return no(GONE);
-  const people: Person[] = [];
-  for (let i = 0; i < MOST_PEOPLE; i++) {
-    const field = (name: string) => form.get(`${name}-${i}`) ?? "";
-    const person = z
-      .object({
-        name: text(120),
-        nationality: text(80),
-        passport: text(40),
-        bornOn: z.literal("").or(z.iso.date()),
-        address: text(300),
-      })
-      .safeParse({
-        name: field("name"),
-        nationality: field("nationality"),
-        passport: field("passport"),
-        bornOn: field("bornOn"),
-        address: field("address"),
-      });
-    if (!person.success) return no(`Please check the details of guest ${i + 1}.`);
-    if (person.data.name) people.push(person.data);
-  }
+  const people = readPeopleForm(form);
+  if (!people) return no("Please check the details of the guests.");
   if (people.length === 0) return no("Please enter at least one guest’s name.");
 
   const db = getDb();
@@ -245,21 +224,21 @@ export async function recordPayment(_: Result, form: FormData): Promise<Result> 
   const paid = readPaid(form, bill, rupees, booking.currency);
   if ("error" in paid) return no(paid.error);
   let { cents, sum } = paid;
-  let stripePayment: string | null = null;
+  let cards: CardRefund[] = [];
 
   if (method === "stripe") {
     // Money only comes in through Stripe on the website. Going back, Stripe has to send it.
     if (cents > 0 || !who.can.includes("hotel-refunds")) {
       return no("Your login can’t refund a card.");
     }
-    stripePayment = booking.stripePayment;
     const services = getServices(db);
-    if (!services || !stripePayment || bill.number !== 1) {
+    if (!services || !booking.stripePayment || bill.number !== 1) {
       return no("This was not paid on the website.");
     }
     try {
       const key = `refund-${booking.id}-${booking.paidCents}`;
-      cents = -(await refundCard(services, stripePayment, -cents, key));
+      cards = await refundCards(services, booking, -cents, key);
+      cents = -sumOf(cards);
     } catch (error) {
       console.error("Refund failed:", nameOf(error));
       return no("Stripe didn’t accept the refund. Check it in Stripe.");
@@ -272,8 +251,12 @@ export async function recordPayment(_: Result, form: FormData): Promise<Result> 
 
   const inLkr = method === "stripe" ? {} : { lkr: paid.lkr, rate: rupees };
   const payment = { bookingId: booking.id, bill: bill.number, cents, method, who: who.name };
-  if (!(await takePayment(db, { ...payment, ...inLkr, stripePayment }))) {
-    return no("The bill has just changed. Please look at it again.");
+  // A guest can have paid in several parts, and each part gets back what came from it.
+  const rows = method === "stripe" ? cards.map((c) => ({ ...c, cents: -c.cents })) : [{ cents }];
+  for (const row of rows) {
+    if (!(await takePayment(db, { ...payment, ...inLkr, ...row }))) {
+      return no("The bill has just changed. Please look at it again.");
+    }
   }
   await log(
     db,

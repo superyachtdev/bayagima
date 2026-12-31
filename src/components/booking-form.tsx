@@ -2,12 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useEffectEvent, type ReactNode } from "react";
+import { Fragment, useActionState, useEffect, useEffectEvent, type ReactNode } from "react";
 import { book, type BookState } from "@/app/(site)/reserve/actions";
 import { site } from "@/content/site";
-import type { Day } from "@/lib/dates";
+import { formatDay, type Day } from "@/lib/dates";
 import type { Offer } from "@/lib/offer";
-import { money, priceLines, type Quote } from "@/lib/rates";
+import {
+  money,
+  priceLines,
+  sumOf,
+  type ChosenExtra,
+  type Party,
+  type Plan,
+  type PriceLine,
+  type Quote,
+} from "@/lib/rates";
 
 const PROBLEMS: Record<NonNullable<BookState["problem"]>, string> = {
   form: "Please check your details, and agree to the terms.",
@@ -35,17 +44,30 @@ type Props = {
   code?: string;
   /** Where a villa guest types a code. Hotel guests do that before they choose a room. */
   codeField?: ReactNode;
+  /** What a hotel guest chose: rooms, a rate and extras. */
+  choice?: {
+    rooms: { name: string; party: Party; price: Quote }[];
+    plan: Plan | null;
+    extras: ChosenExtra[];
+    deposit: { cents: number; balanceOn: Day | null } | null;
+  };
   /** Called when the price turned out to be different from what the guest saw. */
   onNewPrice?: () => void;
 };
 
 /** The price of the chosen stay, the guest's details, and the way to the payment page. */
 export function BookingForm(props: Props) {
-  const { room, arrive, leave, guests, offer, price, code, codeField, onNewPrice } = props;
+  const { room, arrive, leave, guests, offer, price, code, codeField, choice, onNewPrice } = props;
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
   const router = useRouter();
   const { problem, typed } = state;
+  const rooms = choice?.rooms ?? [];
+  const totalCents =
+    rooms.length > 0
+      ? rooms.reduce((sum, r) => sum + r.price.totalCents, 0) + sumOf(choice!.extras)
+      : price.totalCents;
+  const deposit = choice?.deposit;
 
   const newPrice = useEffectEvent(() => onNewPrice?.());
 
@@ -58,12 +80,18 @@ export function BookingForm(props: Props) {
   return (
     <form action={action} className="buy">
       <dl>
-        {priceLines(price, currency).map((line) => (
-          <div key={line.what}>
-            <dt>{line.what}</dt>
-            <dd>{money(line.cents, currency)}</dd>
-          </div>
-        ))}
+        {rooms.length > 1
+          ? rooms.map(({ name, party, price }, i) => (
+              <Fragment key={i}>
+                <div className="buy__room">
+                  <dt>{name}</dt>
+                  <dd>{sayParty(party)}</dd>
+                </div>
+                <Lines lines={priceLines(price, currency)} currency={currency} />
+              </Fragment>
+            ))
+          : <Lines lines={priceLines(price, currency)} currency={currency} />}
+        <Lines lines={choice?.extras ?? []} currency={currency} />
         {/* The code field below says it for a code that was typed there. */}
         {price.percentOff > 0 && !(codeField && price.discount === "offer") && (
           <div>
@@ -77,8 +105,25 @@ export function BookingForm(props: Props) {
         )}
         <div className="buy__total">
           <dt>Total</dt>
-          <dd>{money(price.totalCents, currency)}</dd>
+          <dd>{money(totalCents, currency)}</dd>
         </div>
+        {deposit && (
+          <>
+            <div>
+              <dt>To pay now</dt>
+              <dd>{money(deposit.cents, currency)}</dd>
+            </div>
+            <div>
+              <dt>
+                The rest,{" "}
+                {deposit.balanceOn
+                  ? `by ${formatDay(deposit.balanceOn, { day: "numeric", month: "long", year: "numeric" })}`
+                  : "at the hotel"}
+              </dt>
+              <dd>{money(totalCents - deposit.cents, currency)}</dd>
+            </div>
+          </>
+        )}
       </dl>
       {codeField}
 
@@ -92,7 +137,13 @@ export function BookingForm(props: Props) {
         </>
       )}
       <input type="hidden" name="offer" value={code ?? ""} />
-      <input type="hidden" name="total" value={price.totalCents} />
+      <input type="hidden" name="total" value={totalCents} />
+      {choice && (
+        <>
+          <input type="hidden" name="plan" value={choice.plan?.id ?? ""} />
+          <input type="hidden" name="extras" value={choice.extras.map((e) => e.id).join(",")} />
+        </>
+      )}
       <div className="trap" aria-hidden="true">
         <input name="website" tabIndex={-1} autoComplete="off" aria-label="Leave this empty" />
       </div>
@@ -128,7 +179,7 @@ export function BookingForm(props: Props) {
         Anything we should know? (optional)
         <textarea name="note" rows={2} maxLength={1000} defaultValue={typed.note} />
       </label>
-      <p className="buy__terms">{offer.terms}</p>
+      <p className="buy__terms">{choice?.plan?.terms || offer.terms}</p>
       <label className="buy__agree">
         <input type="checkbox" name="agree" required />
         <span>
@@ -160,3 +211,19 @@ export function BookingForm(props: Props) {
     </form>
   );
 }
+
+const Lines = ({ lines, currency }: { lines: PriceLine[]; currency: string }) =>
+  lines.map((line) => (
+    <div key={line.what}>
+      <dt>{line.what}</dt>
+      <dd>{money(line.cents, currency)}</dd>
+    </div>
+  ));
+
+const sayParty = ({ adults, children }: Party) =>
+  [
+    `${adults} ${adults === 1 ? "adult" : "adults"}`,
+    children > 0 && `${children} ${children === 1 ? "child" : "children"}`,
+  ]
+    .filter(Boolean)
+    .join(", ");

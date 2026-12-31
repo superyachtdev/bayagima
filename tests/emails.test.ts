@@ -147,10 +147,10 @@ describe("booking emails", () => {
     await saveRoomType(db, VILLA, { cancelDays: 30 });
     const id = await book();
     const booking = (await readBooking(db, id))!;
-    expect(forGuest(booking, "The Villa", URL_HERE).text).toContain(
+    expect(forGuest(booking, [{ booking, room: "The Villa" }], URL_HERE).text).toContain(
       "You can cancel on your booking page until Monday, 4 January 2027.",
     );
-    const { refundCents } = (await readRefund(services.stripe, booking))!;
+    const { refundCents } = (await readRefund(services, [booking]))!;
     await Promise.all([1, 2].map(() => guestCancels(services, id, refundCents, later(6))));
     await send(7);
     await send(60);
