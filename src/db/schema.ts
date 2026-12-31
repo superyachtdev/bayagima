@@ -204,7 +204,8 @@ export const ratePeriods = sqliteTable(
 /** Travel agents who send guests, and companies whose people stay here. */
 export const partners = sqliteTable("partners", {
   id: integer().primaryKey(),
-  kind: text({ enum: ["agent", "company"] }).notNull(),
+  /** A "site" is a booking site such as Booking.com, see `src/lib/channels.ts`. */
+  kind: text({ enum: ["agent", "company", "site"] }).notNull(),
   name: text().notNull(),
   contact: text().notNull().default(""),
   email: text().notNull().default(""),
@@ -327,6 +328,10 @@ export const bookings = sqliteTable(
     roomGroupId: text().references(() => roomGroups.id),
     /** Set on a cancelled booking when the guest simply did not come. */
     noShowAt: time(),
+    /** Opens the door of the room. The guest sees it on their page from the day they arrive. */
+    doorCode: text().notNull().default(""),
+    /** The number that a booking site gave it. Empty for all others. */
+    siteRef: text().notNull().default(""),
   },
   (t) => [
     index("bookings_status_end").on(t.status, t.endsOn),
@@ -1132,4 +1137,122 @@ export const reviews = sqliteTable(
     answeredBy: text(),
   },
   (t) => [index("reviews_day").on(t.day), check("reviews_stars", sql`${t.stars} between 1 and 5`)],
+);
+
+// ---------------------------------------------------------------- messages
+
+/**
+ * One guest writing with us in one way: from their booking page, by WhatsApp or by email. `address`
+ * is the booking, the number or the email they write from.
+ */
+export const conversations = sqliteTable(
+  "conversations",
+  {
+    id: integer().primaryKey(),
+    channel: text({ enum: ["page", "whatsapp", "email"] }).notNull(),
+    address: text().notNull(),
+    name: text().notNull(),
+    /** Their stay at the hotel, if we know it. */
+    bookingId: text().references(() => bookings.id, { onDelete: "set null" }),
+    /** When the last message came in or went out. */
+    at: time().notNull(),
+    /** When the guest last wrote. WhatsApp only lets us answer for a day after that. */
+    wroteAt: time(),
+    /** True until someone answers, or decides that it needs no answer. */
+    waiting: integer({ mode: "boolean" }).notNull(),
+  },
+  (t) => [unique().on(t.channel, t.address), index("conversations_waiting").on(t.waiting, t.at)],
+);
+
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: integer().primaryKey(),
+    conversationId: integer()
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    /** Who of us wrote it. Empty for the guest. */
+    who: text().notNull(),
+    text: text().notNull(),
+    at: time().notNull(),
+    /** What WhatsApp or the mail service calls it, so that the same one is not saved twice. */
+    outsideId: text().unique(),
+    subject: text().notNull().default(""),
+    /** Why one of ours did not go out. */
+    error: text(),
+  },
+  (t) => [index("messages_conversation").on(t.conversationId, t.at)],
+);
+
+// ---------------------------------------------------------------- outside companies
+
+/**
+ * What booking sites tell us, one row for each room of each of their bookings. A row without a
+ * booking has to be sorted out by hand, and `problem` says why.
+ */
+export const siteBookings = sqliteTable(
+  "site_bookings",
+  {
+    /** The booking and the number of the room in it. */
+    id: text().primaryKey(),
+    /** The site's own number, which the guest knows too. */
+    siteRef: text().notNull(),
+    site: text().notNull(),
+    /** The latest news we have worked in. */
+    revision: text().notNull(),
+    bookingId: text().references(() => bookings.id, { onDelete: "set null" }),
+    /** Who comes and when, in words, for the case that we could not book it. */
+    about: text().notNull(),
+    problem: text().notNull().default(""),
+    at: time().notNull(),
+  },
+  (t) => [index("site_bookings_booking").on(t.bookingId)],
+);
+
+/**
+ * How far we are with other companies: what the booking sites have from us, so that we only send
+ * changes, and which emails we have read.
+ */
+export const outsideState = sqliteTable("outside_state", {
+  key: text().primaryKey(),
+  value: text().notNull(),
+  at: time().notNull(),
+});
+
+/** Card payments that a guest told their bank to take back. */
+export const disputes = sqliteTable("disputes", {
+  /** Stripe's id. */
+  id: text().primaryKey(),
+  bookingId: text().references(() => bookings.id, { onDelete: "set null" }),
+  cents: integer().notNull(),
+  currency: text().notNull(),
+  reason: text().notNull(),
+  /** Stripe's word for how it stands. */
+  status: text().notNull(),
+  /** Until when we can answer. */
+  dueBy: time(),
+  at: time().notNull(),
+});
+
+/** Phones and computers of staff that get a note when something needs them. */
+export const devices = sqliteTable("devices", {
+  /** Where the maker of the phone takes our notes. */
+  address: text().primaryKey(),
+  staffId: integer()
+    .notNull()
+    .references(() => staff.id, { onDelete: "cascade" }),
+  at: time().notNull(),
+});
+
+/** The website in other languages. Numbers in `source` are written as #. */
+export const translations = sqliteTable(
+  "translations",
+  {
+    language: text().notNull(),
+    source: text().notNull(),
+    text: text().notNull(),
+    /** A person wrote or corrected it, so the computer leaves it alone. */
+    checked: integer({ mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.language, t.source] })],
 );

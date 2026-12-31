@@ -1,0 +1,167 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { after } from "next/server";
+import { saveInbox } from "../../message-actions";
+import { requireStaff } from "../../session";
+import { AnswerBox, InEnglish } from "@/components/staff/answer-box";
+import { Bar } from "@/components/staff/bar";
+import { GuestTabs } from "@/components/staff/guest-tabs";
+import { Head } from "@/components/staff/head";
+import { KeepFresh } from "@/components/staff/keep-fresh";
+import { ResultForm } from "@/components/staff/result-form";
+import { getDb } from "@/db";
+import { readSettings } from "@/lib/hotel-settings";
+import { mailbox, readMailbox, readMailState } from "@/lib/mailbox";
+import { CHANNELS, isShut, readConversation, readInbox, whatsApp } from "@/lib/inbox";
+
+export const metadata: Metadata = { title: "Messages" };
+
+const when = (at: Date) =>
+  at.toLocaleString("en-GB", {
+    timeZone: "Asia/Colombo",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** What guests write, from every side, in one list. */
+export default async function MessagesPage({ searchParams }: PageProps<"/staff/guests/messages">) {
+  const who = await requireStaff("messages");
+  const { id, show } = await searchParams;
+  const db = getDb();
+  const s = await readSettings(db);
+  if (typeof id === "string") {
+    const found = /^\d{1,15}$/.test(id) ? await readConversation(db, Number(id)) : null;
+    if (!found) notFound();
+    const { conversation: c, list } = found;
+    const shut = isShut(c);
+    return (
+      <>
+        <Bar who={who} here="/staff/guests" />
+        <main>
+          <KeepFresh seconds={20} />
+          <Head title={c.name} about={`${CHANNELS[c.channel]}${c.channel === "page" ? "" : `, ${c.channel === "whatsapp" ? "+" : ""}${c.address}`}`}>
+            {c.bookingId && who.can.includes("bookings") && (
+              <Link href={`/staff/bookings/${c.bookingId}`} className="as-button plain">
+                Their booking
+              </Link>
+            )}
+            <Link href="/staff/guests/messages" className="as-button plain">
+              All messages
+            </Link>
+          </Head>
+          <section className="card">
+            <ul className="talk">
+              {list.map((m, i) => (
+                <li key={m.id} className={m.who ? "talk__us" : undefined}>
+                  {m.subject && m.subject !== list[i - 1]?.subject && <b>{m.subject}</b>}
+                  <p>{m.text}</p>
+                  <small>
+                    {m.who || c.name}, {when(m.at)}
+                  </small>
+                  {!m.who && s.aiHelp && <InEnglish id={c.id} message={m.id} />}
+                </li>
+              ))}
+            </ul>
+            {shut ? (
+              <p>
+                WhatsApp only lets us answer here within a day of their last message. You can still{" "}
+                <a href={`https://wa.me/${c.address}`} target="_blank" rel="noreferrer">
+                  write to them in WhatsApp
+                </a>
+                .
+              </p>
+            ) : (
+              <AnswerBox key={c.id} id={c.id} ai={s.aiHelp} waiting={c.waiting} />
+            )}
+          </section>
+        </main>
+      </>
+    );
+  }
+
+  const all = show === "all";
+  after(() => readMailbox(db));
+  const [list, mail] = await Promise.all([readInbox(db, !all), readMailState(db)]);
+  const ways = [
+    { name: "Booking page", on: s.guestChat },
+    { name: "WhatsApp", on: whatsApp() !== null },
+    { name: `Email${mailbox() ? ` to ${mailbox()!.user}` : ""}`, on: mailbox() !== null },
+  ];
+  return (
+    <>
+      <Bar who={who} here="/staff/guests" />
+      <main>
+        <KeepFresh seconds={30} />
+        <Head title="Messages" about="What guests write to the hotel, in one place." />
+        <GuestTabs here="messages" can={who.can} />
+        {mail.error && (
+          <p className="bad">
+            We can’t read the mailbox right now, so emails may be missing here: {mail.error}
+          </p>
+        )}
+        <section className="card">
+          <h2>{all ? "All" : "To answer"}</h2>
+          {list.length === 0 && <p>{all ? "None yet." : "Nothing to answer."}</p>}
+          <ul className="list">
+            {list.map(({ conversation: c, reference, last }) => (
+              <li key={c.id}>
+                <span>
+                  <Link href={`/staff/guests/messages?id=${c.id}`}>{c.name}</Link>
+                  <br />
+                  <small>
+                    {CHANNELS[c.channel]}, {when(c.at)}
+                    {reference && `, booking ${reference}`}
+                  </small>
+                  <br />
+                  {last.length > 140 ? `${last.slice(0, 140)}…` : last}
+                </span>
+                {all && c.waiting && <b className="warn">To answer</b>}
+              </li>
+            ))}
+          </ul>
+          <p>
+            <Link href={all ? "/staff/guests/messages" : "/staff/guests/messages?show=all"}>
+              {all ? "Show the ones to answer" : "Show all"}
+            </Link>
+          </p>
+        </section>
+        {who.can.includes("settings") && (
+          <details className="card">
+            <summary>Setup</summary>
+            <ResultForm action={saveInbox}>
+              <label className="tick">
+                <input type="checkbox" name="guestChat" defaultChecked={s.guestChat} />
+                Hotel guests can write to us on their booking page
+              </label>
+              <label className="tick">
+                <input type="checkbox" name="aiHelp" defaultChecked={s.aiHelp} />
+                The AI can suggest answers and translate. Staff always read and send them
+              </label>
+              <label>
+                What the AI may tell guests: breakfast, wifi, parking, how to get here
+                <textarea name="houseFacts" rows={6} maxLength={6000} defaultValue={s.houseFacts} />
+              </label>
+              <button>Save</button>
+            </ResultForm>
+            <h3>Where messages come from</h3>
+            <ul className="list">
+              {ways.map((way) => (
+                <li key={way.name}>
+                  <span>{way.name}</span>
+                  <b>{way.on ? "On" : "Off"}</b>
+                </li>
+              ))}
+            </ul>
+            <p>
+              Email reads our mailbox at Spacemail every five minutes, and leaves it as it is.
+              WhatsApp needs a WhatsApp Business account at Meta. The steps are in the README, under “Messages from guests”.
+            </p>
+          </details>
+        )}
+      </main>
+    </>
+  );
+}

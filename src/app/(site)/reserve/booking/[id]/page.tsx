@@ -7,6 +7,7 @@ import { cancelStay, chooseOtherDates, payRest, tellUs } from "../../actions";
 import { CancelButton } from "@/components/cancel-button";
 import { GuestCheckIn } from "@/components/guest-check-in";
 import { GuestStay } from "@/components/guest-stay";
+import { GuestMessages } from "@/components/guest-messages";
 import { GuestReview } from "@/components/guest-review";
 import { PayForm } from "@/components/pay-form";
 import { site } from "@/content/site";
@@ -20,6 +21,7 @@ import { leavesOn, nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { readPeople } from "@/lib/front-desk";
 import { canCancelAll, readRefund } from "@/lib/guest-cancel";
 import { readSettings } from "@/lib/hotel-settings";
+import { readFromPage } from "@/lib/inbox";
 import { readRequests } from "@/lib/jobs";
 import { readLater, readShares, settleLater } from "@/lib/later-payments";
 import { readNews } from "@/lib/news";
@@ -51,7 +53,7 @@ export default async function BookingPage({
   searchParams,
 }: PageProps<"/reserve/booking/[id]">) {
   const { id } = await params;
-  const { cancel, pay, saved, asked, left, said } = await searchParams;
+  const { cancel, pay, saved, asked, left, said, wrote } = await searchParams;
   const db = getDb();
   let booking = await readBooking(db, id);
   // A room we closed ourselves is not a booking.
@@ -132,6 +134,16 @@ export default async function BookingPage({
   const inHouse = rooms.filter((b) => b.status === "confirmed" && b.arrivedAt && !b.leftAt);
   const hasLeft = booking.status === "confirmed" && !!booking.leftAt && inHouse.length === 0;
   const settings = isComing || hasLeft || inHouse.length > 0 ? await readSettings(db) : null;
+  // The code opens the room from the day they arrive, once everything is paid.
+  const doors = rooms.filter(
+    (b) =>
+      b.status === "confirmed" &&
+      b.doorCode &&
+      !b.leftAt &&
+      b.startsOn <= todayInSriLanka() &&
+      (b.arrivedAt || owed <= 0),
+  );
+  const talk = settings?.guestChat ? await readFromPage(db, booking.id) : null;
   const review =
     hasLeft && !isVilla && settings?.askReview ? await readReviewOf(db, booking) : null;
   const during = settings
@@ -258,6 +270,13 @@ export default async function BookingPage({
                     : ". You can also pay it at the hotel")}
               </Fact>
             )}
+            {doors.length > 0 && (
+              <Fact name={doors.length > 1 ? "Door codes" : "Door code"}>
+                {doors
+                  .map((b) => (doors.length > 1 ? `${b.roomName}: ${b.doorCode}` : b.doorCode))
+                  .join(", ")}
+              </Fact>
+            )}
             {isVilla && <Fact name="Address">{site.address}</Fact>}
             {booking.terms && <Fact name="Cancellation">{booking.terms}</Fact>}
           </dl>
@@ -288,6 +307,13 @@ export default async function BookingPage({
               say={say}
               asked={typeof asked === "string" ? asked === "1" : undefined}
               left={typeof left === "string" ? left === "1" : undefined}
+            />
+          )}
+          {talk && (
+            <GuestMessages
+              id={booking.id}
+              list={talk}
+              sent={typeof wrote === "string" ? wrote === "1" : undefined}
             />
           )}
           {review && (review.mine || review.canWrite) && (

@@ -8,6 +8,10 @@ type Ai = {
     model: string,
     input: { multipart: { body: ReadableStream<Uint8Array> | null; contentType: string } },
   ): Promise<{ image?: string }>;
+  run(
+    model: string,
+    input: { messages: { role: "system" | "user"; content: string }[]; max_tokens: number },
+  ): Promise<{ response?: string; choices?: { message?: { content?: string | null } }[] }>;
 };
 type Images = {
   input(image: ReadableStream<Uint8Array>): {

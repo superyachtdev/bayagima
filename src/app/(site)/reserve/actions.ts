@@ -7,6 +7,7 @@ import { letGo, nameOf, readBooking, readGroup, startBooking, Stay } from "@/lib
 import { getDb } from "@/db";
 import { checkOut, readPeopleForm, saveArrivalTime, savePeopleAhead } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
+import { LONGEST, writeFromPage } from "@/lib/inbox";
 import { askFor } from "@/lib/jobs";
 import { startLaterPayment } from "@/lib/later-payments";
 import { leavesOn, nightsBetween, todayInSriLanka } from "@/lib/dates";
@@ -214,4 +215,17 @@ export async function sayHowItWas(form: FormData): Promise<void> {
     done = askReview && (await writeReview(db, id, { stars, text }));
   }
   redirect(`${pageOf(id)}?said=${done ? 1 : 0}#review`);
+}
+
+/** A message from the booking page. Staff answer it under Guests, Messages. */
+export async function writeToUs(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const text = String(form.get("text") ?? "").trim().slice(0, LONGEST);
+  const db = getDb();
+  let done = false;
+  if (text && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
+    done = (await readSettings(db)).guestChat && (await writeFromPage(db, id, text));
+  }
+  const booking = await readBooking(db, id);
+  redirect(`${pageOf(booking?.groupId ?? id)}?wrote=${done ? 1 : 0}#messages`);
 }

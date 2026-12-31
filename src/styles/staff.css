@@ -1944,3 +1944,39 @@
   margin: 0;
   padding: 0 20px 16px;
 }
+
+/* ---------- messages with a guest */
+.adm .talk {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+.adm .talk li {
+  justify-self: start;
+  max-width: min(560px, 88%);
+}
+.adm .talk .talk__us {
+  justify-self: end;
+}
+.adm .talk p {
+  margin: 0 0 4px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--soft, #eef1ec);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.adm .talk .talk__us p {
+  background: #dfeae4;
+}
+.adm .talk .talk__also {
+  margin-top: 6px;
+  border: 1px solid #dfe3dd;
+  background: none;
+}
+.adm .talk small {
+  display: block;
+  margin-bottom: 6px;
+}

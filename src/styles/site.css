@@ -1975,3 +1975,32 @@ figcaption {
   font: inherit;
   font-size: 16px;
 }
+
+/* ---------- writing with us on the booking page */
+.booked .talk {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+.booked .talk li {
+  justify-self: end;
+  max-width: 88%;
+}
+.booked .talk .talk__us {
+  justify-self: start;
+}
+.booked .talk p {
+  margin: 0 0 4px;
+  padding: 12px 16px;
+  background: rgb(43 81 69 / 7%);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.booked .talk .talk__us p {
+  background: rgb(43 81 69 / 15%);
+}
+.booked .talk small {
+  opacity: 0.7;
+}

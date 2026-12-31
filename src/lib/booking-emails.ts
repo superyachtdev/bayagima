@@ -502,6 +502,8 @@ export async function sampleEmails(
     commissionPaidOn: null,
     roomGroupId: null,
     noShowAt: null,
+    doorCode: "",
+    siteRef: "",
   };
   const offer = await readOffer(db, HOTEL, hotel.afterOffer, today);
   return [
