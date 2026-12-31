@@ -165,6 +165,8 @@ export const guests = sqliteTable("guests", {
   /** Like "03-12", because guests seldom tell us the year. */
   birthday: text().notNull().default(""),
   anniversary: text().notNull().default(""),
+  /** Short words that staff sort guests by, such as "Surfer". In the order of the alphabet. */
+  tags: text({ mode: "json" }).$type<string[]>().notNull().default([]),
 });
 
 /** Other emails of the same person, left over from profiles that were merged into one. */
@@ -1074,12 +1076,16 @@ export const mailings = sqliteTable("mailings", {
   id: integer().primaryKey(),
   at: time().notNull(),
   who: text().notNull(),
-  audience: text({ enum: ["agreed", "returning", "opening"] }).notNull(),
+  audience: text({
+    enum: ["agreed", "returning", "opening", "chosen", "birthday", "missed"],
+  }).notNull(),
   subject: text().notNull(),
   body: text().notNull(),
   offerCode: text().notNull(),
   /** Set when a manager stopped it halfway. */
   stoppedAt: time(),
+  /** For "chosen": which guests, in words, as they were then. */
+  about: text().notNull().default(""),
 });
 
 /** One row for each person a mailing goes to. They leave in small groups, see `src/lib/news.ts`. */
@@ -1093,9 +1099,37 @@ export const mailingEmails = sqliteTable(
     triedAt: time(),
     sentAt: time(),
     error: text(),
+    /** The first time someone opened the link to our site from it. */
+    openedAt: time(),
   },
   (t) => [
     primaryKey({ columns: [t.mailingId, t.email] }),
     index("mailing_emails_tried").on(t.triedAt),
   ],
+);
+
+/**
+ * What guests think of the hotel, in one place: what they tell us on their booking page after a
+ * stay, and what staff copy from other sites.
+ */
+export const reviews = sqliteTable(
+  "reviews",
+  {
+    id: integer().primaryKey(),
+    /** The stay, when the guest wrote it on our site. One for each stay. */
+    bookingId: text()
+      .unique()
+      .references(() => bookings.id, { onDelete: "set null" }),
+    /** "Our website", or the site it is on. */
+    site: text().notNull(),
+    day: text().notNull(),
+    name: text().notNull(),
+    /** From 1 to 5. */
+    stars: integer().notNull(),
+    text: text().notNull(),
+    /** When someone answered the guest, or decided that it needs no answer. */
+    answeredAt: time(),
+    answeredBy: text(),
+  },
+  (t) => [index("reviews_day").on(t.day), check("reviews_stars", sql`${t.stars} between 1 and 5`)],
 );

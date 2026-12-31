@@ -10,7 +10,7 @@ import { readSettings, saveSettings } from "./hotel-settings";
 import { settleOldLater } from "./later-payments";
 import { dropOldPhoneOrders } from "./phone-orders";
 import { makeJobs } from "./jobs";
-import { sendNews } from "./news";
+import { planOwnMailings, sendNews } from "./news";
 import { getStripe } from "./stripe";
 
 /** Lets Cloudflare's timer in, and nobody else. `worker.mjs` makes up the key. */
@@ -46,6 +46,7 @@ export async function runClock(db: Db, openAt: string | null, now = new Date()):
     steps.push(
       ["plan stay emails", () => planStayEmails(db, now)],
       ["send booking emails", () => sendWaiting(db, email, url, now)],
+      ["plan own mailings", () => planOwnMailings(db, now)],
       ["send news", () => sendNews(db, email, url, now)],
     );
   }

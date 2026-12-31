@@ -7,6 +7,7 @@ import { cancelStay, chooseOtherDates, payRest, tellUs } from "../../actions";
 import { CancelButton } from "@/components/cancel-button";
 import { GuestCheckIn } from "@/components/guest-check-in";
 import { GuestStay } from "@/components/guest-stay";
+import { GuestReview } from "@/components/guest-review";
 import { PayForm } from "@/components/pay-form";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
@@ -26,6 +27,7 @@ import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { money, sumOf } from "@/lib/rates";
 import { readRefundState } from "@/lib/refunds";
+import { readReviewOf } from "@/lib/reviews";
 import { inTestMode, publishableKey } from "@/lib/stripe";
 import pool from "@/photos/pool-and-house-wide.webp";
 
@@ -49,7 +51,7 @@ export default async function BookingPage({
   searchParams,
 }: PageProps<"/reserve/booking/[id]">) {
   const { id } = await params;
-  const { cancel, pay, saved, asked, left } = await searchParams;
+  const { cancel, pay, saved, asked, left, said } = await searchParams;
   const db = getDb();
   let booking = await readBooking(db, id);
   // A room we closed ourselves is not a booking.
@@ -129,7 +131,9 @@ export default async function BookingPage({
   const getsNews = !!news?.agreedAt && !news.stoppedAt;
   const inHouse = rooms.filter((b) => b.status === "confirmed" && b.arrivedAt && !b.leftAt);
   const hasLeft = booking.status === "confirmed" && !!booking.leftAt && inHouse.length === 0;
-  const settings = isComing || inHouse.length > 0 ? await readSettings(db) : null;
+  const settings = isComing || hasLeft || inHouse.length > 0 ? await readSettings(db) : null;
+  const review =
+    hasLeft && !isVilla && settings?.askReview ? await readReviewOf(db, booking) : null;
   const during = settings
     ? await Promise.all(
         inHouse.map(async (b) => ({
@@ -284,6 +288,14 @@ export default async function BookingPage({
               say={say}
               asked={typeof asked === "string" ? asked === "1" : undefined}
               left={typeof left === "string" ? left === "1" : undefined}
+            />
+          )}
+          {review && (review.mine || review.canWrite) && (
+            <GuestReview
+              id={booking.id}
+              mine={review.mine}
+              link={settings!.reviewLink}
+              failed={said === "0"}
             />
           )}
           {people.length > 0 && <GuestCheckIn id={id} rooms={people} saved={saved === "1"} />}

@@ -1940,3 +1940,7 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+.adm .choose {
+  margin: 0;
+  padding: 0 20px 16px;
+}

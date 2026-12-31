@@ -116,6 +116,15 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
                   />
                 </label>
                 <label>
+                  Tags, with commas between them, such as Surfer, Honeymoon
+                  <input
+                    name="tags"
+                    maxLength={200}
+                    defaultValue={g.tags.join(", ")}
+                    autoComplete="off"
+                  />
+                </label>
+                <label>
                   Notes
                   <textarea name="notes" rows={3} maxLength={2000} defaultValue={g.notes} />
                 </label>

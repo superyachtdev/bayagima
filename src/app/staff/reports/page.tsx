@@ -5,6 +5,7 @@ import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { Icon } from "@/components/staff/icon";
+import { ReportTabs } from "@/components/staff/report-tabs";
 import { ReportTables } from "@/components/staff/report";
 import { SalaryCard } from "@/components/staff/salary-card";
 import { getDb } from "@/db";
@@ -63,6 +64,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
             </a>
           )}
         </Head>
+        <ReportTabs here="month" />
         <form className="card row" action="/staff/reports/income">
           <h2>Income by category</h2>
           <p>

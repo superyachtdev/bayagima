@@ -19,6 +19,7 @@ import { withinLimit } from "@/lib/limits";
 import { siteUrl } from "@/lib/site-url";
 import { publishableKey } from "@/lib/stripe";
 import { VILLA } from "@/lib/availability";
+import { writeReview } from "@/lib/reviews";
 
 export type BookState = {
   problem?: "form" | "closed" | "dates" | "taken" | "price" | "unsure" | "failed" | "busy";
@@ -199,4 +200,18 @@ export async function leaveOnline(form: FormData): Promise<void> {
     }
   }
   redirect(`${pageOf(id)}?left=${done ? 1 : 0}#stay`);
+}
+
+/** How the stay was, from a guest who has left. */
+export async function sayHowItWas(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const db = getDb();
+  const stars = Number(form.get("stars"));
+  let done = false;
+  if ((await withinLimit(getCloudflareContext().env.BOOKING_LIMIT)) && [1, 2, 3, 4, 5].includes(stars)) {
+    const text = String(form.get("text") ?? "").trim().slice(0, 3000);
+    const { askReview } = await readSettings(db);
+    done = askReview && (await writeReview(db, id, { stars, text }));
+  }
+  redirect(`${pageOf(id)}?said=${done ? 1 : 0}#review`);
 }

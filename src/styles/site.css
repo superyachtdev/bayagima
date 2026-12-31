@@ -1932,3 +1932,46 @@ figcaption {
   justify-content: space-between;
   gap: 20px;
 }
+
+/* From one star to five: the stars up to the chosen one are filled. */
+.stars {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.stars legend {
+  padding: 0;
+}
+.booked .booked__tell .stars label {
+  position: relative;
+  width: 46px;
+  margin: 0;
+  color: var(--brand);
+  font-size: 34px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.stars input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.stars:has(:checked) label:has(:checked) ~ label,
+.stars:not(:has(:checked)) label {
+  color: #c3cbc6 !important;
+}
+.stars label:has(:focus-visible) {
+  outline: 2px solid var(--brand);
+}
+.booked__tell textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+}

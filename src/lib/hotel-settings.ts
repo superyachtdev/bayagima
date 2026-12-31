@@ -100,6 +100,26 @@ export const HotelSettings = z.object({
     ),
   /** An offer code for the thank-you email, only shown to people who agreed to get offers. */
   afterOffer: z.string().max(20).default(""),
+  /** Emails that go by themselves to guests who agreed to news: on their birthday, and a long time after a stay. */
+  mailBirthday: z.boolean().default(false),
+  birthdayText: z
+    .string()
+    .max(3000)
+    .default("Happy birthday from all of us at Bayagima.\n\nWe hope you have a lovely day."),
+  birthdayOffer: z.string().max(20).default(""),
+  mailMissed: z.boolean().default(false),
+  missedMonths: z.number().int().min(3).max(36).default(11),
+  missedText: z
+    .string()
+    .max(3000)
+    .default("It has been a while since you were here.\n\nWe would love to have you back."),
+  missedOffer: z.string().max(20).default(""),
+  /** After a stay, guests can say on their booking page how it was. */
+  askReview: z.boolean().default(false),
+  /** Where they can also write it for others, such as our page on Google. Everyone sees the link. */
+  reviewLink: z.string().max(300).default(""),
+  /** Reports that someone put together, see `src/lib/own-reports.ts`. */
+  ownReports: z.array(z.object({ name: z.string().max(60), query: z.string().max(300) })).max(30).default([]),
   /** How many news emails may leave in a day. Resend's free plan sends 100 emails a day in all. */
   newsPerDay: z.number().int().min(1).max(5000).default(60),
   /** The address of this site, for links in emails that leave while nobody has a page open. */
