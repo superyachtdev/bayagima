@@ -1237,6 +1237,22 @@ export const disputes = sqliteTable("disputes", {
   at: time().notNull(),
 });
 
+/**
+ * The mailbox that someone connected for themselves. Its emails stay at the mail company: we only
+ * keep the way in, locked with a key that is not in the database.
+ */
+export const ownMailboxes = sqliteTable("own_mailboxes", {
+  staffId: integer()
+    .primaryKey()
+    .references(() => staff.id, { onDelete: "cascade" }),
+  address: text().notNull(),
+  /** Their name, as people who get their emails see it. */
+  name: text().notNull(),
+  /** The password, locked. */
+  locked: text().notNull(),
+  at: time().notNull(),
+});
+
 /** Phones and computers of staff that get a note when something needs them. */
 export const devices = sqliteTable("devices", {
   /** Where the maker of the phone takes our notes. */

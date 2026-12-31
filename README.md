@@ -128,9 +128,9 @@ An email that fails is noted in `booking_emails` and tried again for three days,
 
 ### Messages from guests
 
-Staff read and answer everything under Guests, Messages. Each way in is off until it is set up.
+Staff read and answer everything under Inbox, Guest messages. Each way in is off until it is set up.
 
-- **The booking page:** turn it on under Guests, Messages, Setup. The guest sees the answer on that page, and gets it by email.
+- **The booking page:** turn it on under Inbox, Guest messages, Setup. The guest sees the answer on that page, and gets it by email.
 - **Our mailbox at Spacemail:** save the full address as `SPACEMAIL_USER` (usually `contact@bayagima.com`) and its password as the secret `SPACEMAIL_PASSWORD` in Cloudflare. Addresses that are only an alias of that mailbox, such as `reservations@`, come along. Another mailbox does not.
   - We look every five minutes and when someone opens Messages (`src/lib/mailbox.ts`). Folders are opened read-only, so nothing gets marked, moved or deleted, and mail programs go on as before.
   - It starts with new emails. Newsletters, automatic answers, our own notices and everything from Airbnb stay out.
@@ -138,6 +138,16 @@ Staff read and answer everything under Guests, Messages. Each way in is off unti
 - **WhatsApp:** at Meta, make a business app with WhatsApp and add the number. Save `WHATSAPP_TOKEN` (a permanent one), `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_VERIFY`, which is any long word you make up. As the webhook enter the site's address followed by `/messages/whatsapp` and that word, and subscribe to `messages`. A number that is used here can't stay in the normal WhatsApp app, unless one of Meta's partners connects both.
 
 The AI only drafts and translates. It never sees a guest's email, phone number or passport from the booking, though it does see what they wrote.
+
+### People's own email
+
+Under Inbox, My email, everyone who signs in can connect their own mailbox at Spacemail, with its address and password. They read, answer and write there, and their mail programs go on as before.
+
+- Only that login sees it, and the owner's login is no exception. Logins in simple mode are shared, so they have no mailbox.
+- Emails stay at Spacemail. We ask for them each time and save none (`src/lib/own-mail.ts`).
+- The mailbox's password is saved locked. The key comes from `OWNER_PASSWORD`, so after changing that, everyone connects again. Someone with access to both Cloudflare and the database could unlock it.
+- When a manager gives someone a new password, their mailbox comes off too.
+- Emails run no scripts, and pictures from elsewhere wait for a click. Files up to 10 MB can go along, and emails over 20 MB open in a mail program only.
 
 ### Booking sites
 

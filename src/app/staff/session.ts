@@ -21,7 +21,7 @@ const homeOf = (person: StaffMember) =>
   person.simple
     ? "/staff/simple"
     : (MENU.flatMap((group) => group.pages).find(
-    ({ needs }) => needs !== "owner" && person.can.includes(needs),
+    ({ needs }) => needs !== "owner" && needs !== "own login" && person.can.includes(needs),
   )?.href ?? "/staff/sign-in");
 
 /**
@@ -48,6 +48,13 @@ export async function requireAnyone(): Promise<StaffMember> {
 export async function requireStaff(...anyOf: [Permission, ...Permission[]]): Promise<StaffMember> {
   const person = await atWork();
   if (!anyOf.some((p) => person.can.includes(p))) redirect(homeOf(person));
+  return person;
+}
+
+/** For what belongs to one person. Logins in simple mode are shared, so they have none of it. */
+export async function requireOwnLogin(): Promise<StaffMember> {
+  const person = await atWork();
+  if (person.simple) redirect(homeOf(person));
   return person;
 }
 

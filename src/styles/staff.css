@@ -1980,3 +1980,76 @@
   display: block;
   margin-bottom: 6px;
 }
+
+/* someone's own mailbox */
+.mail-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 24px;
+  margin-bottom: 10px;
+}
+.mail-top nav {
+  display: flex;
+  gap: 18px;
+}
+.mail-top nav a {
+  padding: 8px 0;
+  text-decoration: none;
+}
+.mail-top nav a[aria-current] {
+  color: inherit;
+  font-weight: 600;
+}
+.adm .mail-list li {
+  padding: 0;
+}
+.adm .mail-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto;
+  gap: 2px 20px;
+  width: 100%;
+  padding: 12px 0;
+  color: inherit;
+  font-weight: 400;
+  text-decoration: none;
+}
+.adm .mail-list .is-new a {
+  font-weight: 700;
+}
+.adm .mail-list a > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-page {
+  width: 100%;
+  margin-top: 10px;
+  height: 65vh;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #fff;
+}
+.adm .mail-text {
+  margin: 18px 0;
+  max-width: 72ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .adm .mail-list a {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .adm .mail-list a > span:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

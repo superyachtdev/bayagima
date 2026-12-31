@@ -9,7 +9,7 @@ import {
 } from "node:crypto";
 import { and, desc, eq, gt, gte, isNull, lt, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { shifts, staff, staffGroups, staffLog, staffSessions, team } from "@/db/schema";
+import { ownMailboxes, shifts, staff, staffGroups, staffLog, staffSessions, team } from "@/db/schema";
 import { ALL_PERMISSIONS, complete, type Permission } from "@/lib/permissions";
 import { dayStart, startShift } from "@/lib/team";
 
@@ -246,7 +246,10 @@ export async function addStaff(
   return added.length > 0 ? password : null;
 }
 
-/** Gives someone a new password and signs them out. The owner's is changed in Cloudflare. */
+/**
+ * Gives someone a new password and signs them out. Their own mailbox is taken off, so that whoever
+ * knows the new password can't read their email. The owner's password is changed in Cloudflare.
+ */
 export async function resetPassword(db: Db, id: number, typed?: string): Promise<string | null> {
   const { password, passwordHash } = choose(typed);
   const [changed] = await db.batch([
@@ -256,6 +259,7 @@ export async function resetPassword(db: Db, id: number, typed?: string): Promise
       .where(and(eq(staff.id, id), eq(staff.active, true), ne(staff.id, OWNER_ID)))
       .returning({ id: staff.id }),
     db.delete(staffSessions).where(and(eq(staffSessions.staffId, id), ne(staffSessions.staffId, OWNER_ID))),
+    db.delete(ownMailboxes).where(and(eq(ownMailboxes.staffId, id), ne(ownMailboxes.staffId, OWNER_ID))),
   ]);
   return changed.length > 0 ? password : null;
 }
@@ -265,6 +269,7 @@ export async function removeStaff(db: Db, id: number): Promise<void> {
   await db.batch([
     db.update(staff).set({ active: false, passwordHash: null, groupId: null }).where(eq(staff.id, id)),
     db.delete(staffSessions).where(eq(staffSessions.staffId, id)),
+    db.delete(ownMailboxes).where(eq(ownMailboxes.staffId, id)),
   ]);
 }
 

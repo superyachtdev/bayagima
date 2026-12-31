@@ -1,14 +1,15 @@
 import "server-only";
 import PostalMime from "postal-mime";
 import type { Db } from "@/db";
-import { Imap, type Wire } from "./imap";
+import { Imap } from "./imap";
 import { noteAnswer, receive } from "./inbox";
 import { oneLine } from "./letter";
+import { asEmail, type Letter } from "./mail-letter";
+import { openWire, withImap, type Wire } from "./mail-server";
 import { readState, writeState } from "./outside";
 
 /** Our mailbox at Spacemail. The inbox shows what arrives there, and mail programs go on as before. */
 
-const HOST = "mail.spacemail.com";
 const KEY = "mailbox";
 /** Someone opening the page also looks, but not more often than this. */
 const PAUSE = 60_000;
@@ -28,38 +29,10 @@ export async function readMailState(db: Db): Promise<State & { at: Date | null }
   return row ? { ...(JSON.parse(row.value) as State), at: row.at } : { error: "", at: null };
 }
 
-/** `worker.mjs` gives us the way out. On a computer of our own there is none. */
-function openWire(): Wire {
-  const { openSocket } = globalThis as {
-    openSocket?: (to: { hostname: string; port: number }, how: { secureTransport: "on"; allowHalfOpen: false }) => Wire;
-  };
-  if (!openSocket) throw new Error("Mailboxes can only be read on Cloudflare");
-  return openSocket({ hostname: HOST, port: 993 }, { secureTransport: "on", allowHalfOpen: false });
-}
-
 async function withMailbox<T>(open: () => Wire, work: (imap: Imap) => Promise<T>): Promise<T> {
   const settings = mailbox();
   if (!settings) throw new Error("No mailbox is set up");
-  const wire = open();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const tooLong = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => fail(new Error("The mail server took too long")), 25_000);
-  });
-  const go = async () => {
-    const imap = new Imap(wire);
-    await imap.signIn(settings.user, settings.password);
-    const result = await work(imap);
-    await imap.leave();
-    return result;
-  };
-  try {
-    return await Promise.race([go(), tooLong]);
-  } catch (error) {
-    await Promise.resolve(wire.close()).catch(() => {});
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  return withImap(settings, work, open);
 }
 
 /**
@@ -76,7 +49,7 @@ export async function readMailbox(db: Db, now = new Date(), open = openWire): Pr
   try {
     await withMailbox(open, async (imap) => {
       next.inbox = await look(imap, "INBOX", state.inbox, (email) => takeIn(db, email, now));
-      const sent = await imap.sentFolder();
+      const sent = await imap.folder("sent");
       if (sent) next.sent = await look(imap, sent, state.sent, (email) => takeAnswer(db, email));
     });
   } catch (error) {
@@ -134,7 +107,7 @@ export function newPart(text: string): string {
   return (old > 0 ? lines.slice(0, old) : lines).join("\n").trim();
 }
 
-const plain = (html: string) =>
+export const plain = (html: string) =>
   html
     .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, "")
     .replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, "\n")
@@ -185,34 +158,12 @@ async function takeAnswer(db: Db, email: Mail) {
   }
 }
 
-type Copy = { id: string; from: string; to: string; subject: string; text: string; answers?: string | null };
-
-/** An email as mail programs keep it. Subjects and names can have any letters. */
-export function asEmail({ id, from, to, subject, text, answers }: Copy, now = new Date()): string {
-  const coded = (value: string) =>
-    /^[\x20-\x7e]*$/.test(value) ? value : `=?UTF-8?B?${Buffer.from(value).toString("base64")}?=`;
-  return [
-    `Message-ID: ${id}`,
-    `Date: ${now.toUTCString().replace("GMT", "+0000")}`,
-    `From: ${oneLine(from)}`,
-    `To: ${oneLine(to)}`,
-    `Subject: ${coded(oneLine(subject))}`,
-    ...(answers ? [`In-Reply-To: ${oneLine(answers)}`, `References: ${oneLine(answers)}`] : []),
-    "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    Buffer.from(text).toString("base64").replace(/.{76}/g, "$&\r\n"),
-    "",
-  ].join("\r\n");
-}
-
 /** Puts an answer in the mailbox’s own Sent folder. The guest has it either way, so it never throws. */
-export async function keepCopy(copy: Copy, open = openWire): Promise<void> {
+export async function keepCopy(copy: Letter, open = openWire): Promise<void> {
   if (!mailbox()) return;
   try {
     await withMailbox(open, async (imap) => {
-      const folder = await imap.sentFolder();
+      const folder = await imap.folder("sent");
       if (folder) await imap.add(folder, asEmail(copy));
     });
   } catch {

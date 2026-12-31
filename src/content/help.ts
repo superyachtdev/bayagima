@@ -48,7 +48,7 @@ export const GUIDES: { title: string; needs: Permission; href: string; steps: st
     needs: "messages",
     href: "/staff/guests/messages",
     steps: [
-      "Open Guests, then Messages. The one who has waited longest is first.",
+      "Open Inbox, then Guest messages. The one who has waited longest is first.",
       "Write your answer, or press Suggest an answer and correct it.",
       "Press Send. It goes back the way the guest wrote to us.",
     ],
