@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Fragment } from "react";
 import { setArrivalTime } from "../../guest-actions";
-import { addPaper, removePaper, saveBookingContact, splitRooms } from "../actions";
+import { addPaper, removePaper, saveBookingContact, saveDoorCode, splitRooms } from "../actions";
 import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
@@ -33,7 +33,7 @@ import { readStepsOn } from "@/lib/orders";
 import type { Permission } from "@/lib/permissions";
 import { money, stayLength } from "@/lib/rates";
 import { inRupees, rupees } from "@/lib/rupees";
-import { readPartner, readPartners, commissionOf } from "@/lib/partners";
+import { PARTNER_KINDS, readPartner, readPartners, commissionOf } from "@/lib/partners";
 import { listPhotos } from "@/lib/photos";
 import { readRoomGroup } from "@/lib/room-groups";
 import { sourceOf } from "@/lib/sources";
@@ -189,6 +189,26 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
               </section>
             )}
 
+            {may("check-in") && b.status === "confirmed" && !b.leftAt && (
+              <details className="card">
+                <summary>Door code{b.doorCode && `: ${b.doorCode}`}</summary>
+                <ResultForm action={saveDoorCode} className="row">
+                  <input type="hidden" name="id" value={b.id} />
+                  <label>
+                    For a lock with a code. The guest sees it on their booking page from the day they
+                    arrive, once everything is paid
+                    <input
+                      name="doorCode"
+                      maxLength={40}
+                      defaultValue={b.doorCode}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button className="plain">Save</button>
+                </ResultForm>
+              </details>
+            )}
+
             {((b.status === "confirmed" && may("book")) || (isClosed && may("close-rooms"))) &&
               !b.leftAt &&
               room && (
@@ -288,12 +308,18 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   </Fact>
                 )}
                 {partner && (
-                  <Fact name={partner.kind === "agent" ? "Travel agent" : "Company"}>
+                  <Fact name={PARTNER_KINDS[partner.kind]}>
                     <MaybeLink href={may("partners") && `/staff/bookings/partners/${partner.id}`}>
                       {partner.name}
                     </MaybeLink>
                     {b.commissionPercent > 0 &&
                       `, ${b.commissionPercent}% commission, ${say(commissionOf(b))}`}
+                  </Fact>
+                )}
+                {b.siteRef && (
+                  <Fact name="Their number">
+                    {b.siteRef}. To cancel it or change the dates, use the booking site, and it
+                    changes here by itself
                   </Fact>
                 )}
                 {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}

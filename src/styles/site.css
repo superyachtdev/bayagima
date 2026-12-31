@@ -1975,3 +1975,111 @@ figcaption {
   font: inherit;
   font-size: 16px;
 }
+
+/* ---------- writing with us on the booking page */
+.booked .talk {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+.booked .talk li {
+  justify-self: end;
+  max-width: 88%;
+}
+.booked .talk .talk__us {
+  justify-self: start;
+}
+.booked .talk p {
+  margin: 0 0 4px;
+  padding: 12px 16px;
+  background: rgb(43 81 69 / 7%);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.booked .talk .talk__us p {
+  background: rgb(43 81 69 / 15%);
+}
+.booked .talk small {
+  opacity: 0.7;
+}
+
+/* ---------- choosing a language, and the question about counting visits */
+.top__end {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-self: end;
+}
+.top__language {
+  position: relative;
+  display: block;
+  padding: 10px 4px;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+}
+.top--over .top__language {
+  color: #fff;
+}
+.top__language:focus-within {
+  outline: 2px solid;
+  outline-offset: 2px;
+}
+/* The list of the phone or computer opens, and the page only shows two letters. */
+.top__language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.consent {
+  position: fixed;
+  inset: auto 20px 20px;
+  z-index: 60;
+  max-width: 440px;
+  padding: 20px 24px;
+  background: #fff;
+  box-shadow: 0 8px 40px rgb(20 40 33 / 22%);
+  font-size: 15px;
+}
+.consent p {
+  margin: 0 0 14px;
+}
+.consent div {
+  display: flex;
+  gap: 10px;
+}
+.consent button {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid var(--brand);
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+}
+.consent button:hover {
+  background: var(--brand);
+  color: #fff;
+}
+/* On a phone it stays clear of the WhatsApp button, and the header makes room for the two letters. */
+@media (max-width: 600px) {
+  .consent {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .top__end:has(#languages > *) {
+    gap: 6px;
+  }
+  .top__end:has(#languages > *) .go {
+    padding: 10px 12px;
+    letter-spacing: 0.04em;
+  }
+}
+.pick__else {
+  color: var(--muted);
+  font-size: 14px;
+}

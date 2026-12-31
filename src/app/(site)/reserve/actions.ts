@@ -7,6 +7,7 @@ import { letGo, nameOf, readBooking, readGroup, startBooking, Stay } from "@/lib
 import { getDb } from "@/db";
 import { checkOut, readPeopleForm, saveArrivalTime, savePeopleAhead } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
+import { LONGEST, writeFromPage } from "@/lib/inbox";
 import { askFor } from "@/lib/jobs";
 import { startLaterPayment } from "@/lib/later-payments";
 import { leavesOn, nightsBetween, todayInSriLanka } from "@/lib/dates";
@@ -17,6 +18,7 @@ import { getServices } from "@/lib/offer";
 import { readOffer } from "@/lib/offers";
 import { withinLimit } from "@/lib/limits";
 import { siteUrl } from "@/lib/site-url";
+import { tellPhones } from "@/lib/push";
 import { publishableKey } from "@/lib/stripe";
 import { VILLA } from "@/lib/availability";
 import { writeReview } from "@/lib/reviews";
@@ -182,6 +184,7 @@ export async function askStaff(form: FormData): Promise<void> {
     // Of rooms that were booked together, the guest says which one it is for.
     const room = (await readGroup(db, id)).find((b) => b.id === form.get("room"))?.id ?? id;
     if (what && choices.length > 0) asked = await askFor(db, room, what, todayInSriLanka());
+    if (asked) await tellPhones(db, "bookings");
   }
   redirect(`${pageOf(id)}?asked=${asked ? 1 : 0}#stay`);
 }
@@ -214,4 +217,17 @@ export async function sayHowItWas(form: FormData): Promise<void> {
     done = askReview && (await writeReview(db, id, { stars, text }));
   }
   redirect(`${pageOf(id)}?said=${done ? 1 : 0}#review`);
+}
+
+/** A message from the booking page. Staff answer it under Guests, Messages. */
+export async function writeToUs(form: FormData): Promise<void> {
+  const id = String(form.get("id") ?? "");
+  const text = String(form.get("text") ?? "").trim().slice(0, LONGEST);
+  const db = getDb();
+  let done = false;
+  if (text && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
+    done = (await readSettings(db)).guestChat && (await writeFromPage(db, id, text));
+  }
+  const booking = await readBooking(db, id);
+  redirect(`${pageOf(booking?.groupId ?? id)}?wrote=${done ? 1 : 0}#messages`);
 }

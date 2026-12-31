@@ -5,7 +5,7 @@ import { PartnerForm } from "./partner-form";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { getDb } from "@/db";
-import { readOpen, readPartners } from "@/lib/partners";
+import { PARTNER_KINDS, readOpen, readPartners } from "@/lib/partners";
 import { money } from "@/lib/rates";
 
 export const metadata: Metadata = { title: "Agents and companies" };
@@ -42,7 +42,7 @@ export default async function PartnersPage() {
                       <tr key={p.id}>
                         <td>
                           <Link href={`/staff/bookings/partners/${p.id}`}>{p.name}</Link>
-                          <small>{p.kind === "agent" ? "Travel agent" : "Company"}</small>
+                          <small>{PARTNER_KINDS[p.kind]}</small>
                         </td>
                         <td data-name="Agreed">
                           {[

@@ -1,5 +1,7 @@
 import { sendBookingEmails } from "@/lib/booking-emails";
 import { nameOf, readBooking, settle } from "@/lib/bookings";
+import type Stripe from "stripe";
+import { saveDispute } from "@/lib/disputes";
 import { settleLater } from "@/lib/later-payments";
 import { getServices } from "@/lib/offer";
 import { readStripeEvent } from "@/lib/stripe";
@@ -18,6 +20,16 @@ export async function POST(request: Request) {
     );
   } catch {
     return new Response("Not from Stripe", { status: 400 });
+  }
+
+  if (event.type.startsWith("charge.dispute.")) {
+    try {
+      await saveDispute(services.db, event.data.object as Stripe.Dispute);
+    } catch (error) {
+      console.error("Could not save a dispute:", nameOf(error));
+      return new Response("Try again later", { status: 500 });
+    }
+    return new Response("Thank you");
   }
 
   // Whatever the news is, settle looks up the current state itself. Other payments on the same

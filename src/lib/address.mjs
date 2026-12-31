@@ -10,7 +10,7 @@ const OLD_PAGES = {
 };
 
 /** Other services have these saved at the first address, and may not follow a redirect. */
-const STAYS_PUT = ["/stripe", "/calendar/", "/clock"];
+const STAYS_PUT = ["/stripe", "/calendar/", "/clock", "/messages/"];
 
 /**
  * `SITE_URL` as "https://bayagima.com", however it was typed. Null until the site has its real

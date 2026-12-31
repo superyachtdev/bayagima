@@ -21,6 +21,7 @@ import {
 } from "@/db/schema";
 import { owedOf } from "./bills";
 import type { Day } from "./dates";
+import { forgetMessages, readMessagesOf } from "./inbox";
 import { matches, type GuestFilter } from "./guest-filter";
 import { HOTEL } from "./hotel";
 
@@ -228,7 +229,7 @@ export async function exportGuest(db: Db, id: string) {
   const { guest, stays } = found;
   const emails = await emailsOf(db, guest);
   const ids = stays.map((s) => s.booking.id);
-  const [people, bills, paid, papers, news, signups, food, asked, said] = await Promise.all([
+  const [people, bills, paid, papers, news, signups, food, asked, said, talk] = await Promise.all([
     ids.length ? db.select().from(stayGuests).where(inArray(stayGuests.bookingId, ids)) : [],
     ids.length ? db.select().from(charges).where(inArray(charges.bookingId, ids)) : [],
     ids.length ? db.select().from(payments).where(inArray(payments.bookingId, ids)) : [],
@@ -238,6 +239,7 @@ export async function exportGuest(db: Db, id: string) {
     ids.length ? db.select().from(orders).where(inArray(orders.bookingId, ids)) : [],
     ids.length ? db.select().from(jobs).where(inArray(jobs.bookingId, ids)) : [],
     ids.length ? db.select().from(reviews).where(inArray(reviews.bookingId, ids)) : [],
+    readMessagesOf(db, ids),
   ]);
   return {
     profile: guest,
@@ -248,6 +250,7 @@ export async function exportGuest(db: Db, id: string) {
     orders: food,
     requests: asked,
     reviews: said,
+    messages: talk,
     payments: paid,
     invoices: papers,
     news: news.map(({ email, agreedAt, how, stoppedAt }) => ({ email, agreedAt, how, stoppedAt })),
@@ -273,6 +276,7 @@ export async function forgetGuest(
   const emails = await emailsOf(db, guest);
   const theirs = sql`(select ${bookings.id} from ${bookings} where ${bookings.guestId} = ${id})`;
   await db.batch([
+    forgetMessages(db, stays.map((s) => s.booking.id), emails),
     db.delete(stayGuests).where(sql`${stayGuests.bookingId} in ${theirs}`),
     db.delete(billNames).where(sql`${billNames.bookingId} in ${theirs}`),
     db.update(reviews).set({ name: "Forgotten guest" }).where(sql`${reviews.bookingId} in ${theirs}`),
@@ -288,7 +292,7 @@ export async function forgetGuest(
       : []),
     db
       .update(bookings)
-      .set({ name: "Forgotten guest", email: "", phone: "", note: "", arrivalTime: "", guestId: null })
+      .set({ name: "Forgotten guest", email: "", phone: "", note: "", arrivalTime: "", doorCode: "", guestId: null })
       .where(eq(bookings.guestId, id)),
     db.delete(guests).where(eq(guests.id, id)),
   ]);

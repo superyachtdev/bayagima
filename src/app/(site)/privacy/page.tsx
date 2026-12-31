@@ -14,8 +14,8 @@ export default function PrivacyPage() {
       <p>Last updated 31 December 2026.</p>
       <p>
         This is what we know about you when you use this website, book with us or stay with us, and
-        what we do with it. We don’t sell your details, and there are no ads or visitor tracking of
-        ours on this website.
+        what we do with it. We don’t sell your details. We only count visits that come from our ads if
+        you say yes to that.
       </p>
       <WhoWeAre />
 
@@ -25,7 +25,8 @@ export default function PrivacyPage() {
           <strong>When you book:</strong> your name, email, phone number, dates, price and anything
           you write in the note. For the hotel, also how many guests are coming and when you expect
           to arrive, and any extras you add. We need these for your booking, and can’t take one without your name, email
-          and phone number.
+          and phone number. If a travel agent, your company or a booking site books for you, they
+          give us these details, and we note who it was.
         </li>
         <li>
           <strong>When you pay:</strong> your card details go straight to Stripe, our payment
@@ -35,21 +36,29 @@ export default function PrivacyPage() {
         <li>
           <strong>When you check in at the hotel, or online before you come:</strong> the name, nationality, passport number,
           date of birth and home address of the people staying, for the guest records that hotels
-          keep for the authorities.
+          keep for the authorities. We may keep a photo of the signed registration card or another
+          paper that belongs to your stay.
         </li>
         <li>
-          <strong>While you stay at the hotel:</strong> your orders and extras, for your bill. If
+          <strong>While you stay at the hotel:</strong> your orders, requests and extras, for your
+          bill and so that we can see to them, and when you check in and out. If you order from your
+          phone at a table, we get the table, the order and your note. If
           you tell us about allergies, preferences, a birthday or an anniversary, we may note them
-          to look after you. You don’t have to tell us, and you can ask us to delete them at any
+          to look after you, and add a few words such as “surfer” that help us remember you. You don’t have to tell us, and you can ask us to delete them at any
           time.
         </li>
         <li>
           <strong>When you ask for news:</strong> your email. We only send news and offers if you
-          asked for them, and every one has a link to stop them.
+          asked for them, and every one has a link to stop them. We see if someone opened the link to
+          our website in an email.
         </li>
         <li>
-          <strong>When you write or call:</strong> what you send us, by email, phone, WhatsApp or
-          Instagram.
+          <strong>When you write or call:</strong> what you send us, from your booking page, by
+          email, phone, WhatsApp or Instagram. Our staff see messages in one place, next to your
+          booking.
+        </li>
+        <li>
+          <strong>When you tell us how your stay was:</strong> your stars and what you wrote.
         </li>
         <li>
           <strong>When you visit this website:</strong> your IP address and basic details of your
@@ -63,7 +72,10 @@ export default function PrivacyPage() {
       </p>
 
       <h2>Cookies</h2>
-      <p>We only use cookies that the site needs, so there is no cookie banner.</p>
+      <p>
+        The site itself only uses cookies that it needs. If we run ads, we ask you once if we may
+        also use cookies that count visits, and nothing of that loads unless you say yes.
+      </p>
       <ul>
         <li>When you start a booking, one cookie remembers it for an hour.</li>
         <li>
@@ -73,13 +85,25 @@ export default function PrivacyPage() {
           </a>
           .
         </li>
+        <li>
+          Your browser remembers your answer about counting visits, and the language you chose. To
+          change your mind, delete this website’s data in your browser.
+        </li>
+        <li>
+          If you said yes, Google and Meta set their own cookies and see which pages you visit, but
+          never the address of your booking page. Google also gets the reference and price of a
+          booking you make on this website.
+        </li>
         <li>Our staff get a cookie when they sign in.</li>
       </ul>
 
       <h2>Who else gets your details</h2>
       <p>Our staff see what they need for their work. These companies handle some of it for us:</p>
       <ul>
-        <li>Cloudflare runs this website and keeps its database.</li>
+        <li>
+          Cloudflare runs this website and keeps its database. Its AI can suggest an answer to a
+          message or translate it. A person always reads and sends the answer.
+        </li>
         <li>
           Stripe takes payments, sends receipts and checks payments for fraud. It also uses details
           for its own purposes, as{" "}
@@ -89,6 +113,10 @@ export default function PrivacyPage() {
           explains.
         </li>
         <li>Resend sends our booking emails and news, and Spacemail runs our mailbox.</li>
+        <li>
+          If you write to us on WhatsApp, Meta carries the messages. If you book on a booking site,
+          Channex passes that booking on to us.
+        </li>
         <li>Google supplies the lettering in the card form, and sees your IP address when it loads.</li>
         <li>
           Airbnb and Host Tools get the dates when the villa is taken, without your name or any
@@ -112,7 +140,11 @@ export default function PrivacyPage() {
       <h2>How long we keep them</h2>
       <ul>
         <li>Bookings, bills and invoices: for as long as tax and accounting rules ask for them.</li>
-        <li>Passport details: only for as long as the rules on guest records ask for them.</li>
+        <li>
+          Messages and reviews: until you ask us to delete them, or we no longer need them. Bank
+          disputes about a payment can need them as proof.
+        </li>
+        <li>Passport details and photos of papers: only for as long as the rules on guest records ask for them.</li>
         <li>
           Your hotel guest profile, and the details of a booking you didn’t finish: until you ask us
           to delete them, or we no longer need them.

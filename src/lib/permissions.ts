@@ -50,6 +50,7 @@ const LIST = {
   },
 
   guests: { area: "Guests", name: "See guest profiles" },
+  messages: { area: "Guests", name: "Read and answer messages from guests", needs: "guests" },
   "guest-edit": { area: "Guests", name: "Change and merge profiles", needs: "guests" },
   "guest-delete": {
     area: "Guests",

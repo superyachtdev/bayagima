@@ -120,6 +120,43 @@ export const HotelSettings = z.object({
   reviewLink: z.string().max(300).default(""),
   /** Reports that someone put together, see `src/lib/own-reports.ts`. */
   ownReports: z.array(z.object({ name: z.string().max(60), query: z.string().max(300) })).max(30).default([]),
+  /** A box to write to us on the booking page, answered under Guests, Messages. */
+  guestChat: z.boolean().default(false),
+  /** The AI drafts answers for staff to check, and translates what guests write. */
+  aiHelp: z.boolean().default(false),
+  /** What the AI may tell guests: the wifi, breakfast, how to get here. */
+  houseFacts: z.string().max(6000).default(""),
+  /** Booking sites that go through Channex, see `src/lib/channels.ts`. */
+  sites: z
+    .object({
+      on: z.boolean().default(false),
+      property: z.string().max(60).default(""),
+      /** Our room type, and its id there. */
+      rooms: z.record(z.string(), z.string().max(60)).default({}),
+      /** For each site: how much more its price is, and the ids of its rates by our room type. */
+      each: z
+        .array(
+          z.object({
+            partnerId: z.number().int(),
+            onTop: z.number().min(0).max(100),
+            plans: z.record(z.string(), z.string().max(60)),
+          }),
+        )
+        .max(20)
+        .default([]),
+      /** Shows guests on our site what the same stay costs on the others. */
+      compare: z.boolean().default(false),
+    })
+    .prefault({}),
+  /** Languages that guests can read the website in, besides English. */
+  languages: z.array(z.string().max(5)).max(12).default([]),
+  /** Counts visits and bookings that come from ads. Nothing loads before a visitor says yes. */
+  googleTag: z.string().max(30).default(""),
+  metaPixel: z.string().max(30).default(""),
+  /** The accounts of our bookkeeping program, see `src/lib/journal.ts`. */
+  accounts: z.record(z.string(), z.string().max(40)).default({}),
+  /** Signs the notes to staff phones. Made when the first phone joins. */
+  pushKeys: z.object({ public: z.string(), private: z.string() }).nullable().default(null),
   /** How many news emails may leave in a day. Resend's free plan sends 100 emails a day in all. */
   newsPerDay: z.number().int().min(1).max(5000).default(60),
   /** The address of this site, for links in emails that leave while nobody has a page open. */

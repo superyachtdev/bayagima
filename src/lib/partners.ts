@@ -11,6 +11,12 @@ import { sourceOf } from "./sources";
 export type Partner = typeof partners.$inferSelect;
 export type PartnerDetails = Omit<typeof partners.$inferInsert, "id" | "active">;
 
+export const PARTNER_KINDS: Record<Partner["kind"], string> = {
+  agent: "Travel agent",
+  company: "Company",
+  site: "Booking site",
+};
+
 export const readPartners = (db: Db): Promise<Partner[]> =>
   db.select().from(partners).where(eq(partners.active, true)).orderBy(asc(partners.name));
 
@@ -112,15 +118,17 @@ export async function readOpen(db: Db) {
 /** Where the stays that began between two days came from, the most valuable first. */
 export async function readSources(db: Db, { start, end }: { start: Day; end: Day }) {
   const stays = await db
-    .select({ booking: bookings })
+    .select({ booking: bookings, partner: partners.name })
     .from(bookings)
     .innerJoin(roomTypes, and(eq(roomTypes.id, bookings.roomTypeId), eq(roomTypes.propertyId, HOTEL)))
+    .leftJoin(partners, eq(partners.id, bookings.partnerId))
     .where(
       and(eq(bookings.status, "confirmed"), gte(bookings.startsOn, start), lte(bookings.startsOn, end)),
     );
   const found = new Map<string, { name: string; stays: number; nights: number; cents: number; commissionCents: number }>();
-  for (const { booking: b } of stays) {
-    const name = sourceOf(b);
+  for (const { booking: b, partner } of stays) {
+    // Each booking site counts for itself.
+    const name = b.cameFrom === "site" && partner ? partner : sourceOf(b);
     const one = found.get(name) ?? { name, stays: 0, nights: 0, cents: 0, commissionCents: 0 };
     one.stays++;
     one.nights += nightsBetween(b.startsOn, b.endsOn);

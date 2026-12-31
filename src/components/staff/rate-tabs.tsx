@@ -17,6 +17,7 @@ export const RateTabs = ({
         here: id === here,
       })),
       { href: "/staff/rates/options", name: "Booking options", here: here === "options" },
+      { href: "/staff/rates/sites", name: "Booking sites", here: here === "sites" },
     ]}
   />
 );

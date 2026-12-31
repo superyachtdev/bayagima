@@ -41,6 +41,16 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
             {group.pages.map(link)}
           </div>
         ))}
+        <div>
+          <Link
+            href="/staff/help"
+            prefetch={false}
+            aria-current={here === "/staff/help" ? "page" : undefined}
+          >
+            <Icon name="note" />
+            <span>Help and phone app</span>
+          </Link>
+        </div>
       </nav>
 
       <header className="topline">

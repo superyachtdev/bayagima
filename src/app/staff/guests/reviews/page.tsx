@@ -37,7 +37,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/staff/gu
               : "What guests say about the hotel, in one place."
           }
         />
-        <GuestTabs here="reviews" />
+        <GuestTabs here="reviews" can={who.can} />
         {scores.sites.length > 1 && (
           <p>
             {scores.sites.map((x) => `${x.site} ${x.average.toFixed(1)} (${x.count})`).join(", ")}

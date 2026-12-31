@@ -5,6 +5,7 @@ import { no, yes, type Result } from "../forms";
 import { requireStaff } from "../session";
 import { getDb } from "@/db";
 import { readSettings, saveSettings } from "@/lib/hotel-settings";
+import { ACCOUNT_NAMES } from "@/lib/journal";
 import { log } from "@/lib/staff";
 
 /** Keeps a report under a name, or takes it off the list. Another one with that name is replaced. */
@@ -29,4 +30,15 @@ export async function keepReport(_: Result, form: FormData): Promise<Result> {
   });
   await log(db, who, `Kept the report ${name}`);
   return yes("Kept.");
+}
+
+/** What our accounts are called in the bookkeeping program. */
+export async function saveAccounts(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("settings");
+  const accounts = Object.fromEntries(
+    ACCOUNT_NAMES.map((key) => [key, String(form.get(key) ?? "").trim().slice(0, 40)]).filter(([, v]) => v),
+  );
+  await saveSettings(getDb(), { accounts });
+  await log(getDb(), who, "Changed the account numbers for bookkeeping");
+  return yes("Saved.");
 }

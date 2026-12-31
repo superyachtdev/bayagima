@@ -1,6 +1,10 @@
 // What Cloudflare runs: the site as OpenNext builds it, and a timer (see `triggers` in wrangler.jsonc).
+import { connect } from "cloudflare:sockets";
 import site from "./.open-next/worker.js";
 import { redirect } from "./src/lib/address.mjs";
+
+// The site itself is built without Cloudflare, so it gets the way to a mailbox from here.
+globalThis.openSocket = connect;
 
 const worker = {
   fetch: (request, env, context) =>

@@ -39,6 +39,8 @@ export type NewStay = {
   cameFrom?: string;
   partnerId?: number;
   commissionPercent?: number;
+  /** The number that a booking site gave it. */
+  siteRef?: string;
 };
 
 /** How many days back staff can still enter a stay, after a time without internet. */
@@ -76,6 +78,7 @@ export async function addStay(db: Db, s: NewStay, now = new Date()): Promise<str
       cameFrom: s.cameFrom,
       partnerId: s.partnerId,
       commissionPercent: s.commissionPercent,
+      siteRef: s.siteRef,
       guestId: s.guestId ?? newGuest,
       heldUntil: now,
       createdAt: now,

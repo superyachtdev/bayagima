@@ -33,7 +33,7 @@ export default async function GuestsPage({ searchParams }: PageProps<"/staff/gue
       <Bar who={who} here="/staff/guests" />
       <main>
         <Head title="Guests" about="Everyone who has booked the hotel." />
-        <GuestTabs here="guests" />
+        <GuestTabs here="guests" can={who.can} />
         <section className="card card--flush">
           <form className="card__head" action="/staff/guests" role="search">
             <label className="inline">
