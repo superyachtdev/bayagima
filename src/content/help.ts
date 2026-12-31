@@ -36,10 +36,12 @@ export const GUIDES: { title: string; needs: Permission; href: string; steps: st
   {
     title: "Move a guest to another room or other dates",
     needs: "book",
-    href: "/staff/bookings",
+    href: "/staff/calendar",
     steps: [
-      "Open the booking and find Change the dates or the room.",
-      "Choose the new room or dates, and save. If the room is taken, nothing changes.",
+      "Open the calendar and drag the booking to its new place. With a finger, hold it for a moment first.",
+      "To make a stay longer or shorter, pull one of its ends. With a finger, tap it first.",
+      "Check the dates and the price in the card that opens, and save. If the room is taken, nothing changes.",
+      "Or open the booking and find Change the dates or the room.",
       "For a move halfway through the stay, open Change rooms on the way.",
     ],
   },

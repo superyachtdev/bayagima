@@ -994,6 +994,8 @@
   height: var(--row);
   cursor: cell;
   touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
   background-image: linear-gradient(90deg, var(--edge) 1px, transparent 1px);
   background-size: calc(100% / var(--days)) 100%;
 }
@@ -1030,7 +1032,68 @@
   font-weight: 600;
   cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
   -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+/* The ends of a stay, to pull it longer or shorter. */
+.stay__end {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.stay__end--last {
+  inset: 0 0 0 auto;
+}
+.adm main .stay.is-from {
+  opacity: 0.35;
+}
+.adm main .stay.is-in-the-way {
+  background: var(--bad);
+  color: #fff;
+}
+.board-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.by-finger {
+  display: none;
+}
+/* A finger needs more room, so the ends stick out as round grips once a stay is chosen. */
+@media (pointer: coarse) {
+  .by-mouse {
+    display: none;
+  }
+  .by-finger {
+    display: inline;
+  }
+  .stay__end {
+    display: none;
+  }
+  .stay.is-open .stay__end {
+    inset: -8px auto -8px -20px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+  }
+  .stay.is-open .stay__end--last {
+    inset: -8px -20px -8px auto;
+  }
+  .stay__end::after {
+    width: 16px;
+    height: 16px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 1px 4px rgba(20, 40, 33, 0.4);
+    content: "";
+  }
+  .adm main .stay.is-open {
+    z-index: 2;
+  }
 }
 .adm main .stay:hover {
   text-decoration: none;
@@ -1459,9 +1522,7 @@
     display: none;
   }
   .panel {
-    inset: 56px 0 0 auto;
-    z-index: 36;
-    padding-bottom: 90px;
+    --below: calc(58px + env(safe-area-inset-bottom));
   }
   .adm main {
     padding: 18px 14px 110px;
@@ -2052,4 +2113,28 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* On phones and tablets the card of the calendar comes from below, so that both ends of a booking
+   stay in sight and in reach. */
+@media (max-width: 900px), (pointer: coarse) {
+  .panel {
+    inset: auto 0 var(--below, 0px);
+    z-index: 36;
+    width: auto;
+    max-height: 48dvh;
+    padding-bottom: 20px;
+    border-top: 1px solid var(--edge);
+    border-left: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 32px rgba(20, 40, 33, 0.12);
+  }
+  /* Room to scroll the lowest rooms above it. */
+  .adm main:has(.panel, .is-moving) {
+    padding-bottom: 60dvh;
+  }
+}
+/* Simple mode has no buttons at the bottom of a phone. */
+.easybar ~ main .panel {
+  --below: 0px;
 }
