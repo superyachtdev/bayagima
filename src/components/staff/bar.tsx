@@ -13,7 +13,7 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
   const groups = MENU.map((group) => ({
     ...group,
     pages: group.pages.filter(({ needs }) =>
-      needs === "owner" ? who.id === OWNER_ID : who.can.includes(needs),
+      needs === "own login" || (needs === "owner" ? who.id === OWNER_ID : who.can.includes(needs)),
     ),
   })).filter((group) => group.pages.length > 0);
   const all = groups.flatMap((group) => group.pages);

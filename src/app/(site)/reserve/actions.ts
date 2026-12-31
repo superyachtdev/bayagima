@@ -219,7 +219,7 @@ export async function sayHowItWas(form: FormData): Promise<void> {
   redirect(`${pageOf(id)}?said=${done ? 1 : 0}#review`);
 }
 
-/** A message from the booking page. Staff answer it under Guests, Messages. */
+/** A message from the booking page. Staff answer it under Inbox, Guest messages. */
 export async function writeToUs(form: FormData): Promise<void> {
   const id = String(form.get("id") ?? "");
   const text = String(form.get("text") ?? "").trim().slice(0, LONGEST);

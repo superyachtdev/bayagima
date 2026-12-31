@@ -120,7 +120,7 @@ export const HotelSettings = z.object({
   reviewLink: z.string().max(300).default(""),
   /** Reports that someone put together, see `src/lib/own-reports.ts`. */
   ownReports: z.array(z.object({ name: z.string().max(60), query: z.string().max(300) })).max(30).default([]),
-  /** A box to write to us on the booking page, answered under Guests, Messages. */
+  /** A box to write to us on the booking page, answered under Inbox, Guest messages. */
   guestChat: z.boolean().default(false),
   /** The AI drafts answers for staff to check, and translates what guests write. */
   aiHelp: z.boolean().default(false),

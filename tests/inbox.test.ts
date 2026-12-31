@@ -9,7 +9,8 @@ import type { Wire } from "@/lib/imap";
 import {
   countWaiting, isShut, readConversation, readFromPage, readInbox, receiveWhatsApp, reply, writeFromPage,
 } from "@/lib/inbox";
-import { asEmail, keepCopy, readMailbox, readMailState } from "@/lib/mailbox";
+import { asEmail } from "@/lib/mail-letter";
+import { keepCopy, readMailbox, readMailState } from "@/lib/mailbox";
 import { isFromWhatsApp } from "@/lib/signed";
 
 const NOW = new Date();

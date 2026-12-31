@@ -55,11 +55,12 @@ export default async function SimplePage() {
     ...(may("book") ? [{ href: "/staff/bookings/new", name: "New booking" }] : []),
     // What only the normal pages can do.
     ...(may("room-checks") ? [{ href: "/staff/housekeeping", name: "Who cleans which room" }] : []),
+    ...(may("messages") ? [{ href: "/staff/guests/messages", name: "Guest messages" }] : []),
     ...(may("orders") ? [{ href: "/staff/orders/menu", name: "Menu and what is sold out" }] : []),
     ...(may("villa-refunds") ? [{ href: "/staff", name: "Cancel a villa booking" }] : []),
     ...MENU.flatMap((group) => group.pages).filter(
       ({ href, needs }) =>
-        !HAS_SIMPLE.has(href) && (needs === "owner" ? who.id === OWNER_ID : may(needs)),
+        !HAS_SIMPLE.has(href) && needs !== "own login" && (needs === "owner" ? who.id === OWNER_ID : may(needs)),
     ),
   ];
 

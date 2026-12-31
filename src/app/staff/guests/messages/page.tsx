@@ -6,7 +6,7 @@ import { saveInbox } from "../../message-actions";
 import { requireStaff } from "../../session";
 import { AnswerBox, InEnglish } from "@/components/staff/answer-box";
 import { Bar } from "@/components/staff/bar";
-import { GuestTabs } from "@/components/staff/guest-tabs";
+import { InboxTabs } from "@/components/staff/inbox-tabs";
 import { Head } from "@/components/staff/head";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { ResultForm } from "@/components/staff/result-form";
@@ -39,7 +39,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
     const shut = isShut(c);
     return (
       <>
-        <Bar who={who} here="/staff/guests" />
+        <Bar who={who} here="/staff/inbox" />
         <main>
           <KeepFresh seconds={20} />
           <Head title={c.name} about={`${CHANNELS[c.channel]}${c.channel === "page" ? "" : `, ${c.channel === "whatsapp" ? "+" : ""}${c.address}`}`}>
@@ -92,11 +92,11 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
   ];
   return (
     <>
-      <Bar who={who} here="/staff/guests" />
+      <Bar who={who} here="/staff/inbox" />
       <main>
         <KeepFresh seconds={30} />
-        <Head title="Messages" about="What guests write to the hotel, in one place." />
-        <GuestTabs here="messages" can={who.can} />
+        <Head title="Inbox" about="What guests write to the hotel. Everyone who may answer guests sees this." />
+        <InboxTabs here="messages" who={who} />
         {mail.error && (
           <p className="bad">
             We can’t read the mailbox right now, so emails may be missing here: {mail.error}

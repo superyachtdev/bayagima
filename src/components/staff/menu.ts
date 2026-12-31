@@ -6,7 +6,7 @@ type Page = {
   name: string;
   icon: IconName;
   /** Who sees it. The page itself asks for the same. */
-  needs: Permission | "owner";
+  needs: Permission | "owner" | "own login";
 };
 
 export const MENU: { name: string; pages: Page[] }[] = [
@@ -16,6 +16,7 @@ export const MENU: { name: string; pages: Page[] }[] = [
       { href: "/staff/today", name: "Today", icon: "today", needs: "bookings" },
       { href: "/staff/calendar", name: "Calendar", icon: "calendar", needs: "bookings" },
       { href: "/staff/bookings", name: "Bookings", icon: "bookings", needs: "bookings" },
+      { href: "/staff/inbox", name: "Inbox", icon: "emails", needs: "own login" },
       { href: "/staff/guests", name: "Guests", icon: "guests", needs: "guests" },
     ],
   },
@@ -45,7 +46,7 @@ export const MENU: { name: string; pages: Page[] }[] = [
       { href: "/staff/rates?room=hotel", name: "Rates", icon: "rates", needs: "hotel-rates" },
       { href: "/staff/discounts", name: "Discount codes", icon: "discounts", needs: "discounts" },
       { href: "/staff/rooms", name: "Rooms", icon: "rooms", needs: "rooms" },
-      { href: "/staff/emails", name: "Emails", icon: "emails", needs: "emails" },
+      { href: "/staff/emails", name: "Emails to guests", icon: "note", needs: "emails" },
     ],
   },
   {
