@@ -13,10 +13,11 @@ export const metadata: Metadata = { title: "Menu", robots: { index: false } };
 
 /** The hotel's menu on the phone of a guest, from the QR code on their table. */
 export default async function GuestMenuPage({ searchParams }: PageProps<"/menu">) {
+  // First, so that the build knows not to make this page ahead of time.
+  const asked = (await searchParams).table;
   const db = getDb();
   const settings = await readSettings(db);
   if (settings.guestMenu === "off") notFound();
-  const asked = (await searchParams).table;
   const table = settings.tables.find((t) => t.name === asked)?.name;
   const menu = menuNow(await readMenu(db), settings);
   const kinds = { food: "Food", drinks: "Drinks" };
