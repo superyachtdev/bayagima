@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Fragment } from "react";
 import { setArrivalTime } from "../../guest-actions";
+import { saveBookingContact, splitRooms } from "../actions";
 import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
@@ -10,16 +11,18 @@ import { Head } from "@/components/staff/head";
 import { Slip } from "@/components/staff/slip";
 import { State } from "@/components/staff/state";
 import { Bills } from "@/components/staff/bills";
-import { Cancel } from "@/components/staff/cancel";
+import { CameFrom } from "@/components/staff/came-from";
+import { Cancel, NoShow } from "@/components/staff/cancel";
 import { Desk } from "@/components/staff/desk";
 import { Fact } from "@/components/staff/fact";
 import { Icon } from "@/components/staff/icon";
 import { Tile } from "@/components/staff/tile";
+import { MaybeLink } from "@/components/staff/maybe-link";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
 import { readGroup, type Booking } from "@/lib/bookings";
-import { formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
+import { addDays, formatDay, nightsBetween, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
@@ -28,6 +31,10 @@ import { readStepsOn } from "@/lib/orders";
 import type { Permission } from "@/lib/permissions";
 import { money, stayLength } from "@/lib/rates";
 import { inRupees, rupees } from "@/lib/rupees";
+import { readPartner, readPartners, commissionOf } from "@/lib/partners";
+import { readRoomGroup } from "@/lib/room-groups";
+import { sourceOf } from "@/lib/sources";
+import { readLogOf } from "@/lib/staff";
 import { siteUrl } from "@/lib/site-url";
 import { readTable } from "@/lib/tables";
 
@@ -42,10 +49,10 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
     if (await readTable(db, id)) redirect(`/staff/simple/tables/${id}`);
     notFound();
   }
-  const { booking: b, type, room } = stay;
+  const { booking: b, type, room, rooms: roomsOn } = stay;
   const may = (p: Permission) => who.can.includes(p);
   const today = todayInSriLanka();
-  const [{ bills, papers }, people, rooms, extras, settings, steps, group] = await Promise.all([
+  const [{ bills, papers }, people, rooms, extras, settings, steps, group, partners, wedding, history] = await Promise.all([
     readBills(db, b),
     readPeople(db, id),
     b.status === "confirmed" ? readRoomsToday(db, today) : [],
@@ -53,8 +60,12 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
     readSettings(db),
     readStepsOn(db, id),
     readGroup(db, id),
+    readPartners(db),
+    b.roomGroupId ? readRoomGroup(db, b.roomGroupId) : null,
+    readLogOf(db, b.reference),
   ]);
-  const together = group.filter((o) => o.id !== id);
+  const partner = b.partnerId ? await readPartner(db, b.partnerId) : null;
+  const together = wedding ? [] : group.filter((o) => o.id !== id);
   const say = (cents: number) => money(cents, b.currency);
   const owedLkr = bills.reduce(
     (sum, bill) => sum + (inRupees(bill, settings.rupees)?.owed ?? 0),
@@ -76,7 +87,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
               <State of={b} />
             </>
           }
-          about={`${b.reference}, ${b.source === "staff" ? "added by staff" : "booked on the website"}`}
+          about={`${b.reference}, ${sourceOf(b).toLowerCase()}`}
         >
           <Link href={`/staff/calendar?from=${b.startsOn}`} className="as-button plain">
             <Icon name="calendar" /> On the calendar
@@ -96,7 +107,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
           <Tile name="Leaves" value={date(leavesOn(b))}>
             {formatDay(leavesOn(b), { weekday: "long" })}, {stayLength(b)}
           </Tile>
-          <Tile name="Room" value={room?.name ?? "None"}>
+          <Tile name="Room" value={roomsOn.join(", then ") || "None"}>
             {type.name}
           </Tile>
           {!isClosed && (
@@ -180,6 +191,40 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                 <section className="card">
                   <h2>Change the dates or the room</h2>
                   <Change booking={b} room={room} hotel={hotel} mayAgree={may("agree-price")} />
+                  {b.status === "confirmed" && nightsBetween(b.startsOn, b.endsOn) > 1 && (
+                    <details className="fold">
+                      <summary>Change rooms on the way</summary>
+                      <ResultForm action={splitRooms} className="row">
+                        <input type="hidden" name="id" value={b.id} />
+                        <label>
+                          They move on
+                          <input
+                            name="from"
+                            type="date"
+                            required
+                            min={addDays(b.startsOn > today ? b.startsOn : today, 1)}
+                            max={addDays(b.endsOn, -1)}
+                          />
+                        </label>
+                        <label>
+                          To
+                          <select name="room">
+                            {hotel.types.map((type) => (
+                              <optgroup key={type.id} label={type.name}>
+                                {type.rooms.map((r) => (
+                                  <option key={r.id} value={`${type.id}:${r.unit}`}>
+                                    {r.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </label>
+                        <button className="plain">Plan the move</button>
+                      </ResultForm>
+                      <p>The price stays the same.</p>
+                    </details>
+                  )}
                 </section>
               )}
 
@@ -194,6 +239,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
             {b.status === "confirmed" && !b.arrivedAt && may("hotel-refunds") && (
               <section className="card">
                 <Cancel booking={b} today={today} />
+                {b.startsOn <= today && <NoShow booking={b} />}
               </section>
             )}
           </div>
@@ -230,6 +276,22 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                     ))}
                   </Fact>
                 )}
+                {wedding && (
+                  <Fact name="Part of">
+                    <Link href={`/staff/bookings/groups/${wedding.group.id}`}>
+                      {wedding.group.name}
+                    </Link>
+                  </Fact>
+                )}
+                {partner && (
+                  <Fact name={partner.kind === "agent" ? "Travel agent" : "Company"}>
+                    <MaybeLink href={may("partners") && `/staff/bookings/partners/${partner.id}`}>
+                      {partner.name}
+                    </MaybeLink>
+                    {b.commissionPercent > 0 &&
+                      `, ${b.commissionPercent}% commission, ${say(commissionOf(b))}`}
+                  </Fact>
+                )}
                 {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}
                 <Fact name="Room price">{say(b.totalCents)}</Fact>
                 {b.extrasCents !== 0 && <Fact name="Extras">{say(b.extrasCents)}</Fact>}
@@ -247,6 +309,57 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                 )}
                 <Fact name="Booked on">{date(todayInSriLanka(b.createdAt))}</Fact>
               </dl>
+              {b.status === "confirmed" && may("book") && (
+                <details className="fold">
+                  <summary>Change the guest or how they reached us</summary>
+                  <ResultForm action={saveBookingContact}>
+                    <input type="hidden" name="id" value={b.id} />
+                    <label>
+                      Full name
+                      <input
+                        name="name"
+                        required
+                        minLength={2}
+                        maxLength={120}
+                        defaultValue={b.name}
+                      />
+                    </label>
+                    <label>
+                      Email
+                      <input name="email" type="email" maxLength={254} defaultValue={b.email} />
+                    </label>
+                    <label>
+                      Phone
+                      <input name="phone" type="tel" maxLength={40} defaultValue={b.phone} />
+                    </label>
+                    <CameFrom partners={partners} booking={b} />
+                    <button>Save</button>
+                  </ResultForm>
+                </details>
+              )}
+              {history.length > 0 && (
+                <details className="fold">
+                  <summary>What was changed</summary>
+                  <ul className="list">
+                    {history.map((h) => (
+                      <li key={h.id}>
+                        <span>
+                          {h.what}
+                          <br />
+                          <small>
+                            {h.who},{" "}
+                            {h.at.toLocaleString("en-GB", {
+                              timeZone: "Asia/Colombo",
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </section>
           )}
           {isClosed && b.note && (

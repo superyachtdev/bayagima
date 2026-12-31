@@ -489,6 +489,12 @@ export async function sampleEmails(
     chosenExtras: [],
     depositCents: null,
     balanceOn: null,
+    cameFrom: "",
+    partnerId: null,
+    commissionPercent: 0,
+    commissionPaidOn: null,
+    roomGroupId: null,
+    noShowAt: null,
   };
   const offer = await readOffer(db, HOTEL, hotel.afterOffer, today);
   return [

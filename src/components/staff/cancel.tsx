@@ -1,4 +1,5 @@
 import { cancel } from "@/app/staff/actions";
+import { markNoShow } from "@/app/staff/bookings/actions";
 import { ResultForm } from "./result-form";
 import { VILLA } from "@/lib/availability";
 import type { Booking } from "@/lib/bookings";
@@ -40,6 +41,38 @@ export function Cancel({ booking: b, today }: { booking: Booking; today: Day }) 
           <p>What was not paid on the website goes back on the card machine.</p>
         )}
         <button className="stop">Cancel the booking and refund</button>
+      </ResultForm>
+    </details>
+  );
+}
+
+/** For a guest who never came. We keep what they paid, or a part of it, and the room is free again. */
+export function NoShow({ booking: b }: { booking: Booking }) {
+  return (
+    <details className="fold">
+      <summary>They didn’t come</summary>
+      <ResultForm action={markNoShow}>
+        <p>
+          This ends the booking and frees the room. {b.terms && `The guest agreed to: “${b.terms}”`}
+        </p>
+        <input type="hidden" name="id" value={b.id} />
+        {b.paidCents > 0 ? (
+          <label>
+            Keep, of the {money(b.paidCents, b.currency)} they paid
+            <input
+              name="keep"
+              inputMode="decimal"
+              required
+              defaultValue={String(b.paidCents / 100)}
+            />
+          </label>
+        ) : (
+          <>
+            <input type="hidden" name="keep" value="0" />
+            <p>They have not paid anything, so there is nothing to keep.</p>
+          </>
+        )}
+        <button className="stop">Mark as did not come</button>
       </ResultForm>
     </details>
   );

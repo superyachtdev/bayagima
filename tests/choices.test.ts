@@ -30,7 +30,7 @@ import { compareWithStripe } from "@/lib/day-close";
 import { checkIn, moveStay, readPeople, savePeopleAhead } from "@/lib/front-desk";
 import { canCancelAll, guestCancels, readRefund } from "@/lib/guest-cancel";
 import { HOTEL } from "@/lib/hotel";
-import { saveSettings } from "@/lib/hotel-settings";
+import { saveSettings, stayRule } from "@/lib/hotel-settings";
 import { settleLater, startLaterPayment } from "@/lib/later-payments";
 import { saveRoomType } from "@/lib/rate-store";
 import { chooseExtra, depositOf, quote, spreadGuests, type Rates } from "@/lib/rates";
@@ -379,4 +379,13 @@ describe("checking in online", () => {
     expect(await savePeopleAhead(db, id, [])).toBe(false);
     expect(await readPeople(db, id)).toHaveLength(1);
   });
+});
+
+it("keeps to the longest stay and the days when nobody can arrive", () => {
+  // 1 February 2027 is a Monday.
+  const rules = { longestStay: 7, noArrival: [1] };
+  expect(stayRule(rules, "2027-02-01", 3)).toContain("Mondays");
+  expect(stayRule(rules, "2027-02-02", 7)).toBeNull();
+  expect(stayRule(rules, "2027-02-02", 8)).toContain("7 nights");
+  expect(stayRule({ longestStay: 0, noArrival: [] }, "2027-02-01", 60)).toBeNull();
 });

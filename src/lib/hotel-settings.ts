@@ -42,6 +42,10 @@ export const HotelSettings = z.object({
   balanceDays: z.number().int().min(0).max(120).default(0),
   /** The most rooms in one booking on the website. */
   mostRooms: z.number().int().min(1).max(5).default(1),
+  /** The most nights guests can book on the website. 0 is no limit of our own. */
+  longestStay: z.number().int().min(0).max(90).default(0),
+  /** Days of the week when nobody can arrive by booking on the website. 0 is Sunday. */
+  noArrival: z.array(z.number().int().min(0).max(6)).max(6).default([]),
   /** Guests can fill in who is coming before they arrive, from this many days ahead. 0 is off. */
   checkInDays: z.number().int().min(0).max(60).default(0),
   /** The emails around a stay. Off until a manager has read the words and turned them on. */
@@ -75,6 +79,24 @@ export const depositRule = (s: Pick<HotelSettings, "depositPercent" | "balanceDa
   s.depositPercent > 0 && s.depositPercent < 100
     ? { percent: s.depositPercent, balanceDays: s.balanceDays }
     : null;
+
+const WEEKDAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+
+/** Why guests can't book these dates on the website, or null if they can. */
+export function stayRule(
+  s: Pick<HotelSettings, "longestStay" | "noArrival">,
+  arrive: string,
+  nights: number,
+): string | null {
+  if (s.noArrival.includes(weekdayOf(arrive))) {
+    return `Nobody can check in on ${WEEKDAYS[weekdayOf(arrive)]}. Please choose another day to arrive.`;
+  }
+  if (s.longestStay > 0 && nights > s.longestStay) {
+    return `The longest stay you can book here is ${s.longestStay} nights. For longer, please write to us.`;
+  }
+  return null;
+}
 
 export async function readSettings(db: Db): Promise<HotelSettings> {
   const [row] = await db.select().from(hotelSettings).where(eq(hotelSettings.id, HOTEL));

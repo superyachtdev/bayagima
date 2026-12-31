@@ -11,6 +11,7 @@ import { formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { findBookings, PER_PAGE, SHOWS, type Show } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
 import { money, stayLength } from "@/lib/rates";
+import { sourceOf } from "@/lib/sources";
 import { both } from "@/lib/rupees";
 
 export const metadata: Metadata = { title: "Bookings" };
@@ -55,6 +56,18 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
           title={search ? `Bookings with “${search}”` : "Bookings"}
           about="The hotel’s bookings. The villa has its own page."
         >
+          {!search && (
+            <>
+              <Link href="/staff/bookings/groups" className="as-button plain">
+                Weddings and groups
+              </Link>
+              {who.can.includes("partners") && (
+                <Link href="/staff/bookings/partners" className="as-button plain">
+                  Agents and companies
+                </Link>
+              )}
+            </>
+          )}
           {search && (
             <>
               {who.can.includes("guests") && (
@@ -102,7 +115,7 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
                         </Link>
                         <small>
                           {b.reference}
-                          {b.source === "website" && ", from the website"}
+                          , {sourceOf(b).toLowerCase()}
                         </small>
                       </td>
                       <td className="nowrap" data-name="Arrives">

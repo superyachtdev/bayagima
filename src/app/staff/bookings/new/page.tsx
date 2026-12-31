@@ -15,6 +15,8 @@ import { readSettings } from "@/lib/hotel-settings";
 import { getStripe } from "@/lib/stripe";
 import { readPlans, readRoomTypes } from "@/lib/rate-store";
 import { money, quote } from "@/lib/rates";
+import { readPartners } from "@/lib/partners";
+import { CameFrom } from "@/components/staff/came-from";
 import { emailSettings } from "@/lib/email";
 import { both } from "@/lib/rupees";
 
@@ -114,11 +116,12 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
   const sameDay = arrive === leave;
   const until = sameDay ? addDays(arrive, 1) : leave;
   const db = getDb();
-  const [{ types }, rates, { rupees }, plans] = await Promise.all([
+  const [{ types }, rates, { rupees }, plans, partners] = await Promise.all([
     readHotel(db),
     readRoomTypes(db, HOTEL),
     readSettings(db),
     readPlans(db),
+    readPartners(db),
   ]);
   const extraGuests = rates.some((r) => r.rates.extraGuests);
   const free = await freeUnitsByType(
@@ -216,6 +219,7 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
             <input name="phone" type="tel" maxLength={40} defaultValue={guest?.phone} />
           </label>
         </div>
+        <CameFrom partners={partners} />
         <label>
           Note
           <textarea name="note" rows={2} maxLength={1000} />

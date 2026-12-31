@@ -7,7 +7,7 @@ import {
   randomInt,
   timingSafeEqual,
 } from "node:crypto";
-import { and, eq, gt, gte, isNull, lt, ne, notExists } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lt, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { shifts, staff, staffGroups, staffLog, staffSessions, team } from "@/db/schema";
 import { ALL_PERMISSIONS, complete, type Permission } from "@/lib/permissions";
@@ -319,3 +319,12 @@ export async function removeGroup(db: Db, id: number): Promise<string | null> {
 export async function log(db: Db, who: StaffMember, what: string): Promise<void> {
   await db.insert(staffLog).values({ at: new Date(), who: `${who.name} (${who.username})`, what });
 }
+
+/** Everything staff did with one booking, the latest first. They all name its reference. */
+export const readLogOf = (db: Db, reference: string) =>
+  db
+    .select()
+    .from(staffLog)
+    .where(sql`instr(${staffLog.what}, ${reference}) > 0`)
+    .orderBy(desc(staffLog.id))
+    .limit(50);

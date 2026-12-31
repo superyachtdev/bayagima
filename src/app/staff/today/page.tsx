@@ -27,6 +27,7 @@ import { readSettings } from "@/lib/hotel-settings";
 import { readRoomsToday, type RoomToday } from "@/lib/housekeeping";
 import { money, stayLength } from "@/lib/rates";
 import { both, rupees, toRupees } from "@/lib/rupees";
+import { readLateGroups } from "@/lib/room-groups";
 import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Today" };
@@ -55,12 +56,13 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
   const url = await siteUrl();
   after(() => runClock(db, url).catch(() => console.error("The timer’s work failed")));
   after(() => updateRate(db).catch(() => console.error("The exchange rate failed")));
-  const [found, rooms, sold, latest, { rupees: rate }] = await Promise.all([
+  const [found, rooms, sold, latest, { rupees: rate }, lateGroups] = await Promise.all([
     readDay(db, day),
     readRoomsToday(db, today),
     countNightsSold(db, { start: day, end: addDays(day, NIGHTS) }),
     findBookings(db, { limit: 5 }),
     readSettings(db),
+    readLateGroups(db, today),
   ]);
   const { arriving, missing, leaving, overdue, staying, owing } = found;
   const isToday = day === today;
@@ -164,6 +166,18 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
           )}
         />
         <Alert title="Has not arrived yet" stays={missing} />
+        {lateGroups.length > 0 && (
+          <div className="bad">
+            <b>Rooms to give back:</b>{" "}
+            {lateGroups.map(({ group, unnamed }, i) => (
+              <span key={group.id}>
+                {i > 0 && ", "}
+                <Link href={`/staff/bookings/groups/${group.id}`}>{group.name}</Link> ({unnamed}{" "}
+                without a name)
+              </span>
+            ))}
+          </div>
+        )}
 
         <div className="cols">
           <section className="card card--flush">

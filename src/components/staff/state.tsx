@@ -10,15 +10,16 @@ const NAMES = {
   expired: "Never paid",
   clashed: "Not possible, not charged",
   cancelled: "Cancelled",
+  "no-show": "Did not come",
   "walk-in": "Outside guest",
 };
 export type Look = keyof typeof NAMES;
 
 /** Where a booking stands, in one word. The calendar and the lists use the same colours for it. */
-export const lookOf = (b: Pick<Booking, "status" | "arrivedAt" | "leftAt">): Look =>
-  b.leftAt ? "out" : b.arrivedAt ? "in" : b.status;
+export const lookOf = (b: Pick<Booking, "status" | "arrivedAt" | "leftAt" | "noShowAt">): Look =>
+  b.noShowAt ? "no-show" : b.leftAt ? "out" : b.arrivedAt ? "in" : b.status;
 
-export function State({ of }: { of: Pick<Booking, "status" | "arrivedAt" | "leftAt"> }) {
+export function State({ of }: { of: Pick<Booking, "status" | "arrivedAt" | "leftAt" | "noShowAt"> }) {
   const look = lookOf(of);
   return <span className={`tag tag--${look}`}>{NAMES[look]}</span>;
 }

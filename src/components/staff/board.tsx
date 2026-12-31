@@ -484,9 +484,10 @@ function StayCard({ can, stay: s, room, today, rate }: StayProps) {
 const StateOf = ({ look }: { look: Look }) => (
   <State
     of={{
-      status: look === "in" || look === "out" ? "confirmed" : look,
+      status: look === "in" || look === "out" ? "confirmed" : look === "no-show" ? "cancelled" : look,
       arrivedAt: look === "in" ? new Date(0) : null,
       leftAt: look === "out" ? new Date(0) : null,
+      noShowAt: look === "no-show" ? new Date(0) : null,
     }}
   />
 );

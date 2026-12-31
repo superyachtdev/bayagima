@@ -67,7 +67,30 @@ export default async function BookingOptionsPage() {
                 max={60}
                 value={s.checkInDays}
               />
+              <Whole
+                name="longestStay"
+                label="Most nights in one booking on the website. 0 is no limit"
+                max={90}
+                value={s.longestStay}
+              />
             </div>
+            <details className="fold" open={s.noArrival.length > 0}>
+              <summary>Days when nobody can arrive</summary>
+              <div className="turns">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => (
+                  <label className="tick" key={name}>
+                    <input
+                      type="checkbox"
+                      name="noArrival"
+                      value={(i + 1) % 7}
+                      defaultChecked={s.noArrival.includes((i + 1) % 7)}
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+              <p>Only for the website. Staff can still book any day.</p>
+            </details>
             <p>
               Guests get an email three days before the rest is due, and pay it on their booking
               page. If you take deposits, say so in the cancellation terms.

@@ -13,6 +13,8 @@ import { addStay, ENTER_LATE, closeRoom, moveStay, readStay, reopenRoom } from "
 import { readGuest } from "@/lib/guests";
 import { addRoom, addRoomType, HOTEL, readHotel, renameRoom, retireRoom } from "@/lib/hotel";
 import { getServices } from "@/lib/offer";
+import { billCompany, readPartner } from "@/lib/partners";
+import { SOURCE_NAMES } from "@/lib/sources";
 import { readPlans, readRoomType, saveRoomType } from "@/lib/rate-store";
 import { money, priceLines, quote } from "@/lib/rates";
 import { sendBookingEmails } from "@/lib/booking-emails";
@@ -70,11 +72,13 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       pay: z.enum(["later", "link"]),
       agreed: z.literal("").or(Money).default(""),
       plan: text(12),
+      cameFrom: z.enum(["", ...SOURCE_NAMES]).default(""),
+      partner: z.literal("").or(Id).default(""),
       confirm: z.literal("on").optional(),
     })
     .safeParse(fields);
   if (!input.success) return no("Please check the guest’s name and email, and the price.");
-  const { room: choice, pay, agreed, guest, plan: planId, confirm, ...person } = input.data;
+  const { room: choice, pay, agreed, guest, plan: planId, confirm, cameFrom, partner: partnerId, ...person } = input.data;
   const { stay, leave, sameDay } = dates.data;
   const today = todayInSriLanka();
   if (leave < today || stay.start < addDays(today, pay === "link" ? 0 : -ENTER_LATE)) {
@@ -91,8 +95,15 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
   const db = getDb();
   const plan = planId ? (await readPlans(db)).find((p) => String(p.id) === planId) : null;
   if (plan === undefined) return no("That rate is no longer offered. Please open this page again.");
+  const partner = partnerId ? await readPartner(db, partnerId) : null;
+  const reached = {
+    cameFrom: partner?.kind ?? cameFrom,
+    partnerId: partner?.id,
+    commissionPercent: partner?.commissionPercent,
+  };
   const party = { adults: person.adults, children: person.children };
-  const price = quote(rates, stay.start, stay.end, { party, plan });
+  const offerPercent = partner?.percentOff;
+  const price = quote(rates, stay.start, stay.end, { party, plan, offerPercent });
   let id: string | null = null;
   if (pay === "link") {
     if (sameDay) return no("A payment link needs at least one night. Take the money at the desk.");
@@ -118,7 +129,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
         },
         await siteUrl(),
         new Date(),
-        { unit: choice.unit },
+        { unit: choice.unit, percentOff: offerPercent, ...reached },
       );
       if (!started.ok) {
         return no(
@@ -148,10 +159,12 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       priceLines: agreed === "" ? priceLines(price, rates.currency) : [],
       confirm: !!confirm,
       guestId: known ? guest : undefined,
+      ...reached,
     });
     if (!id) return no("That room has just been taken. Please choose another.");
   }
   const booking = (await readBooking(db, id))!;
+  if (partner?.kind === "company") await billCompany(db, id, partner);
   await log(
     db,
     who,

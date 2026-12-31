@@ -53,6 +53,10 @@ export default async function BookingPage({
   if (!booking || ["closed", "walk-in"].includes(booking.status)) notFound();
   // Rooms that were booked together share the page of the first one.
   if (booking.groupId && booking.groupId !== id) redirect(`/reserve/booking/${booking.groupId}`);
+  if (booking.groupId && booking.status === "cancelled") {
+    // The first room was called off, and the page goes on for the others.
+    booking = (await readGroup(db, id)).find((b) => b.status === "confirmed") ?? booking;
+  }
 
   const services = getServices();
   if (booking.status === "held" && services) {
@@ -98,10 +102,10 @@ export default async function BookingPage({
   const rooms = await Promise.all(
     // Of rooms booked together, one can be called off at the desk while the others stand.
     group
-      .filter((b) => b.id === id || b.status === booking.status)
+      .filter((b) => b.id === booking.id || b.status === booking.status)
       .map(async (b) => ({
         ...b,
-        roomName: b.id === id ? room.name : (await readRoomType(db, b.roomTypeId)).room.name,
+        roomName: b.id === booking.id ? room.name : (await readRoomType(db, b.roomTypeId)).room.name,
       })),
   );
   const standing = group.filter((b) => b.status === booking.status);

@@ -88,10 +88,16 @@ export async function saveBookingSettings(_: Result, form: FormData): Promise<Re
       balanceDays: whole(0, 120),
       mostRooms: whole(1, 5),
       checkInDays: whole(0, 60),
+      longestStay: whole(0, 90),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the numbers.");
-  const s = input.data;
+  const noArrival = z
+    .array(whole(0, 6))
+    .max(6)
+    .safeParse(form.getAll("noArrival"));
+  if (!noArrival.success) return no("Guests must be able to arrive on at least one day of the week.");
+  const s = { ...input.data, noArrival: noArrival.data };
   const db = getDb();
   await saveSettings(db, s);
   await log(

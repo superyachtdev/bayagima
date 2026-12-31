@@ -198,6 +198,44 @@ export const ratePeriods = sqliteTable(
   ],
 );
 
+/** Travel agents who send guests, and companies whose people stay here. */
+export const partners = sqliteTable("partners", {
+  id: integer().primaryKey(),
+  kind: text({ enum: ["agent", "company"] }).notNull(),
+  name: text().notNull(),
+  contact: text().notNull().default(""),
+  email: text().notNull().default(""),
+  phone: text().notNull().default(""),
+  /** For the bills of a company. */
+  address: text().notNull().default(""),
+  taxNumber: text().notNull().default(""),
+  /** What an agent gets of the room price. */
+  commissionPercent: integer().notNull().default(0),
+  /** A percentage off the usual price of a room, for everyone they send. */
+  percentOff: integer().notNull().default(0),
+  notes: text().notNull().default(""),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/**
+ * A wedding or another group that keeps several rooms. A room whose booking has the organiser's
+ * name still waits for its guest.
+ */
+export const roomGroups = sqliteTable("room_groups", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  /** Who we talk to. */
+  organiser: text().notNull(),
+  email: text().notNull().default(""),
+  phone: text().notNull().default(""),
+  /** Taken off the usual price of its rooms, in percent. */
+  percentOff: integer().notNull().default(0),
+  /** From this day on, rooms without a guest's name should go back on sale. */
+  releaseOn: text(),
+  notes: text().notNull().default(""),
+  createdAt: time().notNull(),
+});
+
 /**
  * `held` waits for the payment. `confirmed` is paid, or was taken by staff, who may collect the
  * money later. `closed` is not a guest: we keep the room empty, and `note` says why. It is here so
@@ -271,10 +309,27 @@ export const bookings = sqliteTable(
     depositCents: integer(),
     /** The day the rest is due. Empty when it is paid at the hotel, or was all paid at once. */
     balanceOn: text(),
+    /** How a booking that staff added reached us, from `src/lib/sources.ts`. Empty if nobody said. */
+    cameFrom: text().notNull().default(""),
+    /** The travel agent who sent the guest, or the company they come for. */
+    partnerId: integer().references(() => partners.id),
+    /** What the agent gets of the room price, as agreed when the booking was made. */
+    commissionPercent: integer().notNull().default(0),
+    /** The day we paid the agent. */
+    commissionPaidOn: text(),
+    /**
+     * The wedding or other group it is part of. The rooms that the organiser pays for also share a
+     * `groupId`, and a guest who pays for their own room has none.
+     */
+    roomGroupId: text().references(() => roomGroups.id),
+    /** Set on a cancelled booking when the guest simply did not come. */
+    noShowAt: time(),
   },
   (t) => [
     index("bookings_status_end").on(t.status, t.endsOn),
     index("bookings_group").on(t.groupId),
+    index("bookings_partner").on(t.partnerId),
+    index("bookings_room_group").on(t.roomGroupId),
     check("bookings_dates", sql`${t.endsOn} > ${t.startsOn}`),
   ],
 );
