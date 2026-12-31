@@ -53,6 +53,7 @@ export const GUIDES: { title: string; needs: Permission; href: string; steps: st
       "Open Inbox, then Guest messages. The one who has waited longest is first.",
       "Write your answer, or press Suggest an answer and correct it.",
       "Press Send. It goes back the way the guest wrote to us.",
+      "To see everything we wrote to each other, open their booking and press Guest comms.",
     ],
   },
   {

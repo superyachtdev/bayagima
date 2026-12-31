@@ -714,6 +714,11 @@ function StayCard({ can, stay: s, room, today, rate, stuck }: StayProps) {
         <Link href={href} className="as-button plain">
           {isClosed && can.includes("close-rooms") ? "Change or open again" : "Open the booking"}
         </Link>
+        {!isClosed && can.includes("messages") && (
+          <Link href={`${href}/comms`} className="as-button plain">
+            Guest comms
+          </Link>
+        )}
       </div>
       {canMove(s, can) && !stuck && (
         <small>

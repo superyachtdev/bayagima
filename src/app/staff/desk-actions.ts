@@ -19,6 +19,7 @@ import {
   takeOff,
   takePayment,
 } from "@/lib/bills";
+import { keepSent } from "@/lib/booking-emails";
 import { nameOf, refundCards, type CardRefund } from "@/lib/bookings";
 import { formatDay, todayInSriLanka } from "@/lib/dates";
 import { checkIn, checkOut, readPeopleForm, readStay, undoDesk } from "@/lib/front-desk";
@@ -318,12 +319,14 @@ export async function sendInvoice(_: Result, form: FormData): Promise<Result> {
   const found = await readInvoice(db, input.data.number);
   if (!found) return no("That invoice doesn’t exist.");
   const { serial } = found.invoice;
-  const error = await sendEmail(
-    settings,
-    invoiceEmail(serial, found.content, input.data.to),
-    `invoice-${serial}-${crypto.randomUUID()}`,
-  );
+  const email = invoiceEmail(serial, found.content, input.data.to);
+  const error = await sendEmail(settings, email, `invoice-${serial}-${crypto.randomUUID()}`);
   if (error) return no(`It did not go out. Resend said: ${error}`);
+  await keepSent(
+    db,
+    { bookingId: found.invoice.bookingId, kind: "invoice", at: new Date(), who: who.name },
+    email,
+  );
   await log(db, who, `Emailed ${serial}`);
   return yes("It’s on its way.");
 }
