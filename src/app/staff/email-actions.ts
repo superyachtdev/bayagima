@@ -9,6 +9,7 @@ import { runClock } from "@/lib/clock";
 import { todayInSriLanka } from "@/lib/dates";
 import { sampleEmails } from "@/lib/booking-emails";
 import { emailSettings, sendEmail } from "@/lib/email";
+import { GuestFilter } from "@/lib/guest-filter";
 import { HOTEL } from "@/lib/hotel";
 import { HotelSettings, readSettings, saveSettings } from "@/lib/hotel-settings";
 import { newsEmail, startMailing, stopMailing } from "@/lib/news";
@@ -70,6 +71,38 @@ export async function saveStayEmails(_: Result, form: FormData): Promise<Result>
   return yes("Saved.");
 }
 
+/** The emails that go by themselves, and what guests can say after a stay. */
+export async function saveOwnMailings(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("emails");
+  const input = z
+    .object({
+      mailBirthday: ticked,
+      birthdayText: text(3000),
+      birthdayOffer: text(40).transform(cleanCode),
+      mailMissed: ticked,
+      missedMonths: z.coerce.number().int().min(3).max(36),
+      missedText: text(3000),
+      missedOffer: text(40).transform(cleanCode),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please check the number of months, from 3 to 36.");
+  const s = input.data;
+  if ((s.mailBirthday && !s.birthdayText) || (s.mailMissed && !s.missedText)) {
+    return no("Please write a text for each email that you turn on.");
+  }
+  const db = getDb();
+  for (const code of [s.birthdayOffer, s.missedOffer]) {
+    if (code && !(await readOffer(db, HOTEL, code, todayInSriLanka()))) return no(NO_OFFER);
+  }
+  await saveSettings(db, s);
+  await log(
+    db,
+    who,
+    `Saved the emails that go by themselves: birthday ${s.mailBirthday ? "on" : "off"}, after a long time ${s.mailMissed ? "on" : "off"}`,
+  );
+  return yes("Saved.");
+}
+
 export async function changeOffer(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("discounts");
   const input = z
@@ -102,7 +135,7 @@ export async function sendMailing(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("emails");
   const input = z
     .object({
-      audience: z.enum(["agreed", "returning", "opening"]),
+      audience: z.enum(["agreed", "returning", "opening", "chosen"]),
       subject: text(150).pipe(z.string().min(3)),
       body: text(5000).pipe(z.string().min(10)),
       offerCode: text(40).transform(cleanCode),
@@ -131,7 +164,8 @@ export async function sendMailing(_: Result, form: FormData): Promise<Result> {
   }
   if (!sure) return no("Please tick the box first. Emails can’t be called back.");
   await saveSettings(db, { url });
-  const people = await startMailing(db, { ...mailing, who: who.name });
+  const filter = GuestFilter.parse(Object.fromEntries(new URLSearchParams(String(form.get("filter") ?? ""))));
+  const people = await startMailing(db, { ...mailing, who: who.name }, new Date(), filter);
   await log(db, who, `Sent “${mailing.subject}” to ${people} people`);
   await runClock(db, url);
   return yes(

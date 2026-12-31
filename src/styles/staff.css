@@ -1881,3 +1881,66 @@
 .adm .list li:has(> select) {
   flex-wrap: nowrap;
 }
+
+/* ---------- what guests ask for, on Today */
+.adm .wish {
+  margin-top: 8px;
+}
+
+/* ---------- papers of a booking */
+.adm .thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+}
+.adm .thumbs .photo {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+}
+
+/* ---------- the restaurant */
+.adm .ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 14px 0;
+}
+.adm .ticks legend {
+  padding: 0;
+}
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+.codes figure {
+  padding: 18px;
+  border: 1px solid var(--edge);
+  background: #fff;
+  text-align: center;
+  break-inside: avoid;
+}
+.codes figcaption {
+  font-family: var(--fd);
+  font-size: 26px;
+}
+.codes svg {
+  width: 100%;
+  max-width: 200px;
+}
+.adm .codes p {
+  margin: 0;
+}
+@media print {
+  .adm main:has(> .codes) > :not(.codes) {
+    display: none;
+  }
+  .codes {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.adm .choose {
+  margin: 0;
+  padding: 0 20px 16px;
+}

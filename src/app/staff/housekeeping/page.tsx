@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
-import { assignRoom, markRoom } from "../house-actions";
+import { assignRoom, markRoom, saveCleanLists, shareRooms } from "../house-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { Cleaned, CleanList } from "@/components/staff/clean-list";
 import { Head, Tabs } from "@/components/staff/head";
 import { MaybeLink } from "@/components/staff/maybe-link";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { formatDay, todayInSriLanka } from "@/lib/dates";
-import { readRoomsToday, type RoomToday } from "@/lib/housekeeping";
+import { readSettings } from "@/lib/hotel-settings";
+import { listFor, readCleanings, readRoomsToday, type RoomToday } from "@/lib/housekeeping";
 import { listStaff } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Housekeeping" };
@@ -21,7 +23,12 @@ export default async function HousekeepingPage({ searchParams }: PageProps<"/sta
   const db = getDb();
   const today = todayInSriLanka();
   const mine = (await searchParams).mine === "1";
-  const [all, people] = await Promise.all([readRoomsToday(db, today), checks ? listStaff(db) : []]);
+  const [all, people, settings, cleanings] = await Promise.all([
+    readRoomsToday(db, today),
+    checks ? listStaff(db) : [],
+    readSettings(db),
+    readCleanings(db, new Date(`${today}T00:00:00+05:30`)),
+  ]);
   const rooms = all.filter((r) => !mine || r.room.cleanerId === who.id);
   const dirty = rooms.filter((r) => r.cleaning === "dirty" && !r.closed);
   // Rooms that someone is waiting for come first.
@@ -74,10 +81,24 @@ export default async function HousekeepingPage({ searchParams }: PageProps<"/sta
                           </MaybeLink>
                         </p>
                       )}
+                      {checks && r.cleaning === "clean" && cleanings.has(r.room.id) && (
+                        <Cleaned {...cleanings.get(r.room.id)!} />
+                      )}
+                      {r.cleaning === "dirty" && !r.closed && (
+                        <CleanList room={r} list={listFor(settings, r)} />
+                      )}
                       <ResultForm action={markRoom} className="states">
                         <input type="hidden" name="room" value={r.room.id} />
                         {(Object.keys(STATES) as (keyof typeof STATES)[])
                           .filter((state) => state !== "checked" || checks)
+                          // With a list, the button is at the end of it.
+                          .filter(
+                            (state) =>
+                              checks ||
+                              state !== "clean" ||
+                              r.cleaning !== "dirty" ||
+                              listFor(settings, r).length === 0,
+                          )
                           .map((state) => (
                             <button
                               key={state}
@@ -119,6 +140,62 @@ export default async function HousekeepingPage({ searchParams }: PageProps<"/sta
                 </div>
               </section>
             ),
+        )}
+        {checks && (
+          <section className="card">
+            {dirty.length > 0 && people.length > 0 && (
+              <details className="fold">
+                <summary>Share out today’s rooms</summary>
+                <ResultForm action={shareRooms}>
+                  <p>Tick who cleans today. Everyone gets about the same work.</p>
+                  <div className="turns">
+                    {people.map((p) => (
+                      <label key={p.id} className="tick">
+                        <input
+                          type="checkbox"
+                          name="cleaner"
+                          value={p.id}
+                          defaultChecked={all.some((r) => r.room.cleanerId === p.id)}
+                        />
+                        {p.name}
+                      </label>
+                    ))}
+                  </div>
+                  <button>Share them out</button>
+                </ResultForm>
+              </details>
+            )}
+            <details className="fold">
+              <summary>Cleaning checklists</summary>
+              <ResultForm action={saveCleanLists}>
+                <p>
+                  One thing on each line. Whoever cleans ticks them off, and can add a photo. Leave
+                  a list empty to go without.
+                </p>
+                <div className="halves">
+                  <label>
+                    When the guest leaves
+                    <textarea
+                      name="leaving"
+                      rows={8}
+                      defaultValue={settings.cleanLeaving.join("\n")}
+                      placeholder={"Fresh sheets and towels\nBathroom\nMinibar\nTerrace"}
+                    />
+                  </label>
+                  <label>
+                    When the guest stays
+                    <textarea
+                      name="staying"
+                      rows={8}
+                      defaultValue={settings.cleanStaying.join("\n")}
+                      placeholder={"Make the bed\nTowels\nWater"}
+                    />
+                  </label>
+                </div>
+                <button>Save</button>
+              </ResultForm>
+            </details>
+          </section>
         )}
       </main>
     </>

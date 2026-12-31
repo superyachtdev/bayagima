@@ -18,7 +18,7 @@ import { addDays, formatDay, stayIsFree, todayInSriLanka, type Day } from "./dat
 import { chargeRow, paymentRow, type Method } from "./bills";
 import { cancelledRows, emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
-import { depositRule, readSettings } from "./hotel-settings";
+import { depositRule, readSettings, stayRule } from "./hotel-settings";
 import { HOST_FEED, tellHostTools } from "./host-tools";
 import { freeUnits, freeUnitsByType, HOTEL, nightAlreadySold, sellNights } from "./hotel";
 import {
@@ -99,7 +99,7 @@ export async function startBooking(
   stay: Stay,
   siteUrl: string,
   now = new Date(),
-  byStaff?: { unit?: number },
+  byStaff?: { unit?: number; percentOff?: number; cameFrom?: string; partnerId?: number; commissionPercent?: number },
 ): Promise<StartResult> {
   const wanted = stay.room.split(",");
   const kinds = await Promise.all(
@@ -135,7 +135,7 @@ export async function startBooking(
     ...p,
     party: parties[i],
     price: quote(p.rates, stay.arrive, stay.leave, {
-      offerPercent: offer?.percent,
+      offerPercent: byStaff ? byStaff.percentOff : offer?.percent,
       today,
       party: parties[i],
       plan,
@@ -155,6 +155,7 @@ export async function startBooking(
     (!byStaff && place?.opensOn && stay.arrive < place.opensOn) ||
     stay.leave > addDays(today, FURTHEST_AHEAD) ||
     (!byStaff && parts.some((p) => p.price.nights < p.price.minNights)) ||
+    (!byStaff && settings && stayRule(settings, stay.arrive, price.nights)) ||
     price.nights > LONGEST_STAY
   ) {
     return { ok: false, reason: "dates" };
@@ -200,7 +201,10 @@ export async function startBooking(
       chosenExtras: extras,
       depositCents: deposit?.cents,
       balanceOn: deposit?.balanceOn,
-      offerCode: price.discount === "offer" ? offer!.code : "",
+      offerCode: price.discount === "offer" && offer ? offer.code : "",
+      cameFrom: byStaff?.cameFrom,
+      partnerId: byStaff?.partnerId,
+      commissionPercent: byStaff?.commissionPercent,
       wantsNews: !isVilla && !!stay.news,
       heldUntil: new Date(now.getTime() + payWithin + HOLD_LONGER),
       createdAt: now,
@@ -540,7 +544,7 @@ export async function cancelBooking(
   { db, stripe }: { db: Db; stripe: Stripe | null },
   id: string,
   refundCents: number,
-  desk: { who: string; method: Method; byGuest?: boolean } = {
+  desk: { who: string; method: Method; byGuest?: boolean; noShow?: boolean } = {
     who: "",
     method: "card machine",
   },
@@ -577,7 +581,11 @@ export async function cancelBooking(
     ...(desk.byGuest ? [cancelledRows(db, id, now)] : []),
     db
       .update(bookings)
-      .set({ status: "cancelled", refundedCents: byCard + byHand })
+      .set({
+        status: "cancelled",
+        refundedCents: byCard + byHand,
+        ...(desk.noShow ? { noShowAt: now } : {}),
+      })
       .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"))),
     freeNights(db, id),
     // Who was coming is of no use any more, and there can be passport numbers in it.

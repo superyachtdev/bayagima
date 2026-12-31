@@ -2,13 +2,15 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { no, yes, type Result } from "./forms";
+import { Id, no, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
 import { saveArrivalTime } from "@/lib/front-desk";
 import { forgetGuest, mergeGuests, readGuest, saveGuest } from "@/lib/guests";
+import { saveSettings } from "@/lib/hotel-settings";
 import { agree, stopNews } from "@/lib/news";
+import { addReview, answerReview, removeReview } from "@/lib/reviews";
 import { log } from "@/lib/staff";
 
 /** What staff do with guest profiles. The log keeps no details, so a guest can be forgotten. */
@@ -41,6 +43,12 @@ export async function editGuest(_: Result, form: FormData): Promise<Result> {
       allergies: text(500),
       preferences: text(1000),
       notes: text(2000),
+      tags: text(200).transform((typed) =>
+        [...new Set(typed.split(",").map((t) => t.trim()).filter(Boolean))]
+          .map((t) => t.slice(0, 30))
+          .slice(0, 12)
+          .sort((a, b) => a.localeCompare(b)),
+      ),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the name and the email.");
@@ -106,5 +114,51 @@ export async function setArrivalTime(_: Result, form: FormData): Promise<Result>
     return no("This guest has already arrived.");
   }
   await log(db, who, "Noted when a guest arrives");
+  return yes("Saved.");
+}
+
+export async function changeReview(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("guest-edit");
+  const db = getDb();
+  const id = Id.safeParse(form.get("id"));
+  if (!id.success) return no("That didn’t work. Please try again.");
+  const step = form.get("do");
+  if (step === "remove") {
+    if ((await removeReview(db, id.data)).length === 0) return no("What guests wrote here stays.");
+    await log(db, who, "Removed a review that was typed in");
+    return yes("Removed.");
+  }
+  await answerReview(db, id.data, step === "open" ? null : who.name);
+  await log(db, who, step === "open" ? "Opened a review again" : "Marked a review as answered");
+  return yes("Saved.");
+}
+
+export async function typeReview(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("guest-edit");
+  const input = z
+    .object({
+      site: text(40).pipe(z.string().min(2)),
+      day: z.iso.date(),
+      name: text(120),
+      stars: z.coerce.number().int().min(1).max(5),
+      text: text(3000),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("Please fill in the site, the day and the stars.");
+  if (input.data.day > todayInSriLanka()) return no("That day has not come yet.");
+  await addReview(getDb(), input.data);
+  await log(getDb(), who, `Added a review from ${input.data.site}`);
+  return yes("Added.");
+}
+
+export async function saveReviewing(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("emails");
+  const link = text(300)
+    .refine((url) => url === "" || /^https:\/\/\S+$/.test(url))
+    .safeParse(form.get("reviewLink") ?? "");
+  if (!link.success) return no("The link has to start with https://");
+  const askReview = form.get("askReview") === "on";
+  await saveSettings(getDb(), { askReview, reviewLink: link.data });
+  await log(getDb(), who, `Turned asking for reviews ${askReview ? "on" : "off"}`);
   return yes("Saved.");
 }

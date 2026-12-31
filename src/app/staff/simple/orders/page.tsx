@@ -7,10 +7,13 @@ import { W } from "@/components/simple/words";
 import { Tabs } from "@/components/staff/head";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { OrderBell } from "@/components/staff/order-bell";
+import { PhoneOrders } from "@/components/staff/phone-orders";
 import { ResultForm } from "@/components/staff/result-form";
 import { StepTimes } from "@/components/staff/times";
 import { getDb } from "@/db";
 import { formatTime } from "@/lib/dates";
+import { readSettings } from "@/lib/hotel-settings";
+import { readFromPhones } from "@/lib/phone-orders";
 import { readOrders, waitingKeys, type OpenOrder, type OrderItem } from "@/lib/orders";
 
 export const metadata: Metadata = { title: "Kitchen and bar" };
@@ -31,7 +34,12 @@ export default async function SimpleOrdersPage({
     .optional()
     .catch(undefined)
     .parse((await searchParams).show);
-  const { open, done } = await readOrders(getDb());
+  const db = getDb();
+  const [{ open, done }, settings, phones] = await Promise.all([
+    readOrders(db),
+    readSettings(db),
+    readFromPhones(db),
+  ]);
   const having = (orders: OpenOrder[], status: OrderItem["status"]) =>
     orders
       .map((o) => ({
@@ -59,7 +67,8 @@ export default async function SimpleOrdersPage({
           here: place.kind === kind,
         }))}
       />
-      <OrderBell waiting={waitingKeys(open, kind)} />
+      <OrderBell waiting={[...waitingKeys(open, kind), ...phones.map((o) => `${o.id}:phone`)]} />
+      <PhoneOrders orders={phones} settings={settings} />
       <h2>{W.toMake}</h2>
       {make.length === 0 && <p>{W.nothingToMake}</p>}
       <div className="rooms">

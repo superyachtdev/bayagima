@@ -4,7 +4,9 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import { hotelSettings } from "@/db/schema";
 import { HOTEL } from "./hotel";
+import { PLAN } from "./table-plan";
 
+const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const percent = z.number().min(0).max(100);
 
 /** Everything has a default, so new settings can be added without touching what is saved. */
@@ -42,8 +44,44 @@ export const HotelSettings = z.object({
   balanceDays: z.number().int().min(0).max(120).default(0),
   /** The most rooms in one booking on the website. */
   mostRooms: z.number().int().min(1).max(5).default(1),
+  /** The most nights guests can book on the website. 0 is no limit of our own. */
+  longestStay: z.number().int().min(0).max(90).default(0),
+  /** Days of the week when nobody can arrive by booking on the website. 0 is Sunday. */
+  noArrival: z.array(z.number().int().min(0).max(6)).max(6).default([]),
   /** Guests can fill in who is coming before they arrive, from this many days ahead. 0 is off. */
   checkInDays: z.number().int().min(0).max(60).default(0),
+  /** What guests can do on their booking page while they are here. */
+  showBill: z.boolean().default(false),
+  /** What guests can ask for with one tap. Empty turns requests off. */
+  askFor: z.array(z.string().min(1).max(80)).max(12).default([]),
+  leaveOnline: z.boolean().default(false),
+  /** What to do in a room, for one whose guest leaves and one whose guest stays. Empty is off. */
+  cleanLeaving: z.array(z.string().min(1).max(120)).max(30).default([]),
+  cleanStaying: z.array(z.string().min(1).max(120)).max(30).default([]),
+  /** Money off food and drinks at some hours, in Sri Lanka's time. 0 percent is off. */
+  happyPercent: z.number().int().min(0).max(90).default(0),
+  happyFrom: Clock.default("17:00"),
+  happyUntil: Clock.default("19:00"),
+  /** Days of the week, 0 is Sunday. Empty is every day. */
+  happyDays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  /** The categories of the menu it is for. Empty is every drink. */
+  happyFor: z.array(z.string().max(30)).max(40).default([]),
+  /** Where the tables stand, in squares from the top left. Empty hides the plan. */
+  tables: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(20),
+        seats: z.number().int().min(1).max(30),
+        x: z.number().int().min(0).max(PLAN.across - 1),
+        y: z.number().int().min(0).max(PLAN.down - 1),
+      }),
+    )
+    .max(PLAN.across * PLAN.down)
+    .default([]),
+  /** The menu that guests open with a QR code: not there, to read, or to order from at a table. */
+  guestMenu: z.enum(["off", "read", "order"]).default("off"),
+  /** In the address that the ticket printers ask. Empty is off. */
+  printKey: z.string().max(60).default(""),
   /** The emails around a stay. Off until a manager has read the words and turned them on. */
   mailBefore: z.boolean().default(false),
   beforeDays: z.number().int().min(1).max(14).default(3),
@@ -62,6 +100,26 @@ export const HotelSettings = z.object({
     ),
   /** An offer code for the thank-you email, only shown to people who agreed to get offers. */
   afterOffer: z.string().max(20).default(""),
+  /** Emails that go by themselves to guests who agreed to news: on their birthday, and a long time after a stay. */
+  mailBirthday: z.boolean().default(false),
+  birthdayText: z
+    .string()
+    .max(3000)
+    .default("Happy birthday from all of us at Bayagima.\n\nWe hope you have a lovely day."),
+  birthdayOffer: z.string().max(20).default(""),
+  mailMissed: z.boolean().default(false),
+  missedMonths: z.number().int().min(3).max(36).default(11),
+  missedText: z
+    .string()
+    .max(3000)
+    .default("It has been a while since you were here.\n\nWe would love to have you back."),
+  missedOffer: z.string().max(20).default(""),
+  /** After a stay, guests can say on their booking page how it was. */
+  askReview: z.boolean().default(false),
+  /** Where they can also write it for others, such as our page on Google. Everyone sees the link. */
+  reviewLink: z.string().max(300).default(""),
+  /** Reports that someone put together, see `src/lib/own-reports.ts`. */
+  ownReports: z.array(z.object({ name: z.string().max(60), query: z.string().max(300) })).max(30).default([]),
   /** How many news emails may leave in a day. Resend's free plan sends 100 emails a day in all. */
   newsPerDay: z.number().int().min(1).max(5000).default(60),
   /** The address of this site, for links in emails that leave while nobody has a page open. */
@@ -75,6 +133,24 @@ export const depositRule = (s: Pick<HotelSettings, "depositPercent" | "balanceDa
   s.depositPercent > 0 && s.depositPercent < 100
     ? { percent: s.depositPercent, balanceDays: s.balanceDays }
     : null;
+
+const WEEKDAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+
+/** Why guests can't book these dates on the website, or null if they can. */
+export function stayRule(
+  s: Pick<HotelSettings, "longestStay" | "noArrival">,
+  arrive: string,
+  nights: number,
+): string | null {
+  if (s.noArrival.includes(weekdayOf(arrive))) {
+    return `Nobody can check in on ${WEEKDAYS[weekdayOf(arrive)]}. Please choose another day to arrive.`;
+  }
+  if (s.longestStay > 0 && nights > s.longestStay) {
+    return `The longest stay you can book here is ${s.longestStay} nights. For longer, please write to us.`;
+  }
+  return null;
+}
 
 export async function readSettings(db: Db): Promise<HotelSettings> {
   const [row] = await db.select().from(hotelSettings).where(eq(hotelSettings.id, HOTEL));

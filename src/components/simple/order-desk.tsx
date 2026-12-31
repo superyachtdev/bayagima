@@ -4,8 +4,9 @@ import { NoRate } from "@/components/staff/no-rate";
 import { getDb, type Db } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
 import { guestsInHouse } from "@/lib/front-desk";
-import { readSettings } from "@/lib/hotel-settings";
-import { readMenu } from "@/lib/orders";
+import { menuNow } from "@/lib/dish";
+import { readSettings, type HotelSettings } from "@/lib/hotel-settings";
+import { readMenu, type MenuItem } from "@/lib/orders";
 import { readPortions, type Place } from "@/lib/stock";
 import { hasEnded, openVillaTabs, readOpenBills, readOwed, titleOf } from "@/lib/tables";
 
@@ -16,13 +17,14 @@ type Props = {
 };
 
 /** The menu of one place, with how many of each its stock is enough for. */
-async function readGroups(db: Db, place: Place) {
-  const [menu, portions] = await Promise.all([readMenu(db, place), readPortions(db, place)]);
+async function readGroups(db: Db, place: Place, settings: HotelSettings) {
+  const [all, portions] = await Promise.all([readMenu(db, place), readPortions(db, place)]);
+  const menu = place === "hotel" ? menuNow(all, settings) : all;
   const groups = (["drinks", "food"] as const).map((kind) => ({
     name: W[kind],
     items: menu
       .filter((item) => item.kind === kind)
-      .map(({ id, name, about, kind, category, photo, lkr, soldOut }) => ({
+      .map(({ id, name, about, kind, category, photo, lkr, was, soldOut, choices }: MenuItem & { was?: number }) => ({
         id,
         name,
         about,
@@ -30,6 +32,8 @@ async function readGroups(db: Db, place: Place) {
         category,
         photo,
         lkr,
+        was,
+        choices,
         soldOut,
         left: portions.get(id),
       })),
@@ -40,13 +44,14 @@ async function readGroups(db: Db, place: Place) {
 /** Everything that taking an order needs, for the simple page and the normal one. */
 export async function OrderDesk({ query, simple }: Props) {
   const db = getDb();
-  const { rupees: rate } = await readSettings(db);
+  const settings = await readSettings(db);
+  const { rupees: rate } = settings;
   const [stays, tables, villa, hotelMenu, villaMenu] = await Promise.all([
     guestsInHouse(db, todayInSriLanka()),
     readOpenBills(db, rate),
     openVillaTabs(db).then((open) => readOwed(db, open, rate)),
-    readGroups(db, "hotel"),
-    readGroups(db, "villa"),
+    readGroups(db, "hotel", settings),
+    readGroups(db, "villa", settings),
   ]);
   if (!rate) return <NoRate />;
   return (
@@ -66,6 +71,8 @@ export async function OrderDesk({ query, simple }: Props) {
             ended: hasEnded(table),
           }))}
           rate={rate}
+          plan={settings.tables}
+          number={typeof query.table === "string" ? query.table.slice(0, 20) : undefined}
           start={query.for === "outside" || query.for === "villa" ? query.for : undefined}
           room={typeof query.room === "string" ? query.room : undefined}
           tab={typeof query.tab === "string" ? query.tab : undefined}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { haltMailing, saveStayEmails, sendMailing } from "../email-actions";
+import Link from "next/link";
+import { haltMailing, saveOwnMailings, saveStayEmails, sendMailing } from "../email-actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -9,27 +10,35 @@ import { readUnsent } from "@/lib/booking-emails";
 import { formatDay, todayInSriLanka } from "@/lib/dates";
 import { emailSettings } from "@/lib/email";
 import { readSettings } from "@/lib/hotel-settings";
-import { countAudiences, readMailings, type Audience } from "@/lib/news";
+import { asQuery, GuestFilter, inWords } from "@/lib/guest-filter";
+import { countAudiences, countChosen, readMailings, type Audience } from "@/lib/news";
 import { readOffers } from "@/lib/offers";
 
 export const metadata: Metadata = { title: "Emails" };
 
-const AUDIENCES: Record<Audience, string> = {
+const NAMES: Record<Audience, string> = {
   agreed: "Everyone who agreed to news",
   returning: "Those who agreed and have stayed before",
   opening: "People who asked to hear when the hotel opens",
+  chosen: "Chosen guests",
+  birthday: "Birthdays",
+  missed: "Not here for a long time",
 };
+const LISTS = ["agreed", "returning", "opening"] as const;
 
 /** Emails around a stay, and news to people who want it. */
-export default async function EmailsPage() {
+export default async function EmailsPage({ searchParams }: PageProps<"/staff/emails">) {
   const who = await requireStaff("emails");
   const db = getDb();
-  const [s, offers, mailings, counts, unsent] = await Promise.all([
+  const filter = GuestFilter.parse(await searchParams);
+  const chosen = inWords(filter);
+  const [s, offers, mailings, counts, unsent, chosenCount] = await Promise.all([
     readSettings(db),
     readOffers(db),
     readMailings(db),
     countAudiences(db),
     readUnsent(db),
+    countChosen(db, filter),
   ]);
   const today = todayInSriLanka();
   const live = offers.filter((o) => o.active && (!o.until || o.until >= today));
@@ -131,18 +140,73 @@ export default async function EmailsPage() {
         </section>
 
         <section className="card">
+          <h2>By themselves</h2>
+          <p>To guests who agreed to news. Nobody gets the same one twice within ten months.</p>
+          <ResultForm action={saveOwnMailings}>
+            <details open={s.mailBirthday}>
+              <summary>On their birthday{s.mailBirthday && ", on"}</summary>
+              <label className="tick">
+                <input type="checkbox" name="mailBirthday" defaultChecked={s.mailBirthday} />
+                Send it
+              </label>
+              <label>
+                Text
+                <textarea name="birthdayText" rows={4} maxLength={3000} defaultValue={s.birthdayText} />
+              </label>
+              <Offers name="birthdayOffer" value={s.birthdayOffer} offers={live} />
+            </details>
+            <details open={s.mailMissed}>
+              <summary>When they have not been here for long{s.mailMissed && ", on"}</summary>
+              <label className="tick">
+                <input type="checkbox" name="mailMissed" defaultChecked={s.mailMissed} />
+                Send it
+              </label>
+              <label>
+                Months after their last stay
+                <input
+                  name="missedMonths"
+                  type="number"
+                  min={3}
+                  max={36}
+                  required
+                  defaultValue={s.missedMonths}
+                />
+              </label>
+              <label>
+                Text
+                <textarea name="missedText" rows={4} maxLength={3000} defaultValue={s.missedText} />
+              </label>
+              <Offers name="missedOffer" value={s.missedOffer} offers={live} />
+            </details>
+            <button>Save</button>
+          </ResultForm>
+        </section>
+
+        <section className="card" id="write">
           <h2>Write to guests</h2>
           <ResultForm action={sendMailing}>
             <label>
               To
-              <select name="audience">
-                {Object.entries(AUDIENCES).map(([audience, name]) => (
+              <select name="audience" key={chosen} defaultValue={chosen ? "chosen" : "agreed"}>
+                {chosen && (
+                  <option value="chosen">
+                    {chosen} ({chosenCount})
+                  </option>
+                )}
+                {LISTS.map((audience) => (
                   <option key={audience} value={audience}>
-                    {name} ({counts[audience as Audience]})
+                    {NAMES[audience]} ({counts[audience]})
                   </option>
                 ))}
               </select>
             </label>
+            <input type="hidden" name="filter" value={asQuery(filter)} />
+            {!chosen && who.can.includes("guests") && (
+              <p>
+                For some of them only, such as everyone from one country, choose them under{" "}
+                <Link href="/staff/guests">Guests</Link> first.
+              </p>
+            )}
             <label>
               Subject
               <input name="subject" required minLength={3} maxLength={150} />
@@ -184,12 +248,12 @@ export default async function EmailsPage() {
           <section className="card">
             <h2>Sent before</h2>
             <ul className="list">
-              {mailings.map(({ mailing: m, people, sent, failed, waiting }) => (
+              {mailings.map(({ mailing: m, people, sent, failed, waiting, opened, booked }) => (
                 <li key={m.id}>
                   <span>
                     {m.subject}
                     <br />
-                    {AUDIENCES[m.audience]},{" "}
+                    {m.audience === "chosen" ? m.about : NAMES[m.audience]},{" "}
                     {formatDay(todayInSriLanka(m.at), {
                       day: "numeric",
                       month: "short",
@@ -200,6 +264,12 @@ export default async function EmailsPage() {
                     {sent} of {people} sent
                     {failed > 0 && `, ${failed} not possible`}
                     {m.stoppedAt && waiting > 0 && ", stopped"}
+                    {sent > 0 && (
+                      <>
+                        <br />
+                        {opened} used the link, {booked} {booked === 1 ? "stay" : "stays"} booked since
+                      </>
+                    )}
                   </span>
                   {!m.stoppedAt && waiting > 0 && (
                     <ResultForm action={haltMailing}>
@@ -216,3 +286,18 @@ export default async function EmailsPage() {
     </>
   );
 }
+
+type OfferProps = { name: string; value: string; offers: { code: string; percent: number }[] };
+const Offers = ({ name, value, offers }: OfferProps) => (
+  <label>
+    Discount code
+    <select name={name} defaultValue={value}>
+      <option value="">No offer</option>
+      {offers.map((o) => (
+        <option key={o.code} value={o.code}>
+          {o.code}, {o.percent}% off
+        </option>
+      ))}
+    </select>
+  </label>
+);

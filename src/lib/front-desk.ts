@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { bookingEmails, bookingNights, bookings, guests, rooms, roomTypes, stayGuests } from "@/db/schema";
+import { bookingEmails, bookingNights, bookings, guests, photos, rooms, roomTypes, stayGuests } from "@/db/schema";
 import { isOwing, isUnlocked, owedOf } from "./bills";
 import { newReference, readBooking, saveBooking, type Booking } from "./bookings";
 import { addDays, formatDay, nightsBetween, type Block, type Day, leavesOn } from "./dates";
@@ -36,6 +36,9 @@ export type NewStay = {
   confirm?: boolean;
   /** Someone who has a profile already. */
   guestId?: string;
+  cameFrom?: string;
+  partnerId?: number;
+  commissionPercent?: number;
 };
 
 /** How many days back staff can still enter a stay, after a time without internet. */
@@ -70,6 +73,9 @@ export async function addStay(db: Db, s: NewStay, now = new Date()): Promise<str
       planId: s.planId,
       planName: s.planName,
       priceLines: s.priceLines,
+      cameFrom: s.cameFrom,
+      partnerId: s.partnerId,
+      commissionPercent: s.commissionPercent,
       guestId: s.guestId ?? newGuest,
       heldUntil: now,
       createdAt: now,
@@ -230,6 +236,78 @@ const inUse = (room: Pick<Room, "roomTypeId" | "unit">) =>
 export type Person = Omit<typeof stayGuests.$inferInsert, "id" | "bookingId">;
 
 const MOST_PEOPLE = 12;
+/** Who the booking is for, and how it reached us. A new email also means another profile. */
+export async function saveContact(
+  db: Db,
+  id: string,
+  to: Pick<Booking, "name" | "email" | "phone" | "cameFrom" | "partnerId" | "commissionPercent">,
+): Promise<boolean> {
+  const saved = await db
+    .update(bookings)
+    .set({
+      ...to,
+      guestId: to.email
+        ? sql`case when ${bookings.email} = ${to.email} then ${bookings.guestId} end`
+        : sql`${bookings.guestId}`,
+    })
+    .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"), isHotel(bookings.roomTypeId)))
+    .returning({ id: bookings.id });
+  await linkGuests(db);
+  return saved.length > 0;
+}
+
+/**
+ * Plans another room from a night on, for a guest who can't have one room for the whole stay. The
+ * booking then belongs to the type of the last room. False if that room is taken.
+ */
+export async function planRoomChange(
+  db: Db,
+  id: string,
+  room: Pick<Room, "roomTypeId" | "unit">,
+  from: Day,
+  today: Day,
+): Promise<boolean> {
+  const booking = await readBooking(db, id);
+  if (!booking || from <= booking.startsOn || from >= booking.endsOn || from <= today) return false;
+  const stands = sql`${inUse(room)} and exists (select 1 from ${bookings} where ${bookings.id} = ${id}
+    and ${bookings.status} = 'confirmed' and ${bookings.leftAt} is null
+    and ${bookings.startsOn} = ${booking.startsOn} and ${bookings.endsOn} = ${booking.endsOn})`;
+  try {
+    const [, , moved] = await db.batch([
+      db
+        .delete(bookingNights)
+        .where(and(eq(bookingNights.bookingId, id), gte(bookingNights.night, from), stands)),
+      sellNights(db, id, room.roomTypeId, room.unit, { start: from, end: booking.endsOn }, stands),
+      db
+        .update(bookings)
+        .set({ roomTypeId: room.roomTypeId })
+        .where(and(eq(bookings.id, id), stands))
+        .returning({ id: bookings.id }),
+    ]);
+    return moved.length > 0;
+  } catch (error) {
+    if (nightAlreadySold(error)) return false;
+    throw error;
+  }
+}
+
+/** The room a guest left today because of such a plan needs cleaning. Running it again is harmless. */
+export const cleanAfterChange = (db: Db, today: Day) =>
+  db
+    .update(rooms)
+    .set({ cleaning: "dirty" })
+    .where(
+      and(
+        sql`coalesce(${rooms.cleanedOn}, '') < ${today}`,
+        sql`exists (select 1 from booking_nights as last
+          inner join booking_nights as next on next.booking_id = last.booking_id and next.night = ${today}
+          inner join bookings as b on b.id = last.booking_id
+          where last.night = ${addDays(today, -1)} and b.arrived_at is not null and b.left_at is null
+          and last.room_type_id = ${rooms.roomTypeId} and last.unit = ${rooms.unit}
+          and not (next.room_type_id = last.room_type_id and next.unit = last.unit))`,
+      ),
+    );
+
 const typed = (max: number) => z.string().trim().max(max).default("");
 const PersonForm = z.object({
   name: typed(120),
@@ -388,6 +466,14 @@ export async function undoDesk(db: Db, id: string, today: Day): Promise<"in" | "
 /** Deletes passport details once they are no longer needed. 0 days keeps them. */
 export async function forgetPassports(db: Db, keepDays: number, today: Day): Promise<void> {
   if (keepDays <= 0) return;
+  // Papers of a booking are mostly passports too.
+  await db.delete(photos).where(
+    and(
+      eq(photos.kind, "booking"),
+      sql`${photos.ref} in (select ${bookings.id} from ${bookings}
+        where ${bookings.endsOn} < ${addDays(today, -keepDays)})`,
+    ),
+  );
   await db
     .update(stayGuests)
     .set({ passport: "", bornOn: "", address: "" })
@@ -564,7 +650,13 @@ export async function readStay(db: Db, id: string) {
   if (!booking) return null;
   const [type] = await db.select().from(roomTypes).where(eq(roomTypes.id, booking.roomTypeId));
   if (type?.propertyId !== HOTEL || booking.status === "walk-in") return null;
-  return { booking, type, room: inRooms.at(-1)?.room ?? null };
+  return {
+    booking,
+    type,
+    room: inRooms.at(-1)?.room ?? null,
+    /** Their names, in the order the guest sleeps in them. */
+    rooms: inRooms.map((r) => r.room.name),
+  };
 }
 
 /** True once the booking has the dates and room type of the move. */

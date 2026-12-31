@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { bookings, ingredients, menuItems, orderItems, orders, recipeLines, stockMoves } from "@/db/schema";
+import { bookings, ingredients, menuItems, optionRecipes, orderItems, orders, recipeLines, stockMoves } from "@/db/schema";
 import { VILLA } from "./availability";
 import { todayInSriLanka } from "./dates";
 import { readStepsOf } from "./order-steps";
@@ -47,11 +47,15 @@ export const takeForOrder = (
       .insert(stockMoves)
       .select(
         sql`select null, r.ingredient_id, ${now.getTime()}, ${who}, 'order',
-          -r.amount * (value ->> 'count'), value ->> 'name', ${orderId} || ':' || (value ->> 'line')
-          from json_each(${items})
-          join ${recipeLines} as r on r.menu_item_id = value ->> 'item'
+          -sum(r.amount) * (l.value ->> 'count'), l.value ->> 'name', ${orderId} || ':' || (l.value ->> 'line')
+          from json_each(${items}) as l
+          join (
+            select menu_item_id, null as option, ingredient_id, amount from ${recipeLines}
+            union all select menu_item_id, option, ingredient_id, amount from ${optionRecipes}
+          ) as r on r.menu_item_id = l.value ->> 'item' and (r.option is null
+            or exists (select 1 from json_each(l.value, '$.options') as o where o.value = r.option))
           join ${ingredients} as i on i.id = r.ingredient_id and i.property_id = ${place} and i.active
-          where ${when}`,
+          where ${when} group by l.key, r.ingredient_id`,
       )
       .onConflictDoNothing(),
     addUp(db, ofOrder(orderId)),
@@ -292,6 +296,36 @@ export async function saveRecipe(db: Db, place: Place, item: number, lines: Entr
   ]);
 }
 
+/** What each choice of a dish adds, by the number of the dish and the name of the choice. */
+export async function readOptionRecipes(db: Db, place: Place) {
+  const rows = await db
+    .select({
+      item: optionRecipes.menuItemId,
+      option: optionRecipes.option,
+      id: ingredients.id,
+      name: ingredients.name,
+      unit: ingredients.unit,
+      amount: optionRecipes.amount,
+    })
+    .from(optionRecipes)
+    .innerJoin(ingredients, eq(ingredients.id, optionRecipes.ingredientId))
+    .where(and(eq(ingredients.propertyId, place), eq(ingredients.active, true)));
+  return (item: number, option: string): RecipeLine[] =>
+    rows.filter((r) => r.item === item && r.option === option);
+}
+
+export async function saveOptionRecipe(db: Db, item: number, option: string, lines: Entry[]) {
+  await db.batch([
+    db
+      .delete(optionRecipes)
+      .where(and(eq(optionRecipes.menuItemId, item), eq(optionRecipes.option, option))),
+    db.insert(optionRecipes).select(
+      sql`select ${item}, ${option}, value ->> 'id', sum(value ->> 'amount')
+        from json_each(${JSON.stringify(lines)}) where true group by value ->> 'id'`,
+    ),
+  ]);
+}
+
 type NewIngredient = Pick<Ingredient, "name" | "kind" | "unit" | "pack" | "packSize" | "low">;
 
 /** Adds or changes an ingredient. The unit of an old one stays. False if the name is taken. */
@@ -320,11 +354,19 @@ export async function saveIngredient(db: Db, place: Place, id: number | null, i:
 
 /** Takes an ingredient off the list. Returns what still needs it, and then it stays. */
 export async function removeIngredient(db: Db, place: Place, id: number): Promise<string[]> {
-  const uses = await db
-    .select({ name: menuItems.name })
-    .from(recipeLines)
-    .innerJoin(menuItems, eq(menuItems.id, recipeLines.menuItemId))
-    .where(and(eq(recipeLines.ingredientId, id), eq(menuItems.active, true)));
+  const [dishes, choices] = await db.batch([
+    db
+      .select({ name: menuItems.name })
+      .from(recipeLines)
+      .innerJoin(menuItems, eq(menuItems.id, recipeLines.menuItemId))
+      .where(and(eq(recipeLines.ingredientId, id), eq(menuItems.active, true))),
+    db
+      .select({ name: menuItems.name })
+      .from(optionRecipes)
+      .innerJoin(menuItems, eq(menuItems.id, optionRecipes.menuItemId))
+      .where(and(eq(optionRecipes.ingredientId, id), eq(menuItems.active, true))),
+  ]);
+  const uses = [...dishes, ...choices];
   if (uses.length === 0) {
     await db
       .update(ingredients)

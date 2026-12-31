@@ -1,3 +1,4 @@
+import type { Choices, Wanted } from "../lib/dish";
 import { sql } from "drizzle-orm";
 import {
   blob,
@@ -164,6 +165,8 @@ export const guests = sqliteTable("guests", {
   /** Like "03-12", because guests seldom tell us the year. */
   birthday: text().notNull().default(""),
   anniversary: text().notNull().default(""),
+  /** Short words that staff sort guests by, such as "Surfer". In the order of the alphabet. */
+  tags: text({ mode: "json" }).$type<string[]>().notNull().default([]),
 });
 
 /** Other emails of the same person, left over from profiles that were merged into one. */
@@ -197,6 +200,44 @@ export const ratePeriods = sqliteTable(
     check("rate_periods_price", sql`(${t.rate} = 'own') = (${t.nightlyCents} is not null)`),
   ],
 );
+
+/** Travel agents who send guests, and companies whose people stay here. */
+export const partners = sqliteTable("partners", {
+  id: integer().primaryKey(),
+  kind: text({ enum: ["agent", "company"] }).notNull(),
+  name: text().notNull(),
+  contact: text().notNull().default(""),
+  email: text().notNull().default(""),
+  phone: text().notNull().default(""),
+  /** For the bills of a company. */
+  address: text().notNull().default(""),
+  taxNumber: text().notNull().default(""),
+  /** What an agent gets of the room price. */
+  commissionPercent: integer().notNull().default(0),
+  /** A percentage off the usual price of a room, for everyone they send. */
+  percentOff: integer().notNull().default(0),
+  notes: text().notNull().default(""),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/**
+ * A wedding or another group that keeps several rooms. A room whose booking has the organiser's
+ * name still waits for its guest.
+ */
+export const roomGroups = sqliteTable("room_groups", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  /** Who we talk to. */
+  organiser: text().notNull(),
+  email: text().notNull().default(""),
+  phone: text().notNull().default(""),
+  /** Taken off the usual price of its rooms, in percent. */
+  percentOff: integer().notNull().default(0),
+  /** From this day on, rooms without a guest's name should go back on sale. */
+  releaseOn: text(),
+  notes: text().notNull().default(""),
+  createdAt: time().notNull(),
+});
 
 /**
  * `held` waits for the payment. `confirmed` is paid, or was taken by staff, who may collect the
@@ -271,10 +312,27 @@ export const bookings = sqliteTable(
     depositCents: integer(),
     /** The day the rest is due. Empty when it is paid at the hotel, or was all paid at once. */
     balanceOn: text(),
+    /** How a booking that staff added reached us, from `src/lib/sources.ts`. Empty if nobody said. */
+    cameFrom: text().notNull().default(""),
+    /** The travel agent who sent the guest, or the company they come for. */
+    partnerId: integer().references(() => partners.id),
+    /** What the agent gets of the room price, as agreed when the booking was made. */
+    commissionPercent: integer().notNull().default(0),
+    /** The day we paid the agent. */
+    commissionPaidOn: text(),
+    /**
+     * The wedding or other group it is part of. The rooms that the organiser pays for also share a
+     * `groupId`, and a guest who pays for their own room has none.
+     */
+    roomGroupId: text().references(() => roomGroups.id),
+    /** Set on a cancelled booking when the guest simply did not come. */
+    noShowAt: time(),
   },
   (t) => [
     index("bookings_status_end").on(t.status, t.endsOn),
     index("bookings_group").on(t.groupId),
+    index("bookings_partner").on(t.partnerId),
+    index("bookings_room_group").on(t.roomGroupId),
     check("bookings_dates", sql`${t.endsOn} > ${t.startsOn}`),
   ],
 );
@@ -644,6 +702,92 @@ export const repairPhotos = sqliteTable("repair_photos", {
 });
 
 /**
+ * Things to do that are not repairs: what guests ask for on their page, and jobs that staff write
+ * down or that come back by themselves.
+ */
+export const jobs = sqliteTable(
+  "jobs",
+  {
+    id: integer().primaryKey(),
+    what: text().notNull(),
+    roomId: integer().references(() => rooms.id),
+    /** The guest who asked. */
+    bookingId: text().references(() => bookings.id, { onDelete: "cascade" }),
+    /** Not before this day. */
+    day: text().notNull(),
+    at: time().notNull(),
+    who: text().notNull(),
+    doneAt: time(),
+    doneBy: text(),
+    repeatId: integer().references(() => repeatingJobs.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    index("jobs_done").on(t.doneAt, t.day),
+    index("jobs_booking").on(t.bookingId),
+    // Two timers at once make one job.
+    unique("jobs_repeat").on(t.repeatId, t.day),
+  ],
+);
+
+/** Jobs that come back, such as cleaning the pool filter. The timer puts them on the list. */
+export const repeatingJobs = sqliteTable("repeating_jobs", {
+  id: integer().primaryKey(),
+  what: text().notNull(),
+  roomId: integer().references(() => rooms.id),
+  /** Every so many days. */
+  every: integer().notNull(),
+  /** The next day it is due. */
+  next: text().notNull(),
+  active: integer({ mode: "boolean" }).notNull().default(true),
+});
+
+/** A room that was cleaned with the checklist, and what was ticked. Rows are only added. */
+export const cleanings = sqliteTable(
+  "cleanings",
+  {
+    id: integer().primaryKey(),
+    roomId: integer()
+      .notNull()
+      .references(() => rooms.id),
+    at: time().notNull(),
+    who: text().notNull(),
+    ticked: text({ mode: "json" }).$type<string[]>().notNull(),
+  },
+  (t) => [index("cleanings_room").on(t.roomId, t.at)],
+);
+
+/** What guests left behind. */
+export const foundItems = sqliteTable("found_items", {
+  id: integer().primaryKey(),
+  what: text().notNull(),
+  /** Where it was, such as "Pool" or "Room 4". */
+  place: text().notNull(),
+  day: text().notNull(),
+  who: text().notNull(),
+  /** Where we keep it, or who it may belong to. */
+  note: text().notNull().default(""),
+  status: text({ enum: ["kept", "returned", "gone"] }).notNull().default("kept"),
+  doneDay: text(),
+  doneBy: text(),
+});
+
+/** Photos that belong to something else, apart from it so that lists stay quick. */
+export const photos = sqliteTable(
+  "photos",
+  {
+    id: integer().primaryKey(),
+    /** A paper of a booking, a cleaned room or something found. `ref` is the id of that. */
+    kind: text({ enum: ["booking", "cleaning", "found"] }).notNull(),
+    ref: text().notNull(),
+    name: text().notNull().default(""),
+    at: time().notNull(),
+    who: text().notNull(),
+    jpeg: blob({ mode: "buffer" }).notNull(),
+  },
+  (t) => [index("photos_ref").on(t.kind, t.ref)],
+);
+
+/**
  * Days whose books are closed, usually one at a time. What is added to a bill afterwards counts
  * for the day after. `report` is how the days ended.
  */
@@ -700,6 +844,8 @@ export const menuItems = sqliteTable("menu_items", {
   active: integer({ mode: "boolean" }).notNull().default(true),
   /** Its recipe is an estimate that nobody in the kitchen has checked. Saving the recipe ends that. */
   recipeGuess: integer({ mode: "boolean" }).notNull().default(false),
+  /** What guests choose about it, such as the size, see `src/lib/dish.ts`. */
+  choices: text({ mode: "json" }).$type<Choices>().notNull().default({ one: [], extra: [] }),
 });
 
 /** Photos that staff uploaded, apart from the menu so that reading it stays quick. */
@@ -816,6 +962,58 @@ export const recipeLines = sqliteTable(
   ],
 );
 
+/** What one choice adds to a recipe, such as the milk in "Oat milk". By its name on the menu. */
+export const optionRecipes = sqliteTable(
+  "option_recipes",
+  {
+    menuItemId: integer()
+      .notNull()
+      .references(() => menuItems.id),
+    option: text().notNull(),
+    ingredientId: integer()
+      .notNull()
+      .references(() => ingredients.id),
+    amount: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.menuItemId, t.option, t.ingredientId] }),
+    check("option_recipes_amount", sql`${t.amount} > 0`),
+  ],
+);
+
+/**
+ * What guests at a table sent from their phone. Anyone with the link can send one, so nothing is
+ * made and nothing is on a bill until staff take it.
+ */
+export const phoneOrders = sqliteTable(
+  "phone_orders",
+  {
+    /** Made up by the phone, so sending it twice makes one. The order that staff make has it too. */
+    id: text().primaryKey(),
+    table: text().notNull(),
+    lines: text({ mode: "json" }).$type<Wanted[]>().notNull(),
+    note: text().notNull(),
+    at: time().notNull(),
+    /** When staff took it or said no. */
+    doneAt: time(),
+    doneBy: text(),
+  },
+  (t) => [index("phone_orders_done").on(t.doneAt)],
+);
+
+/** Tickets that came out of the printer in the kitchen or at the bar. */
+export const printedTickets = sqliteTable(
+  "printed_tickets",
+  {
+    orderId: text()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["food", "drinks"] }).notNull(),
+    at: time().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.kind] })],
+);
+
 /**
  * Everything that came in and went out. Rows are never changed. An order takes out what its recipes
  * say at that moment. Cancelling it brings that back, and what was made already goes out again as
@@ -878,12 +1076,16 @@ export const mailings = sqliteTable("mailings", {
   id: integer().primaryKey(),
   at: time().notNull(),
   who: text().notNull(),
-  audience: text({ enum: ["agreed", "returning", "opening"] }).notNull(),
+  audience: text({
+    enum: ["agreed", "returning", "opening", "chosen", "birthday", "missed"],
+  }).notNull(),
   subject: text().notNull(),
   body: text().notNull(),
   offerCode: text().notNull(),
   /** Set when a manager stopped it halfway. */
   stoppedAt: time(),
+  /** For "chosen": which guests, in words, as they were then. */
+  about: text().notNull().default(""),
 });
 
 /** One row for each person a mailing goes to. They leave in small groups, see `src/lib/news.ts`. */
@@ -897,9 +1099,37 @@ export const mailingEmails = sqliteTable(
     triedAt: time(),
     sentAt: time(),
     error: text(),
+    /** The first time someone opened the link to our site from it. */
+    openedAt: time(),
   },
   (t) => [
     primaryKey({ columns: [t.mailingId, t.email] }),
     index("mailing_emails_tried").on(t.triedAt),
   ],
+);
+
+/**
+ * What guests think of the hotel, in one place: what they tell us on their booking page after a
+ * stay, and what staff copy from other sites.
+ */
+export const reviews = sqliteTable(
+  "reviews",
+  {
+    id: integer().primaryKey(),
+    /** The stay, when the guest wrote it on our site. One for each stay. */
+    bookingId: text()
+      .unique()
+      .references(() => bookings.id, { onDelete: "set null" }),
+    /** "Our website", or the site it is on. */
+    site: text().notNull(),
+    day: text().notNull(),
+    name: text().notNull(),
+    /** From 1 to 5. */
+    stars: integer().notNull(),
+    text: text().notNull(),
+    /** When someone answered the guest, or decided that it needs no answer. */
+    answeredAt: time(),
+    answeredBy: text(),
+  },
+  (t) => [index("reviews_day").on(t.day), check("reviews_stars", sql`${t.stars} between 1 and 5`)],
 );

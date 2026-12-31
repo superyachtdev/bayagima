@@ -4,11 +4,13 @@ import { mainAddress } from "./address.mjs";
 import { planStayEmails, sendWaiting } from "./booking-emails";
 import { todayInSriLanka } from "./dates";
 import { emailSettings } from "./email";
-import { forgetPassports } from "./front-desk";
+import { cleanAfterChange, forgetPassports } from "./front-desk";
 import { linkGuests } from "./guests";
 import { readSettings, saveSettings } from "./hotel-settings";
 import { settleOldLater } from "./later-payments";
-import { sendNews } from "./news";
+import { dropOldPhoneOrders } from "./phone-orders";
+import { makeJobs } from "./jobs";
+import { planOwnMailings, sendNews } from "./news";
 import { getStripe } from "./stripe";
 
 /** Lets Cloudflare's timer in, and nobody else. `worker.mjs` makes up the key. */
@@ -35,12 +37,16 @@ export async function runClock(db: Db, openAt: string | null, now = new Date()):
   const steps: [string, () => Promise<unknown>][] = [
     ["link guests", () => linkGuests(db)],
     ["settle later payments", async () => stripe && settleOldLater({ db, stripe }, now)],
+    ["make repeating jobs", () => makeJobs(db, todayInSriLanka(now), now)],
+    ["drop old phone orders", () => dropOldPhoneOrders(db, now)],
+    ["mark rooms to clean", () => cleanAfterChange(db, todayInSriLanka(now))],
     ["forget passports", () => forgetPassports(db, settings.keepPassportDays, todayInSriLanka(now))],
   ];
   if (email && url) {
     steps.push(
       ["plan stay emails", () => planStayEmails(db, now)],
       ["send booking emails", () => sendWaiting(db, email, url, now)],
+      ["plan own mailings", () => planOwnMailings(db, now)],
       ["send news", () => sendNews(db, email, url, now)],
     );
   }

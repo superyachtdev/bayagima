@@ -56,6 +56,8 @@ export type NewLine = Pick<OrderItem, "name" | "kind" | "cents" | "count"> & {
   note?: string;
   /** Its number on the menu, to take what its recipe says out of the stock. */
   item?: number;
+  /** The names of what they chose about it, for the same. */
+  options?: string[];
 };
 
 /**

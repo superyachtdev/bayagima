@@ -4,10 +4,12 @@ import { markRoom } from "../../house-actions";
 import { requireStaff } from "../../session";
 import { EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
+import { CleanList } from "@/components/staff/clean-list";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
-import { readRoomsToday, type RoomToday } from "@/lib/housekeeping";
+import { readSettings } from "@/lib/hotel-settings";
+import { listFor, readRoomsToday, type RoomToday } from "@/lib/housekeeping";
 
 export const metadata: Metadata = { title: "Rooms to clean" };
 
@@ -15,6 +17,7 @@ export const metadata: Metadata = { title: "Rooms to clean" };
 export default async function CleaningPage() {
   const who = await requireStaff("housekeeping");
   const checks = who.can.includes("room-checks");
+  const settings = await readSettings(getDb());
   const all = (await readRoomsToday(getDb(), todayInSriLanka())).filter((r) => !r.closed);
   const isMine = (r: RoomToday) => r.room.cleanerId === who.id;
   const dirty = all
@@ -38,12 +41,15 @@ export default async function CleaningPage() {
           )}
         </>
       )}
+      {r.cleaning === "dirty" && <CleanList room={r} list={listFor(settings, r)} />}
+      {(r.cleaning !== "dirty" || listFor(settings, r).length === 0) && (
       <ResultForm action={markRoom}>
         <input type="hidden" name="room" value={r.room.id} />
         <button name="cleaning" value={to} className={plain ? "plain" : undefined}>
           {label}
         </button>
       </ResultForm>
+      )}
       {r.cleaning === "clean" && checks && (
         <ResultForm action={markRoom}>
           <input type="hidden" name="room" value={r.room.id} />

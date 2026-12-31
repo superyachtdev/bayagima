@@ -3,6 +3,8 @@ import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-
 import type { Db } from "@/db";
 import {
   billNames,
+  jobs,
+  photos,
   bookings,
   charges,
   guestEmails,
@@ -13,11 +15,13 @@ import {
   newsList,
   orders,
   payments,
+  reviews,
   roomTypes,
   stayGuests,
 } from "@/db/schema";
 import { owedOf } from "./bills";
 import type { Day } from "./dates";
+import { matches, type GuestFilter } from "./guest-filter";
 import { HOTEL } from "./hotel";
 
 export type Guest = typeof guests.$inferSelect;
@@ -40,7 +44,7 @@ export async function linkGuests(db: Db): Promise<void> {
       .insert(guests)
       .select(
         sql`select lower(hex(randomblob(16))), ${bookings.name}, ${bookings.email}, ${bookings.phone},
-          '', '', '', '', unixepoch() * 1000, '', ''
+          '', '', '', '', unixepoch() * 1000, '', '', '[]'
           from ${bookings} where ${waiting}
           and ${bookings.email} not in (select ${guestEmails.email} from ${guestEmails})`,
       )
@@ -82,7 +86,7 @@ export async function readGuest(db: Db, id: string) {
 }
 
 /** Finds guests by part of a name, email or phone number. */
-export function findGuests(db: Db, search: string) {
+export function findGuests(db: Db, search: string, filter: GuestFilter = {}) {
   const has = (column: typeof guests.name | typeof guests.email | typeof guests.phone) =>
     sql`instr(lower(${column}), ${search.trim().toLowerCase()}) > 0`;
   return db
@@ -100,7 +104,12 @@ export function findGuests(db: Db, search: string) {
       bookings,
       and(eq(bookings.guestId, guests.id), eq(bookings.status, "confirmed"), isNotNull(bookings.guestId)),
     )
-    .where(search.trim() ? or(has(guests.name), has(guests.email), has(guests.phone)) : undefined)
+    .where(
+      and(
+        search.trim() ? or(has(guests.name), has(guests.email), has(guests.phone)) : undefined,
+        matches(filter),
+      ),
+    )
     .groupBy(guests.id)
     .orderBy(desc(sql`max(${bookings.startsOn})`))
     .limit(50);
@@ -184,6 +193,7 @@ export async function mergeGuests(db: Db, keepId: string, otherId: string): Prom
         ),
         birthday: keep.birthday || other.birthday,
         anniversary: keep.anniversary || other.anniversary,
+        tags: [...new Set([...keep.tags, ...other.tags])].sort(),
       })
       .where(eq(guests.id, keepId)),
     ...(other.email && other.email !== email
@@ -218,7 +228,7 @@ export async function exportGuest(db: Db, id: string) {
   const { guest, stays } = found;
   const emails = await emailsOf(db, guest);
   const ids = stays.map((s) => s.booking.id);
-  const [people, bills, paid, papers, news, signups, food] = await Promise.all([
+  const [people, bills, paid, papers, news, signups, food, asked, said] = await Promise.all([
     ids.length ? db.select().from(stayGuests).where(inArray(stayGuests.bookingId, ids)) : [],
     ids.length ? db.select().from(charges).where(inArray(charges.bookingId, ids)) : [],
     ids.length ? db.select().from(payments).where(inArray(payments.bookingId, ids)) : [],
@@ -226,6 +236,8 @@ export async function exportGuest(db: Db, id: string) {
     emails.length ? db.select().from(newsList).where(inArray(newsList.email, emails)) : [],
     emails.length ? db.select().from(hotelSignups).where(inArray(hotelSignups.email, emails)) : [],
     ids.length ? db.select().from(orders).where(inArray(orders.bookingId, ids)) : [],
+    ids.length ? db.select().from(jobs).where(inArray(jobs.bookingId, ids)) : [],
+    ids.length ? db.select().from(reviews).where(inArray(reviews.bookingId, ids)) : [],
   ]);
   return {
     profile: guest,
@@ -234,6 +246,8 @@ export async function exportGuest(db: Db, id: string) {
     peopleInTheRoom: people,
     extras: bills,
     orders: food,
+    requests: asked,
+    reviews: said,
     payments: paid,
     invoices: papers,
     news: news.map(({ email, agreedAt, how, stoppedAt }) => ({ email, agreedAt, how, stoppedAt })),
@@ -261,6 +275,9 @@ export async function forgetGuest(
   await db.batch([
     db.delete(stayGuests).where(sql`${stayGuests.bookingId} in ${theirs}`),
     db.delete(billNames).where(sql`${billNames.bookingId} in ${theirs}`),
+    db.update(reviews).set({ name: "Forgotten guest" }).where(sql`${reviews.bookingId} in ${theirs}`),
+    db.delete(jobs).where(sql`${jobs.bookingId} in ${theirs}`),
+    db.delete(photos).where(and(eq(photos.kind, "booking"), sql`${photos.ref} in ${theirs}`)),
     db.update(orders).set({ note: "" }).where(sql`${orders.bookingId} in ${theirs}`),
     ...(emails.length > 0
       ? [

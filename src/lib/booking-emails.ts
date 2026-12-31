@@ -113,7 +113,7 @@ export async function sendWaiting(
       // An offer is advertising, so it only goes to people who agreed to that.
       const key = (await activeKeys(db, [booking.email])).get(booking.email);
       const offer = key ? await readOffer(db, HOTEL, hotel!.afterOffer, todayInSriLanka(now)) : null;
-      email = afterStay(booking, url, hotel!.afterText, key && offer ? { offer, key } : null);
+      email = afterStay(booking, url, hotel!.afterText, key && offer ? { offer, key } : null, hotel!.askReview);
     }
     const error = await sendEmail(settings, email, `booking-${booking.id}-${kind}`);
     await db
@@ -422,7 +422,10 @@ export function afterStay(
   url: string,
   words: string,
   gift: { offer: Offer; key: string } | null,
+  /** Ask how it was, on their booking page. */
+  asks = false,
 ): Email {
+  const page = `${url}/reserve/booking/${b.groupId ?? b.id}`;
   return {
     to: [b.email],
     replyTo: site.email,
@@ -434,7 +437,11 @@ export function afterStay(
         ? `${words}\n\nWhen you come back, the code ${gift.offer.code} takes ${gift.offer.percent}% off your room${gift.offer.until ? `, if you book by ${longDay(gift.offer.until)}` : ""}.`
         : words,
       facts: [],
-      link: gift ? ["Book another stay", `${url}/reserve/hotel?offer=${gift.offer.code}`] : undefined,
+      link: asks
+        ? ["Tell us how it was", `${page}#review`]
+        : gift
+          ? ["Book another stay", `${url}/reserve/hotel?offer=${gift.offer.code}`]
+          : undefined,
       end: `${site.name}, ${site.address}`,
       stop: gift ? `${url}/news/${gift.key}` : undefined,
     }),
@@ -489,10 +496,16 @@ export async function sampleEmails(
     chosenExtras: [],
     depositCents: null,
     balanceOn: null,
+    cameFrom: "",
+    partnerId: null,
+    commissionPercent: 0,
+    commissionPaidOn: null,
+    roomGroupId: null,
+    noShowAt: null,
   };
   const offer = await readOffer(db, HOTEL, hotel.afterOffer, today);
   return [
     beforeStay(booking, [{ booking, room: "example room" }], url, hotel.beforeText),
-    afterStay(booking, url, hotel.afterText, offer && { offer, key: "example" }),
+    afterStay(booking, url, hotel.afterText, offer && { offer, key: "example" }, hotel.askReview),
   ];
 }

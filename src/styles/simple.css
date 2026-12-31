@@ -952,3 +952,124 @@
 .adm .clock details button:hover {
   background: var(--mist-2);
 }
+
+/* ---------- what guests choose about a dish */
+.adm .chooser {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  border: 0;
+  border-radius: 14px;
+}
+.chooser::backdrop {
+  background: rgb(20 40 33 / 0.45);
+}
+.adm .easy .chooser h2 {
+  margin: 0 0 6px;
+}
+.chooser__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+}
+.chooser__list p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.adm .easy .chooser__list label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.adm .easy .chooser__list label:has(:checked) {
+  border-color: var(--brand);
+  background: var(--mist);
+}
+.adm .easy .chooser__list input {
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  margin: 0;
+}
+.chooser__do {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.chooser__do button {
+  flex: 1;
+}
+.dish-tile__price s {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* ---------- the restaurant from above */
+.plan {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 20px;
+}
+.adm .easy .plan__table,
+.adm .plan__table {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 76px;
+  padding: 8px 4px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.plan__table b {
+  font-size: 20px;
+}
+.adm .plan__table small {
+  font-size: 12px;
+}
+.adm .plan__table.is-open,
+.adm .easy .plan__table.is-open {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.adm .plan__table.is-open small {
+  color: inherit;
+}
+.adm .plan--edit {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+.adm .plan--edit button {
+  min-width: 0;
+  min-height: 58px;
+  padding: 4px 2px;
+}
+.adm .plan__free {
+  border: 1px dashed var(--edge);
+  background: none;
+  color: var(--muted);
+}
+.adm .plan__table.is-chosen {
+  outline: 3px solid var(--brand);
+}
+.adm .late ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}

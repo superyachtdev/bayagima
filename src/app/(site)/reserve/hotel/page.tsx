@@ -10,6 +10,7 @@ import { getDb } from "@/db";
 import { describeStay, LONGEST_STAY } from "@/lib/bookings";
 import { addDays, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { freeUnitsByType, HOTEL } from "@/lib/hotel";
+import { stayRule } from "@/lib/hotel-settings";
 import { getHotelOffer, type HotelOffer } from "@/lib/offer";
 import { readOffer, type Offer as Discount } from "@/lib/offers";
 import { countNights, money, quote, spreadGuests } from "@/lib/rates";
@@ -63,7 +64,8 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
   const firstArrival = soonest < offer.opensOn ? offer.opensOn : soonest;
   const nights = arrive && leave ? nightsBetween(arrive, leave) : 0;
   const ready = arrive && leave && arrive >= firstArrival && nights > 0 && nights <= LONGEST_STAY;
-  const stay = ready ? { arrive, leave, adults, childCount, rooms } : null;
+  const problem = ready ? stayRule(offer.rules, arrive, nights) : null;
+  const stay = ready && !problem ? { arrive, leave, adults, childCount, rooms } : null;
 
   return (
     <>
@@ -75,8 +77,8 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
         maxGuests={Math.max(...offer.types.map((t) => t.room.maxGuests))}
         mostRooms={offer.mostRooms}
         chosen={{
-          arrive: stay && arrive,
-          leave: stay && leave,
+          arrive: ready ? arrive : null,
+          leave: ready ? leave : null,
           adults,
           childCount,
           rooms,
@@ -88,6 +90,11 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
           {discount
             ? `With the code ${discount.code} you get ${discount.percent}% off the room.`
             : "That discount code is not right, or it has ended."}
+        </p>
+      )}
+      {problem && (
+        <p className="note" role="alert">
+          {problem}
         </p>
       )}
       {stay && (

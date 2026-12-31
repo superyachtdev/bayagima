@@ -6,15 +6,20 @@ import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { cashIn, closeDays, readClosing } from "@/lib/day-close";
 import { todayInSriLanka } from "@/lib/dates";
-import { readSettings } from "@/lib/hotel-settings";
+import { readSettings, saveSettings } from "@/lib/hotel-settings";
 import {
+  assignRooms,
+  cleanWithList,
+  listFor,
   readRoomsToday,
   reportFault,
   setCleaner,
   setCleaning,
   setFixed,
+  shareOut,
 } from "@/lib/housekeeping";
 import { getServices } from "@/lib/offer";
+import { addPhoto } from "@/lib/photos";
 import { money } from "@/lib/rates";
 import { listStaff, log } from "@/lib/staff";
 
@@ -37,6 +42,63 @@ export async function markRoom(_: Result, form: FormData): Promise<Result> {
   await setCleaning(db, room.id, cleaning.data, todayInSriLanka());
   await log(db, who, `Marked ${room.name} as ${cleaning.data}`);
   return yes(`${room.name} is ${cleaning.data}.`);
+}
+
+/** Cleaned with the checklist. Everything on it has to be ticked. */
+export async function finishRoom(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("housekeeping");
+  const db = getDb();
+  const today = todayInSriLanka();
+  const [all, settings] = await Promise.all([readRoomsToday(db, today), readSettings(db)]);
+  const found = all.find((r) => r.room.id === Number(form.get("room")));
+  if (!found) return no("That room no longer exists.");
+  const ticked = form.getAll("tick").map(String);
+  const list = listFor(settings, found);
+  const missing = list.filter((item) => !ticked.includes(item));
+  if (missing.length > 0) return no(`Not ticked yet: ${missing.join(", ")}.`);
+  const photo = Photo.safeParse(form.get("photo") ?? "").data;
+  if (photo === undefined) return no("That photo can’t be used. Please try another.");
+  const id = await cleanWithList(db, found.room.id, list, who.name, today);
+  if (photo) await addPhoto(db, { kind: "cleaning", ref: id, who: who.name, jpeg: photo });
+  await log(db, who, `Cleaned ${found.room.name} with the checklist`);
+  return yes(`${found.room.name} is clean.`);
+}
+
+export async function saveCleanLists(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("room-checks");
+  const read = (name: string) =>
+    z
+      .array(z.string().max(120))
+      .max(30)
+      .safeParse(
+        String(form.get(name) ?? "")
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean),
+      );
+  const [leaving, staying] = [read("leaving"), read("staying")];
+  if (!leaving.success || !staying.success) return no("Please keep each list to 30 short lines.");
+  const db = getDb();
+  await saveSettings(db, { cleanLeaving: leaving.data, cleanStaying: staying.data });
+  await log(db, who, "Changed the cleaning checklists");
+  return yes("Saved.");
+}
+
+/** Shares today's rooms out between the people who are ticked. */
+export async function shareRooms(_: Result, form: FormData): Promise<Result> {
+  await requireStaff("room-checks");
+  const db = getDb();
+  const [rooms, people] = await Promise.all([
+    readRoomsToday(db, todayInSriLanka()),
+    listStaff(db),
+  ]);
+  const ticked = form.getAll("cleaner").map(Number);
+  const cleaners = people.filter((p) => ticked.includes(p.id)).map((p) => p.id);
+  if (cleaners.length === 0) return no("Please tick who cleans today.");
+  const shares = shareOut(rooms, cleaners);
+  if (shares.length === 0) return no("There is nothing to clean.");
+  await assignRooms(db, shares);
+  return yes(`Shared out ${shares.length} rooms.`);
 }
 
 export async function assignRoom(_: Result, form: FormData): Promise<Result> {

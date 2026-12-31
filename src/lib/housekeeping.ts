@@ -1,9 +1,11 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   bookingNights,
   bookings,
+  cleanings,
+  photos,
   repairPhotos,
   repairs,
   rooms,
@@ -142,4 +144,71 @@ export async function readPhoto(db: Db, repairId: number): Promise<Buffer | null
     .from(repairPhotos)
     .where(eq(repairPhotos.repairId, repairId));
   return row?.jpeg ?? null;
+}
+
+// ---------------------------------------------------------------- the checklist
+
+/** What to do in a room today, from the lists in the settings. */
+export const listFor = (
+  s: { cleanLeaving: string[]; cleanStaying: string[] },
+  r: Pick<RoomToday, "hasGuest" | "leavesToday">,
+) => (r.hasGuest && !r.leavesToday ? s.cleanStaying : s.cleanLeaving);
+
+/** Marks a room as cleaned with its checklist. Returns the id, for a photo that goes with it. */
+export async function cleanWithList(
+  db: Db,
+  roomId: number,
+  ticked: string[],
+  who: string,
+  today: Day,
+  now = new Date(),
+): Promise<number> {
+  const [[row]] = await db.batch([
+    db.insert(cleanings).values({ roomId, at: now, who, ticked }).returning({ id: cleanings.id }),
+    db.update(rooms).set({ cleaning: "clean", cleanedOn: today }).where(eq(rooms.id, roomId)),
+  ]);
+  return row.id;
+}
+
+/** The last cleaning of each room that was done with the list, for whoever checks it. */
+export async function readCleanings(db: Db, since: Date) {
+  const rows = await db
+    .select({
+      cleaning: cleanings,
+      photo: sql<number | null>`(select ${photos.id} from ${photos}
+        where ${photos.kind} = 'cleaning' and ${photos.ref} = cast(${cleanings.id} as text) limit 1)`,
+    })
+    .from(cleanings)
+    .where(gte(cleanings.at, since))
+    .orderBy(asc(cleanings.id));
+  return new Map(rows.map((r) => [r.cleaning.roomId, r]));
+}
+
+/**
+ * Shares today's dirty rooms out between cleaners. A room whose guest leaves is twice the work of
+ * one whose guest stays, and rooms next to each other go to the same person.
+ */
+export function shareOut(
+  all: Pick<RoomToday, "room" | "cleaning" | "closed" | "hasGuest" | "leavesToday">[],
+  cleaners: number[],
+): { roomId: number; cleanerId: number }[] {
+  const dirty = all.filter((r) => r.cleaning === "dirty" && !r.closed);
+  if (cleaners.length === 0) return [];
+  const workOf = (r: (typeof dirty)[number]) => (r.hasGuest && !r.leavesToday ? 1 : 2);
+  const total = dirty.reduce((sum, r) => sum + workOf(r), 0);
+  let before = 0;
+  return dirty.map((r) => {
+    // The middle of the room's own work decides, so nobody is left without any.
+    const at = before + workOf(r) / 2;
+    before += workOf(r);
+    const i = Math.min(Math.floor((at / total) * cleaners.length), cleaners.length - 1);
+    return { roomId: r.room.id, cleanerId: cleaners[i] };
+  });
+}
+
+export async function assignRooms(db: Db, shares: { roomId: number; cleanerId: number }[]) {
+  const [first, ...rest] = shares.map((s) =>
+    db.update(rooms).set({ cleanerId: s.cleanerId }).where(eq(rooms.id, s.roomId)),
+  );
+  if (first) await db.batch([first, ...rest]);
 }

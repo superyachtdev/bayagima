@@ -88,10 +88,16 @@ export async function saveBookingSettings(_: Result, form: FormData): Promise<Re
       balanceDays: whole(0, 120),
       mostRooms: whole(1, 5),
       checkInDays: whole(0, 60),
+      longestStay: whole(0, 90),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the numbers.");
-  const s = input.data;
+  const noArrival = z
+    .array(whole(0, 6))
+    .max(6)
+    .safeParse(form.getAll("noArrival"));
+  if (!noArrival.success) return no("Guests must be able to arrive on at least one day of the week.");
+  const s = { ...input.data, noArrival: noArrival.data };
   const db = getDb();
   await saveSettings(db, s);
   await log(
@@ -121,5 +127,26 @@ export async function saveExtraGuests(_: Result, form: FormData): Promise<Result
       ? `Set extra guests in ${found.room.name}: above ${includedGuests}, ${say(extraAdultCents)} an adult and ${say(extraChildCents)} a child each night`
       : `Extra guests in ${found.room.name} cost nothing more`,
   );
+  return yes("Saved.");
+}
+
+/** One thing on each line, as people type it. */
+const lines = (form: FormData, name: string) =>
+  String(form.get(name) ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+export async function saveGuestPage(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("hotel-rates");
+  const asks = z.array(z.string().max(80)).max(12).safeParse(lines(form, "askFor"));
+  if (!asks.success) return no("Please keep it to 12 short lines.");
+  const db = getDb();
+  await saveSettings(db, {
+    showBill: form.get("showBill") === "on",
+    leaveOnline: form.get("leaveOnline") === "on",
+    askFor: asks.data,
+  });
+  await log(db, who, "Changed what guests can do on their page during the stay");
   return yes("Saved.");
 }

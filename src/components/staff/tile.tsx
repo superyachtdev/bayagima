@@ -5,8 +5,8 @@ export function Tile({
   children,
 }: {
   name: string;
-  value: string;
-  children: React.ReactNode;
+  value: string | number;
+  children?: React.ReactNode;
 }) {
   return (
     <div className="tile">

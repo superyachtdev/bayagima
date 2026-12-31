@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   bookings,
@@ -13,6 +13,7 @@ import {
 import { site } from "@/content/site";
 import { formatDay, todayInSriLanka } from "./dates";
 import { sendEmail, type Email, type EmailSettings } from "./email";
+import { inWords, matches, type GuestFilter } from "./guest-filter";
 import { HOTEL } from "./hotel";
 import { readSettings } from "./hotel-settings";
 import { testMark, write } from "./letter";
@@ -83,6 +84,17 @@ export async function activeKeys(db: Db, emails: string[]): Promise<Map<string, 
 const agreed = sql`select ${newsList.email} as email from ${newsList}
   where ${newsList.agreedAt} is not null and ${newsList.stoppedAt} is null`;
 
+const newest = (kind: Audience, days: number) => sql`${newsList.email} not in (
+  select ${mailingEmails.email} from ${mailingEmails} inner join ${mailings}
+  on ${mailings.id} = ${mailingEmails.mailingId} and ${mailings.audience} = ${kind}
+  and ${mailings.at} > unixepoch() * 1000 - ${days * 24 * 3600_000})`;
+/** Those of the agreed emails that belong to certain guests. */
+const ofGuests = (which: SQL) => sql`${agreed} and ${newsList.email} in (
+  select ${guests.email} from ${guests} where ${guests.email} is not null and ${which}
+  union select ${guestEmails.email} from ${guestEmails} inner join ${guests}
+    on ${guests.id} = ${guestEmails.guestId} where ${which})`;
+type Listed = "agreed" | "returning" | "opening";
+
 /** The emails of an audience, as a query. Nobody who stopped is ever in it. */
 const PEOPLE = {
   agreed,
@@ -96,10 +108,10 @@ const PEOPLE = {
   opening: sql`select ${hotelSignups.email} as email from ${hotelSignups}
     where ${hotelSignups.email} not in (
       select ${newsList.email} from ${newsList} where ${newsList.stoppedAt} is not null)`,
-} satisfies Record<Audience, unknown>;
+} satisfies Record<Listed, SQL>;
 
-export async function countAudiences(db: Db): Promise<Record<Audience, number>> {
-  const [row] = await db.all<Record<Audience, number>>(
+export async function countAudiences(db: Db): Promise<Record<Listed, number>> {
+  const [row] = await db.all<Record<Listed, number>>(
     sql`select (select count(*) from (${PEOPLE.agreed})) as agreed,
       (select count(*) from (${PEOPLE.returning})) as "returning",
       (select count(*) from (${PEOPLE.opening})) as opening`,
@@ -107,16 +119,33 @@ export async function countAudiences(db: Db): Promise<Record<Audience, number>> 
   return row;
 }
 
+/** Guests of a filter who agreed to news. */
+export async function countChosen(db: Db, filter: GuestFilter): Promise<number> {
+  const which = matches(filter);
+  if (!which) return 0;
+  const [row] = await db.all<{ count: number }>(sql`select count(*) as count from (${ofGuests(which)})`);
+  return row.count;
+}
+
 export type NewMailing = Pick<
   typeof mailings.$inferInsert,
-  "audience" | "subject" | "body" | "offerCode" | "who"
->;
+  "subject" | "body" | "offerCode" | "who"
+> & { audience: Listed | "chosen" };
 
 /**
  * Saves a mailing and the list of people it goes to. They get it over the next minutes, or days
  * for a long list. Returns how many people there are.
  */
-export async function startMailing(db: Db, mailing: NewMailing, now = new Date()): Promise<number> {
+export async function startMailing(
+  db: Db,
+  mailing: NewMailing,
+  now = new Date(),
+  filter: GuestFilter = {},
+): Promise<number> {
+  const which = matches(filter);
+  // Without a filter this would be everyone.
+  if (mailing.audience === "chosen" && !which) return 0;
+  const people = mailing.audience === "chosen" ? ofGuests(which!) : PEOPLE[mailing.audience];
   // For someone who only asked for news of the opening, there is no link to stop yet.
   if (mailing.audience === "opening") {
     await db
@@ -129,13 +158,83 @@ export async function startMailing(db: Db, mailing: NewMailing, now = new Date()
   }
   const [{ id }] = await db
     .insert(mailings)
-    .values({ ...mailing, at: now })
+    .values({ ...mailing, at: now, about: which ? inWords(filter) : "" })
     .returning({ id: mailings.id });
-  const people = await db
+  const added = await db
     .insert(mailingEmails)
-    .select(sql`select ${id}, email, null, null, null from (${PEOPLE[mailing.audience]})`)
+    .select(sql`select ${id}, email, null, null, null, null from (${people})`)
     .returning({ email: mailingEmails.email });
-  return people.length;
+  return added.length;
+}
+
+/**
+ * The emails that go by themselves: on a birthday, and when someone has not been here for long.
+ * Only to guests who agreed to news. Each month has one mailing of each kind, so that they show up
+ * with the others, and nobody gets the same kind twice in ten months. For the clock.
+ */
+export async function planOwnMailings(db: Db, now = new Date()): Promise<void> {
+  const s = await readSettings(db);
+  const today = todayInSriLanka(now);
+  const feb29 = today.endsWith("-02-28") ? "02-29" : "";
+  const kinds = [
+    s.mailBirthday && {
+      audience: "birthday" as const,
+      subject: `Happy birthday from ${site.name}`,
+      body: s.birthdayText,
+      offerCode: s.birthdayOffer,
+      which: sql`${guests.birthday} in (${today.slice(5)}, ${feb29}) and ${guests.birthday} <> ''`,
+    },
+    s.mailMissed && {
+      audience: "missed" as const,
+      subject: `Come back to ${site.name}`,
+      body: s.missedText,
+      offerCode: s.missedOffer,
+      // Not everyone who ever came: only those whose time came up in the last month.
+      which: and(
+        matches({ away: s.missedMonths }),
+        sql`(select max(${bookings.endsOn}) from ${bookings} where ${bookings.guestId} = "guests"."id"
+          and ${bookings.leftAt} is not null) > date(${today}, ${`-${s.missedMonths + 1} months`})`,
+      )!,
+    },
+  ].filter((kind) => !!kind);
+  for (const { which, ...mailing } of kinds) {
+    const people = sql`${ofGuests(which)} and ${newest(mailing.audience, 300)}`;
+    const [{ count }] = await db.all<{ count: number }>(sql`select count(*) as count from (${people})`);
+    if (count === 0) continue;
+    const month = today.slice(0, 7);
+    const [running] = await db
+      .select({ id: mailings.id })
+      .from(mailings)
+      .where(and(eq(mailings.audience, mailing.audience), eq(mailings.about, month)));
+    const id =
+      running?.id ??
+      (
+        await db
+          .insert(mailings)
+          .values({ ...mailing, about: month, who: "By itself", at: now })
+          .returning({ id: mailings.id })
+      )[0].id;
+    // The words may have changed since the month began.
+    if (running) await db.update(mailings).set(mailing).where(eq(mailings.id, id));
+    await db
+      .insert(mailingEmails)
+      .select(sql`select ${id}, email, null, null, null, null from (${people}) where true`)
+      .onConflictDoNothing();
+  }
+}
+
+/** Notes that someone used the button in our news. Returns the code that came with it. */
+export async function openNews(db: Db, key: string, id: number, now = new Date()): Promise<string> {
+  const person = await readByKey(db, key);
+  if (!person) return "";
+  const [found] = await db
+    .update(mailingEmails)
+    .set({ openedAt: sql`coalesce(${mailingEmails.openedAt}, ${now.getTime()})` })
+    .where(and(eq(mailingEmails.mailingId, id), eq(mailingEmails.email, person.email)))
+    .returning({ id: mailingEmails.mailingId });
+  if (!found) return "";
+  const [mailing] = await db.select().from(mailings).where(eq(mailings.id, id));
+  return mailing?.offerCode ?? "";
 }
 
 export async function stopMailing(db: Db, id: number, now = new Date()): Promise<void> {
@@ -152,6 +251,11 @@ export const readMailings = (db: Db) =>
       people: sql<number>`count(${mailingEmails.email})`,
       sent: sql<number>`count(${mailingEmails.sentAt})`,
       failed: sql<number>`count(case when ${mailingEmails.triedAt} is not null then ${mailingEmails.error} end)`,
+      opened: sql<number>`count(${mailingEmails.openedAt})`,
+      // Hotel stays that these people booked within 60 days after they got it.
+      booked: sql<number>`sum((select count(*) from ${bookings} where ${bookings.status} = 'confirmed'
+        and ${bookings.guestId} is not null and lower(${bookings.email}) = ${mailingEmails.email}
+        and ${bookings.createdAt} between ${mailingEmails.sentAt} and ${mailingEmails.sentAt} + 5184000000))`,
       waiting: sql<number>`count(case when ${mailingEmails.triedAt} is null then ${mailingEmails.email} end)`,
     })
     .from(mailings)
@@ -161,7 +265,7 @@ export const readMailings = (db: Db) =>
     .limit(20);
 
 export function newsEmail(
-  mailing: Pick<NewMailing, "subject" | "body">,
+  mailing: Pick<NewMailing, "subject" | "body"> & { id?: number },
   offer: Offer | null,
   to: string,
   url: string,
@@ -187,7 +291,9 @@ export function newsEmail(
         ? `${mailing.body}\n\nThe code ${offer.code} takes ${offer.percent}% off your room${last}.`
         : mailing.body,
       facts: [],
-      link: offer
+      link: mailing.id
+        ? [offer ? "Choose your dates" : "See the hotel", `${url}/news/${key}/go/${mailing.id}`]
+        : offer
         ? ["Choose your dates", `${url}/reserve/hotel?offer=${offer.code}`]
         : ["See the hotel", `${url}/hotel`],
       end: `${site.name}, ${site.address}`,
@@ -228,7 +334,8 @@ export async function sendNews(
       and(eq(mailingEmails.mailingId, mailings.id), isNull(mailingEmails.triedAt)),
     )
     .where(isNull(mailings.stoppedAt))
-    .orderBy(asc(mailings.id))
+    // A birthday can’t wait for a long mailing.
+    .orderBy(desc(sql`${mailings.audience} = 'birthday'`), asc(mailings.id))
     .limit(1);
   if (!next) return 0;
   const { mailing } = next;

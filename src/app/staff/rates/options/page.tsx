@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { saveBookingSettings, saveOnlineExtras, savePlan } from "./actions";
+import { saveBookingSettings, saveGuestPage, saveOnlineExtras, savePlan } from "./actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -67,7 +67,30 @@ export default async function BookingOptionsPage() {
                 max={60}
                 value={s.checkInDays}
               />
+              <Whole
+                name="longestStay"
+                label="Most nights in one booking on the website. 0 is no limit"
+                max={90}
+                value={s.longestStay}
+              />
             </div>
+            <details className="fold" open={s.noArrival.length > 0}>
+              <summary>Days when nobody can arrive</summary>
+              <div className="turns">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, i) => (
+                  <label className="tick" key={name}>
+                    <input
+                      type="checkbox"
+                      name="noArrival"
+                      value={(i + 1) % 7}
+                      defaultChecked={s.noArrival.includes((i + 1) % 7)}
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+              <p>Only for the website. Staff can still book any day.</p>
+            </details>
             <p>
               Guests get an email three days before the rest is due, and pay it on their booking
               page. If you take deposits, say so in the cancellation terms.
@@ -96,6 +119,32 @@ export default async function BookingOptionsPage() {
             <summary>Add a rate</summary>
             <PlanForm />
           </details>
+        </section>
+
+        <section className="card">
+          <h2>During the stay</h2>
+          <p>What guests can do on their booking page once they have checked in.</p>
+          <ResultForm action={saveGuestPage}>
+            <label className="tick">
+              <input type="checkbox" name="showBill" defaultChecked={s.showBill} />
+              See their bill, and pay it by card
+            </label>
+            <label className="tick">
+              <input type="checkbox" name="leaveOnline" defaultChecked={s.leaveOnline} />
+              Check out themselves on the last day, once everything is paid
+            </label>
+            <label>
+              Ask for something with one tap, one on each line. Empty is off
+              <textarea
+                name="askFor"
+                rows={5}
+                maxLength={1000}
+                defaultValue={s.askFor.join("\n")}
+                placeholder={"Fresh towels\nDrinking water\nClean my room now\nA taxi or tuk tuk"}
+              />
+            </label>
+            <button>Save</button>
+          </ResultForm>
         </section>
 
         <section className="card">

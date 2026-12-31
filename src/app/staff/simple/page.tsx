@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAnyone } from "../session";
 import { clockOut } from "../team-actions";
 import { Big, EasyPage } from "@/components/simple/easy";
+import { LateOrders } from "@/components/simple/late-orders";
 import { W } from "@/components/simple/words";
 import { Icon } from "@/components/staff/icon";
 import { MENU } from "@/components/staff/menu";
@@ -10,7 +11,9 @@ import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
 import { readDay } from "@/lib/front-desk";
 import { readRepairs, readRoomsToday } from "@/lib/housekeeping";
+import { readJobs } from "@/lib/jobs";
 import { readOrders } from "@/lib/orders";
+import { readFromPhones } from "@/lib/phone-orders";
 import type { Permission } from "@/lib/permissions";
 import { OWNER_ID } from "@/lib/staff";
 import { isLow, readIngredients } from "@/lib/stock";
@@ -36,7 +39,7 @@ export default async function SimplePage() {
   const may = (p: Permission) => who.can.includes(p);
   const db = getDb();
   const today = todayInSriLanka();
-  const [day, rooms, orders, repairs, tables, hotelStock, villaStock] = await Promise.all([
+  const [day, rooms, orders, repairs, tables, hotelStock, villaStock, jobs, phones] = await Promise.all([
     may("check-in") ? readDay(db, today) : null,
     may("housekeeping") ? readRoomsToday(db, today) : null,
     may("orders") ? readOrders(db) : null,
@@ -44,8 +47,11 @@ export default async function SimplePage() {
     may("orders") ? openTables(db) : [],
     may("hotel-stock") ? readIngredients(db, "hotel") : null,
     may("villa-stock") ? readIngredients(db, "villa") : null,
+    may("repairs") ? readJobs(db, today) : null,
+    may("orders") ? readFromPhones(db) : [],
   ]);
   const others = [
+    ...(jobs && jobs.open.length === 0 ? [{ href: "/staff/simple/jobs", name: W.toDo }] : []),
     ...(may("book") ? [{ href: "/staff/bookings/new", name: "New booking" }] : []),
     // What only the normal pages can do.
     ...(may("room-checks") ? [{ href: "/staff/housekeeping", name: "Who cleans which room" }] : []),
@@ -98,6 +104,7 @@ export default async function SimplePage() {
           </div>
         </section>
       )}
+      {orders && <LateOrders />}
       {(orders || rooms || repairs) && (
         <section>
           <h2>{W.service}</h2>
@@ -108,7 +115,7 @@ export default async function SimplePage() {
                   {W.takeOrderHelp}
                 </Big>
                 <Big href="/staff/simple/orders" icon="orders" name={W.orders}>
-                  {W.ordersCount(orders.open.length)}
+                  {phones.length > 0 ? W.phoneCount(phones.length) : W.ordersCount(orders.open.length)}
                 </Big>
                 <Big href="/staff/simple/tabs" icon="bookings" name={W.tabs}>
                   {W.tabsButton}
@@ -121,6 +128,12 @@ export default async function SimplePage() {
             {rooms && (
               <Big href="/staff/simple/cleaning" icon="housekeeping" name={W.cleaning}>
                 {W.cleaningCount(rooms.filter((r) => r.cleaning === "dirty" && !r.closed).length)}
+              </Big>
+            )}
+            {/* Only while there is something, so that the screen stays short. */}
+            {jobs && jobs.open.length > 0 && (
+              <Big href="/staff/simple/jobs" icon="bell" name={W.toDo}>
+                {W.toDoCount(jobs.open.length)}
               </Big>
             )}
             {repairs && (

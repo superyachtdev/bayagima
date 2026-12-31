@@ -7,10 +7,13 @@ import { Bar } from "@/components/staff/bar";
 import { Head, Tabs } from "@/components/staff/head";
 import { OrderBell } from "@/components/staff/order-bell";
 import { KeepFresh } from "@/components/staff/keep-fresh";
+import { PhoneOrders } from "@/components/staff/phone-orders";
 import { ResultForm } from "@/components/staff/result-form";
 import { Moments, StepTimes } from "@/components/staff/times";
 import { getDb } from "@/db";
 import { formatTime } from "@/lib/dates";
+import { readSettings } from "@/lib/hotel-settings";
+import { readFromPhones } from "@/lib/phone-orders";
 import { readOrders, waitingKeys, type OpenOrder, type OrderItem, type OrderLine } from "@/lib/orders";
 
 export const metadata: Metadata = { title: "Orders" };
@@ -30,7 +33,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
     .optional()
     .catch(undefined)
     .parse((await searchParams).show);
-  const { open, done } = await readOrders(getDb());
+  const db = getDb();
+  const [{ open, done }, settings, phones] = await Promise.all([
+    readOrders(db),
+    readSettings(db),
+    readFromPhones(db),
+  ]);
   const waits = (line: OrderItem) =>
     (!kind || line.kind === kind) && (line.status === "new" || line.status === "ready");
   const mine = open.filter((o) => o.lines.some(waits));
@@ -62,7 +70,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/staff/ord
             here: place.kind === kind,
           }))}
         />
-        <OrderBell waiting={waitingKeys(open, kind)} />
+        <OrderBell waiting={[...waitingKeys(open, kind), ...phones.map((o) => `${o.id}:phone`)]} />
+        <PhoneOrders orders={phones} settings={settings} />
         {mine.length === 0 && (
           <p className="card none">Nothing to do. New orders show up here by themselves.</p>
         )}

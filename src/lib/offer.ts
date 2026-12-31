@@ -4,7 +4,7 @@ import { getDb, type Db } from "@/db";
 import { VILLA } from "./availability";
 import { nameOf, releaseOldHolds, type Services } from "./bookings";
 import { fullNights, HOTEL, readHotel, type Hotel } from "./hotel";
-import { depositRule, readSettings } from "./hotel-settings";
+import { depositRule, readSettings, type HotelSettings } from "./hotel-settings";
 import { readOnlineExtras, readPlans, readRoomType, readRoomTypes, type RoomType } from "./rate-store";
 import type { Block, Day } from "./dates";
 import type { DepositRule, OnlineExtra, Plan, Rates } from "./rates";
@@ -68,6 +68,7 @@ export type HotelOffer = {
   extras: OnlineExtra[];
   deposit: DepositRule | null;
   mostRooms: number;
+  rules: Pick<HotelSettings, "longestStay" | "noArrival">;
 };
 
 /** Null until the hotel can be booked here. Guests can then only leave their email. */
@@ -101,6 +102,7 @@ export const getHotelOffer = cache(async (today: Day): Promise<HotelOffer | null
       extras,
       deposit: depositRule(settings),
       mostRooms: settings.mostRooms,
+      rules: { longestStay: settings.longestStay, noArrival: settings.noArrival },
     };
   } catch (error) {
     console.error("Hotel booking is unavailable:", nameOf(error));

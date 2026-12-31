@@ -6,6 +6,7 @@ import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { amountText, readAmount } from "@/lib/amounts";
 import { readMenu } from "@/lib/orders";
+import { optionsOf } from "@/lib/dish";
 import { log, type StaffMember } from "@/lib/staff";
 import {
   enterStock,
@@ -13,6 +14,7 @@ import {
   readIngredients,
   removeIngredient,
   saveIngredient,
+  saveOptionRecipe,
   saveRecipe,
   type Place,
 } from "@/lib/stock";
@@ -133,7 +135,14 @@ export async function changeRecipe(_: Result, form: FormData): Promise<Result> {
     if (!amount) return no(`Please fill in how much ${ingredient.name}.`);
     lines.push({ id: ingredient.id, amount });
   }
-  await saveRecipe(db, place, dish.id, lines);
-  await log(db, who, `Changed the recipe of ${dish.name}, ${PLACES[place]}`);
+  const option = String(form.get("option") ?? "");
+  if (option) {
+    if (!optionsOf(dish.choices).some((o) => o.name === option)) {
+      return no("That choice is no longer on the menu.");
+    }
+    await saveOptionRecipe(db, dish.id, option, lines);
+  } else await saveRecipe(db, place, dish.id, lines);
+  const what = option ? `${dish.name}, ${option}` : dish.name;
+  await log(db, who, `Changed the recipe of ${what}, ${PLACES[place]}`);
   return yes("Saved. It counts from the next order on.");
 }

@@ -15,6 +15,11 @@ const LIST = {
   book: { area: "Front desk", name: "Add, move and change bookings", needs: "bookings" },
   "agree-price": { area: "Front desk", name: "Agree another price for a stay", needs: "book" },
   "close-rooms": { area: "Front desk", name: "Close rooms and open them again", needs: "bookings" },
+  partners: {
+    area: "Front desk",
+    name: "See and change travel agents and companies, and their commission",
+    needs: "bookings",
+  },
   "check-in": {
     area: "Front desk",
     name: "Check guests in and out, and see passport details",
