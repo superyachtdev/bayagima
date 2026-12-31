@@ -48,7 +48,13 @@ type Props = {
 /** Nights that someone marks in an empty row, by their number in the calendar. */
 type Pick = { room: string; first: number; last: number };
 /** A booking on its way to another place. */
-type Move = { stay: BoardStay; room: string; shift: number };
+type Move = {
+  stay: BoardStay;
+  room: string;
+  /** How many nights later the stay starts and ends. */
+  head: number;
+  tail: number;
+};
 type Side =
   | { show: "stay"; id: string }
   | { show: "pick"; pick: Pick }
@@ -59,12 +65,55 @@ const LENGTHS = [7, 14, 30];
 const CLEAN = { dirty: "to clean", clean: "clean", checked: "ready" };
 /** A mouse that moves less than this is a click. */
 const STILL = 5;
+/** How long a finger rests on a booking to lift it, and how much it may shake meanwhile. */
+const HOLD = 350;
+const SHAKY = 8;
+/** This near to an edge, the calendar scrolls by so much at a time. */
+const EDGE = 36;
+const SCROLL = 7;
+/** What stays in sight below the booking that a card is about. */
+const ROOM_BELOW = 24;
 
 const short = (day: Day) => formatDay(day, { weekday: "short", day: "numeric", month: "short" });
 const canMove = (s: BoardStay, can: Permission[]) =>
   s.look === "closed"
     ? can.includes("close-rooms")
     : (s.look === "confirmed" || s.look === "in") && can.includes("book");
+
+/**
+ * Which ends can be pulled. A stay in several rooms has to be changed on its own page, because here
+ * it would all move into one room. For someone who is here, only the nights to come change.
+ */
+const endsOf = (s: BoardStay, can: Permission[], today: Day) => {
+  if (!canMove(s, can) || s.end !== s.leave) return { head: false, tail: false };
+  const isWhole = s.start === s.arrive;
+  return { head: isWhole && s.look !== "in", tail: isWhole || (s.look === "in" && s.start <= today) };
+};
+
+/** How far that end can go: at least one night stays, none is in the past, and none is taken. */
+function stretch(s: BoardStay, end: "head" | "tail", nights: number, stays: BoardStay[], today: Day) {
+  const step = nights < 0 ? -1 : 1;
+  const isTaken = (night: Day) =>
+    stays.some((o) => o.id !== s.id && o.room === s.room && o.start <= night && night < o.end);
+  let shift = 0;
+  while (shift !== nights) {
+    const next = shift + step;
+    const [arrive, leave] =
+      end === "head" ? [addDays(s.arrive, next), s.leave] : [s.arrive, addDays(s.leave, next)];
+    if (arrive >= leave) break;
+    if (end === "head" && step < 0 && (arrive < today || isTaken(arrive))) break;
+    if (end === "tail" && step > 0 && isTaken(addDays(leave, -1))) break;
+    if (end === "tail" && step < 0 && s.look === "in" && leave < today) break;
+    shift = next;
+  }
+  return shift;
+}
+
+/** Someone else has the room on one of those nights. */
+const isInTheWay = ({ stay: s, room, head, tail }: Move, stays: BoardStay[]) =>
+  stays.some(
+    (o) => o.id !== s.id && o.room === room && o.start < addDays(s.end, tail) && addDays(s.start, head) < o.end,
+  );
 
 export function Board({ can, today, days, types, stays, rate }: Props) {
   const router = useRouter();
@@ -74,6 +123,18 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
   /** The click that ends a drag must not open the booking. */
   const dragged = useRef(false);
   const byMouse = useRef(true);
+  const board = useRef<HTMLDivElement>(null);
+  /** While a finger holds something, it must not scroll. */
+  const holding = useRef(false);
+  useEffect(() => {
+    const box = board.current!;
+    const stay = (event: TouchEvent) => {
+      if (holding.current && event.cancelable) event.preventDefault();
+    };
+    // React would add it as one that may not stop the scrolling.
+    box.addEventListener("touchmove", stay, { passive: false });
+    return () => box.removeEventListener("touchmove", stay);
+  }, []);
 
   const count = days.length;
   const from = days[0];
@@ -102,60 +163,164 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
     const box = row.getBoundingClientRect();
     return Math.min(Math.max(Math.floor(((x - box.left) / box.width) * count), 0), count - 1);
   };
-  /** A finger also scrolls, so it marks one night, and only with a tap. */
+  /**
+   * A mouse takes hold at once. A finger also scrolls, so it has to rest for a moment first, and
+   * from then on the calendar stays still under it.
+   */
+  const take = (event: React.PointerEvent, start: () => void) => {
+    if (event.pointerType === "mouse") return start();
+    const { clientX: x, clientY: y } = event;
+    const stop = () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointermove", moved);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    const moved = (e: PointerEvent) => Math.hypot(e.clientX - x, e.clientY - y) > SHAKY && stop();
+    const timer = setTimeout(() => {
+      stop();
+      dragged.current = true;
+      navigator.vibrate?.(15);
+      start();
+    }, HOLD);
+    window.addEventListener("pointermove", moved);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  };
+  /** Follows the mouse or finger until it lets go, and scrolls when it comes near an edge. */
+  const follow = (drag: (event: PointerEvent) => void, drop: () => void, cancel: () => void) => {
+    const box = board.current!;
+    holding.current = true;
+    let first: PointerEvent | undefined;
+    let last: PointerEvent | undefined;
+    let frame = 0;
+    const scroll = () => {
+      frame = requestAnimationFrame(scroll);
+      if (!first || !last) return;
+      const edge = box.getBoundingClientRect();
+      const names = box.querySelector(".board__name")!.clientWidth;
+      // Someone who starts near an edge and pulls away from it wants no scrolling.
+      const toward = (at: number, start: number, low: number, high: number) =>
+        at < low + EDGE && at < start - STILL
+          ? -SCROLL
+          : at > high - EDGE && at > start + STILL
+            ? SCROLL
+            : 0;
+      const { scrollLeft, scrollTop } = box;
+      box.scrollBy(
+        toward(last.clientX, first.clientX, edge.left + names, edge.right),
+        toward(last.clientY, first.clientY, edge.top + EDGE, Math.min(edge.bottom, window.innerHeight)),
+      );
+      if (box.scrollLeft !== scrollLeft || box.scrollTop !== scrollTop) drag(last);
+    };
+    const go = (event: PointerEvent) => {
+      first ??= event;
+      last = event;
+      drag(event);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      holding.current = false;
+      window.removeEventListener("pointermove", go);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", lost);
+    };
+    const end = () => {
+      stop();
+      drop();
+    };
+    // The phone took the finger away from us, so nobody chose this place.
+    const lost = () => {
+      stop();
+      cancel();
+    };
+    frame = requestAnimationFrame(scroll);
+    window.addEventListener("pointermove", go);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", lost);
+  };
+
+  /** A tap marks one night. */
   const tap = (event: React.MouseEvent<HTMLDivElement>, room: string) => {
-    if (byMouse.current || event.target !== event.currentTarget) return;
+    if (byMouse.current || dragged.current || event.target !== event.currentTarget) return;
     const night = nightAt(event.currentTarget, event.clientX);
     if (!isFree(room, night)) return close();
     open({ show: "pick", pick: { room, first: night, last: night } });
   };
-  /** Marks the nights the mouse is drawn over, up to the first one that is taken. */
+  /** Marks the nights that someone draws over, up to the first one that is taken. */
   const startPick = (event: React.PointerEvent<HTMLDivElement>, room: string) => {
     byMouse.current = event.pointerType === "mouse";
-    if (!byMouse.current || event.button !== 0 || event.target !== event.currentTarget) return;
+    dragged.current = false;
+    if (event.button !== 0 || event.target !== event.currentTarget) return;
     const row = event.currentTarget;
     const start = nightAt(row, event.clientX);
-    if (!isFree(room, start)) return close();
-    let now: Pick = { room, first: start, last: start };
-    event.preventDefault();
-    setSide(null);
-    setMove(null);
-    setPick(now);
-    const drag = (e: PointerEvent) => {
-      const end = nightAt(row, e.clientX);
-      const step = end < start ? -1 : 1;
-      let last = start;
-      while (last !== end && isFree(room, last + step)) last += step;
-      now = { room, first: Math.min(start, last), last: Math.max(start, last) };
+    if (!isFree(room, start)) return byMouse.current ? close() : undefined;
+    if (byMouse.current) event.preventDefault();
+    take(event, () => {
+      let now: Pick = { room, first: start, last: start };
+      setSide(null);
+      setMove(null);
       setPick(now);
-    };
-    follow(drag, () => open({ show: "pick", pick: now }));
+      const drag = (e: PointerEvent) => {
+        const end = nightAt(row, e.clientX);
+        const step = end < start ? -1 : 1;
+        let last = start;
+        while (last !== end && isFree(room, last + step)) last += step;
+        now = { room, first: Math.min(start, last), last: Math.max(start, last) };
+        setPick(now);
+      };
+      follow(drag, () => open({ show: "pick", pick: now }), close);
+    });
   };
 
-  const startMove = (event: React.PointerEvent<HTMLAnchorElement>, stay: BoardStay) => {
+  /** `end` is the end of the stay that someone pulls. Without it the whole stay moves. */
+  const startMove = (event: React.PointerEvent<HTMLElement>, stay: BoardStay, end?: "head" | "tail") => {
     dragged.current = false;
-    if (event.button !== 0 || event.pointerType !== "mouse" || !canMove(stay, can)) return;
+    byMouse.current = event.pointerType === "mouse";
+    if (event.button !== 0 || !canMove(stay, can)) return;
     const { clientX: x, clientY: y } = event;
-    const width = event.currentTarget.parentElement!.clientWidth / count;
-    let now: Move = { stay, room: stay.room, shift: 0 };
-    const drag = (e: PointerEvent) => {
-      if (!dragged.current && Math.hypot(e.clientX - x, e.clientY - y) < STILL) return;
-      dragged.current = true;
-      const over = document
-        .elementsFromPoint(e.clientX, e.clientY)
-        .find((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.room);
-      // Someone who is here already keeps the day they arrived.
-      const shift = stay.look === "in" ? 0 : Math.round((e.clientX - x) / width);
-      now = { stay, room: over?.dataset.room ?? now.room, shift };
+    const width = event.currentTarget.closest<HTMLElement>(".board__track")!.clientWidth / count;
+    const scrolled = board.current!.scrollLeft;
+    let now: Move = { stay, room: stay.room, head: 0, tail: 0 };
+    const show = () => {
       setSide(null);
       setPick(null);
       setMove(now);
     };
-    follow(drag, () => {
-      if (!dragged.current) return;
-      if (now.room === stay.room && now.shift === 0) close();
-      else open({ show: "move", move: now });
-    });
+    const drag = (e: PointerEvent) => {
+      if (!dragged.current && Math.hypot(e.clientX - x, e.clientY - y) < STILL) return;
+      dragged.current = true;
+      const nights = Math.round((e.clientX - x + board.current!.scrollLeft - scrolled) / width);
+      if (end) {
+        now = { ...now, [end]: stretch(stay, end, nights, stays, today) };
+      } else {
+        const over = document
+          .elementsFromPoint(e.clientX, e.clientY)
+          .find((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.room);
+        // Someone who is here already keeps the day they arrived.
+        const shift = stay.look === "in" ? 0 : nights;
+        now = { stay, room: over?.dataset.room ?? now.room, head: shift, tail: shift };
+      }
+      show();
+    };
+    const go = () => {
+      if (dragged.current) show();
+      follow(
+        drag,
+        () => {
+          if (!dragged.current) return;
+          if (now.room !== stay.room || now.head !== 0 || now.tail !== 0) open({ show: "move", move: now });
+          else if (byMouse.current) close();
+          else open({ show: "stay", id: stay.id });
+        },
+        close,
+      );
+    };
+    // The ends only take a finger once the stay is chosen, so they need no rest.
+    if (end) {
+      event.stopPropagation();
+      go();
+    } else take(event, go);
   };
 
   const place = (start: Day, end: Day) => {
@@ -211,7 +376,18 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
         </div>
       </div>
 
-      <div className="board" tabIndex={0} role="region" aria-label="Rooms and nights">
+      {(mayBook || mayClose) && (
+        <p className="board-hint">
+          <span className="by-mouse">
+            Drag a booking to another room or date, or pull one of its ends to change how long it is.
+          </span>
+          <span className="by-finger">
+            Hold a booking, then drag it to another room or date. To change how long it is, tap it and
+            pull one of its ends.
+          </span>
+        </p>
+      )}
+      <div ref={board} className="board" tabIndex={0} role="region" aria-label="Rooms and nights">
         <div
           className="board__in"
           style={
@@ -276,16 +452,22 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
                       .filter((s) => s.room === room.key)
                       .map((s) => {
                         const bar = place(s.start, s.end);
+                        const ends = endsOf(s, can, today);
+                        const isMoving = move?.stay.id === s.id;
                         return (
                           bar && (
                             <a
                               key={s.id}
                               href={`/staff/bookings/${s.id}`}
                               draggable={false}
-                              className={`stay stay--${s.look} ${bar.look} ${stay?.id === s.id ? "is-open" : ""}`}
+                              className={`stay stay--${s.look} ${bar.look} ${stay?.id === s.id || isMoving ? "is-open" : ""} ${isMoving ? "is-from" : ""}`}
                               style={bar.style}
                               title={`${s.name}, ${short(s.arrive)} to ${short(s.leave)}`}
                               onPointerDown={(event) => startMove(event, s)}
+                              onContextMenu={(event) => {
+                                // Holding a link opens a menu on some phones.
+                                if (!byMouse.current) event.preventDefault();
+                              }}
                               onClick={(event) => {
                                 if (event.metaKey || event.ctrlKey || event.shiftKey) return;
                                 event.preventDefault();
@@ -295,6 +477,15 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
                               <span>{s.name}</span>
                               {s.look !== "closed" && s.look !== "held" && s.owedCents > 0 && (
                                 <b title="Something to pay">$</b>
+                              )}
+                              {ends.head && !bar.look.includes("from-earlier") && (
+                                <i className="stay__end" onPointerDown={(event) => startMove(event, s, "head")} />
+                              )}
+                              {ends.tail && !bar.look.includes("to-later") && (
+                                <i
+                                  className="stay__end stay__end--last"
+                                  onPointerDown={(event) => startMove(event, s, "tail")}
+                                />
                               )}
                             </a>
                           )
@@ -308,11 +499,11 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
                     )}
                     {move?.room === room.key && (
                       <div
-                        className={`stay stay--${move.stay.look} is-moving`}
+                        className={`stay stay--${move.stay.look} is-moving ${isInTheWay(move, stays) ? "is-in-the-way" : ""}`}
                         style={
                           place(
-                            addDays(move.stay.start, move.shift),
-                            addDays(move.stay.end, move.shift),
+                            addDays(move.stay.start, move.head),
+                            addDays(move.stay.end, move.tail),
                           )?.style
                         }
                       >
@@ -370,22 +561,6 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
   );
 }
 
-/** Follows the mouse until its button is let go. */
-function follow(drag: (event: PointerEvent) => void, drop: () => void) {
-  const stop = () => {
-    window.removeEventListener("pointermove", drag);
-    window.removeEventListener("pointerup", end);
-    window.removeEventListener("pointercancel", end);
-  };
-  const end = () => {
-    stop();
-    drop();
-  };
-  window.addEventListener("pointermove", drag);
-  window.addEventListener("pointerup", end);
-  window.addEventListener("pointercancel", end);
-}
-
 /** The card on the right. The calendar stays usable beside it. */
 function Panel({ close, children }: { close: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLElement>(null);
@@ -397,7 +572,14 @@ function Panel({ close, children }: { close: () => void; children: React.ReactNo
   }, [close]);
   useEffect(() => {
     const before = document.activeElement;
-    box.current?.focus();
+    box.current?.focus({ preventScroll: true });
+    // On a phone it comes from below, and must not cover what it is about.
+    const card = box.current!.getBoundingClientRect();
+    const about = document.querySelector(".stay.is-moving, .stay.is-open, .board__pick");
+    if (card.left === 0 && about) {
+      const hidden = about.getBoundingClientRect().bottom + ROOM_BELOW - card.top;
+      if (hidden > 0) window.scrollBy({ top: hidden });
+    }
     return () => {
       if (before instanceof HTMLElement && before.isConnected)
         before.focus({ preventScroll: true });
@@ -476,7 +658,12 @@ function StayCard({ can, stay: s, room, today, rate }: StayProps) {
           {isClosed && can.includes("close-rooms") ? "Change or open again" : "Open the booking"}
         </Link>
       </div>
-      {canMove(s, can) && <small>Drag it on the calendar to change the room or the dates.</small>}
+      {canMove(s, can) && (
+        <small>
+          <span className="by-mouse">Drag it on the calendar to change the room or the dates.</span>
+          <span className="by-finger">Hold and drag it on the calendar to change the room or the dates.</span>
+        </small>
+      )}
     </>
   );
 }
@@ -545,20 +732,23 @@ type MoveProps = {
   cancel: () => void;
 };
 
-function MoveCard({ move: { stay: s, room, shift }, name, stays, cancel }: MoveProps) {
-  const arrive = addDays(s.arrive, shift);
-  const leave = addDays(s.leave, shift);
+function MoveCard({ move, name, stays, cancel }: MoveProps) {
+  const { stay: s, room, head, tail } = move;
+  const arrive = addDays(s.arrive, head);
+  const leave = addDays(s.leave, tail);
+  const isLonger = tail - head;
   // The page reads the calendar again after a change, so the booking is then where it should be.
   const now = stays.find((other) => other.id === s.id);
   const isDone = now?.room === room && now.arrive === arrive && now.leave === leave;
   return (
     <>
-      <h2>{isDone ? "Changed" : `Move ${s.look === "closed" ? "the closed nights" : s.name}?`}</h2>
+      <h2>{isDone ? "Changed" : `${isLonger ? "Change" : "Move"} ${s.look === "closed" ? "the closed nights" : s.name}?`}</h2>
       <dl className="facts">
         <Line name="Room">{room === s.room ? name(room) : `${name(s.room)} to ${name(room)}`}</Line>
         <Line name="Dates">
           {short(arrive)} to {short(leave)}
-          {shift !== 0 && (
+          {isLonger !== 0 && `, ${countNights(nightsBetween(arrive, leave))}`}
+          {(head !== 0 || tail !== 0) && (
             <>
               <br />
               <small>
@@ -568,6 +758,16 @@ function MoveCard({ move: { stay: s, room, shift }, name, stays, cancel }: MoveP
           )}
         </Line>
       </dl>
+      {!isDone && isInTheWay(move, stays) ? (
+        <>
+          <p className="bad">{name(room)} is not free on all of those nights.</p>
+          <div className="turns">
+            <button type="button" onClick={cancel}>
+              Leave it as it was
+            </button>
+          </div>
+        </>
+      ) : (
       <ResultForm action={moveBooking}>
         <input type="hidden" name="id" value={s.id} />
         <input type="hidden" name="room" value={room} />
@@ -578,14 +778,20 @@ function MoveCard({ move: { stay: s, room, shift }, name, stays, cancel }: MoveP
             {s.look !== "closed" && (
               <label>
                 Price
-                <select name="price" defaultValue="keep">
+                <select name="price" required defaultValue={isLonger ? "" : "keep"}>
+                  {/* With more or fewer nights, someone has to think about it. */}
+                  {isLonger !== 0 && (
+                    <option value="" disabled>
+                      Choose
+                    </option>
+                  )}
                   <option value="keep">Keep the price as it is</option>
                   <option value="normal">Normal price for the new dates and room</option>
                 </select>
               </label>
             )}
             <div className="turns">
-              <button>Move</button>
+              <button>{isLonger ? "Save" : "Move"}</button>
               <button type="button" className="plain" onClick={cancel}>
                 Leave it as it was
               </button>
@@ -593,6 +799,7 @@ function MoveCard({ move: { stay: s, room, shift }, name, stays, cancel }: MoveP
           </>
         )}
       </ResultForm>
+      )}
       {isDone && (
         <div className="turns">
           <button type="button" onClick={cancel}>
