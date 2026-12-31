@@ -56,7 +56,8 @@ type Move = {
   tail: number;
 };
 type Side =
-  | { show: "stay"; id: string }
+  /** `stuck` after someone tried to drag it to where it can't go. */
+  | { show: "stay"; id: string; stuck?: boolean }
   | { show: "pick"; pick: Pick }
   | { show: "move"; move: Move }
   | { show: "close" };
@@ -79,6 +80,16 @@ const canMove = (s: BoardStay, can: Permission[]) =>
   s.look === "closed"
     ? can.includes("close-rooms")
     : (s.look === "confirmed" || s.look === "in") && can.includes("book");
+
+/** Why a drag changed nothing. Without this, the calendar looks broken. */
+const whyStuck = (s: BoardStay, can: Permission[]) =>
+  s.look === "held"
+    ? "It waits for the guest’s payment, so it can’t move yet. Once they have paid, you can drag it. To free the room now, open the booking."
+    : s.look === "out"
+      ? "This guest has checked out, so the booking stays where it is."
+      : !canMove(s, can)
+        ? "Your login can’t move this. Please ask a manager."
+        : "This guest has checked in, so the day they arrived stays. Drag up or down for another room, or pull the right end to change the day they leave.";
 
 /**
  * Which ends can be pulled. A stay in several rooms has to be changed on its own page, because here
@@ -277,7 +288,10 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
   const startMove = (event: React.PointerEvent<HTMLElement>, stay: BoardStay, end?: "head" | "tail") => {
     dragged.current = false;
     byMouse.current = event.pointerType === "mouse";
-    if (event.button !== 0 || !canMove(stay, can)) return;
+    if (event.button !== 0) return;
+    const isFixed = !canMove(stay, can);
+    /** They pulled it far enough to expect something. */
+    let tried = false;
     const { clientX: x, clientY: y } = event;
     const width = event.currentTarget.closest<HTMLElement>(".board__track")!.clientWidth / count;
     const scrolled = board.current!.scrollLeft;
@@ -291,6 +305,10 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
       if (!dragged.current && Math.hypot(e.clientX - x, e.clientY - y) < STILL) return;
       dragged.current = true;
       const nights = Math.round((e.clientX - x + board.current!.scrollLeft - scrolled) / width);
+      if (isFixed) {
+        tried = true;
+        return;
+      }
       if (end) {
         now = { ...now, [end]: stretch(stay, end, nights, stays, today) };
       } else {
@@ -299,17 +317,19 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
           .find((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.room);
         // Someone who is here already keeps the day they arrived.
         const shift = stay.look === "in" ? 0 : nights;
+        tried = nights !== shift;
         now = { stay, room: over?.dataset.room ?? now.room, head: shift, tail: shift };
       }
       show();
     };
     const go = () => {
-      if (dragged.current) show();
+      if (dragged.current && !isFixed) show();
       follow(
         drag,
         () => {
           if (!dragged.current) return;
           if (now.room !== stay.room || now.head !== 0 || now.tail !== 0) open({ show: "move", move: now });
+          else if (tried) open({ show: "stay", id: stay.id, stuck: true });
           else if (byMouse.current) close();
           else open({ show: "stay", id: stay.id });
         },
@@ -456,22 +476,29 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
                         const isMoving = move?.stay.id === s.id;
                         return (
                           bar && (
-                            <a
+                            // Not a link: phones and Safari drag links around themselves, and then
+                            // take the finger or the mouse away from us.
+                            <div
                               key={s.id}
-                              href={`/staff/bookings/${s.id}`}
-                              draggable={false}
-                              className={`stay stay--${s.look} ${bar.look} ${stay?.id === s.id || isMoving ? "is-open" : ""} ${isMoving ? "is-from" : ""}`}
+                              role="button"
+                              tabIndex={0}
+                              className={`stay stay--${s.look} ${canMove(s, can) ? "can-move" : ""} ${bar.look} ${stay?.id === s.id || isMoving ? "is-open" : ""} ${isMoving ? "is-from" : ""}`}
                               style={bar.style}
                               title={`${s.name}, ${short(s.arrive)} to ${short(s.leave)}`}
                               onPointerDown={(event) => startMove(event, s)}
                               onContextMenu={(event) => {
-                                // Holding a link opens a menu on some phones.
+                                // Holding something opens a menu on some phones.
                                 if (!byMouse.current) event.preventDefault();
                               }}
                               onClick={(event) => {
-                                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                                if (dragged.current) return;
+                                if (event.metaKey || event.ctrlKey) window.open(`/staff/bookings/${s.id}`);
+                                else open({ show: "stay", id: s.id });
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key !== "Enter" && event.key !== " ") return;
                                 event.preventDefault();
-                                if (!dragged.current) open({ show: "stay", id: s.id });
+                                open({ show: "stay", id: s.id });
                               }}
                             >
                               <span>{s.name}</span>
@@ -487,7 +514,7 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
                                   onPointerDown={(event) => startMove(event, s, "tail")}
                                 />
                               )}
-                            </a>
+                            </div>
                           )
                         );
                       })}
@@ -540,7 +567,14 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
       {side && (side.show !== "stay" || stay) && (
         <Panel key={JSON.stringify(side)} close={close}>
           {side.show === "stay" && stay && (
-            <StayCard can={can} stay={stay} room={nameOf(stay.room)} today={today} rate={rate} />
+            <StayCard
+              can={can}
+              stay={stay}
+              room={nameOf(stay.room)}
+              today={today}
+              rate={rate}
+              stuck={side.stuck}
+            />
           )}
           {side.show === "pick" && (
             <PickCard
@@ -600,9 +634,16 @@ function Panel({ close, children }: { close: () => void; children: React.ReactNo
   );
 }
 
-type StayProps = { can: Permission[]; stay: BoardStay; room: string; today: Day; rate: number };
+type StayProps = {
+  can: Permission[];
+  stay: BoardStay;
+  room: string;
+  today: Day;
+  rate: number;
+  stuck?: boolean;
+};
 
-function StayCard({ can, stay: s, room, today, rate }: StayProps) {
+function StayCard({ can, stay: s, room, today, rate, stuck }: StayProps) {
   const href = `/staff/bookings/${s.id}`;
   const isClosed = s.look === "closed";
   const say = (cents: number) => both(cents, s.currency, rate);
@@ -610,6 +651,7 @@ function StayCard({ can, stay: s, room, today, rate }: StayProps) {
     <>
       <StateOf look={s.look} />
       <h2>{isClosed ? `${room} is closed` : s.name}</h2>
+      {stuck && <p className="bad">{whyStuck(s, can)}</p>}
       {s.allergies && <p className="bad">Allergies: {s.allergies}</p>}
       <dl className="facts">
         <Line name="Dates">
@@ -658,7 +700,7 @@ function StayCard({ can, stay: s, room, today, rate }: StayProps) {
           {isClosed && can.includes("close-rooms") ? "Change or open again" : "Open the booking"}
         </Link>
       </div>
-      {canMove(s, can) && (
+      {canMove(s, can) && !stuck && (
         <small>
           <span className="by-mouse">Drag it on the calendar to change the room or the dates.</span>
           <span className="by-finger">Hold and drag it on the calendar to change the room or the dates.</span>
