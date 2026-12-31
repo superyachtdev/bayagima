@@ -71,22 +71,27 @@ export const paymentRow = (db: Db, p: NewPayment, when: SQL, now: Date) =>
     ${now.getTime()}, ${p.who}, ${p.method}, ${p.cents}, ${p.stripePayment ?? null},
     ${p.lkr ?? null}, ${p.rate || null} where ${when}`);
 
-// ---------------------------------------------------------------- writing
-
 export type NewCharge = Pick<Charge, "bookingId" | "bill" | "kind" | "what" | "cents" | "who">;
+
+/** The statement that puts a line on a bill, if `when` holds. */
+export const chargeRow = (db: Db, c: NewCharge, when: SQL, now: Date) =>
+  db.insert(charges).select(
+    sql`select null, ${c.bookingId}, ${c.bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
+      ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null, null, null where ${when}`,
+  );
+
+// ---------------------------------------------------------------- writing
 
 /** Puts something on a bill. False if the bill is locked, or a discount is more than its total. */
 export async function addCharge(db: Db, c: NewCharge, now = new Date()): Promise<boolean> {
   const [added] = await db.batch([
-    db
-      .insert(charges)
-      .select(
-        sql`select null, ${c.bookingId}, ${c.bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-          ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null, null, null
-          where ${running(c.bookingId)} and ${isUnlocked(c.bookingId, c.bill)}
-          and ${billTotal(c.bookingId, c.bill)} + ${c.cents} >= 0`,
-      )
-      .returning({ id: charges.id }),
+    chargeRow(
+      db,
+      c,
+      sql`${running(c.bookingId)} and ${isUnlocked(c.bookingId, c.bill)}
+        and ${billTotal(c.bookingId, c.bill)} + ${c.cents} >= 0`,
+      now,
+    ).returning({ id: charges.id }),
     addUp(db, c.bookingId),
   ]);
   return added.length > 0;

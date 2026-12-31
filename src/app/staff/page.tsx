@@ -35,6 +35,7 @@ const EMAILS = {
   after: "Email after the stay to",
   cancelled: "Cancellation to",
   "cancelled-us": "Cancellation notice to",
+  balance: "The reminder to pay the rest, to",
 };
 
 export default async function BookingsPage() {

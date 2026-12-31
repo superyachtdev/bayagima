@@ -18,7 +18,7 @@ import { nameOf } from "./bookings";
 import { addDays, nightsBetween, type Day } from "./dates";
 import { HOTEL } from "./hotel";
 import type { HotelSettings } from "./hotel-settings";
-import { money } from "./rates";
+import { money, sumOf } from "./rates";
 import { openTables, openVillaTabs, titleOf } from "./tables";
 import { taxesInside, type TaxParts } from "./taxes";
 
@@ -305,11 +305,12 @@ export async function compareWithStripe(
   }
 
   return touched.flatMap((id) => {
-    const mine = known.find((k) => k.id === id);
-    const booking = mine ?? named.find((n) => n.bookingId === bookingOf.get(id));
+    // One payment can be for several rooms.
+    const mine = known.filter((k) => k.id === id);
+    const booking = mine[0] ?? named.find((n) => n.bookingId === bookingOf.get(id));
     if (!booking) return [];
     const { bookingId, reference } = booking;
-    const [oursCents, stripeCents] = [mine?.cents ?? 0, left.get(id) ?? 0];
+    const [oursCents, stripeCents] = [sumOf(mine), left.get(id) ?? 0];
     return oursCents === stripeCents ? [] : [{ bookingId, reference, oursCents, stripeCents }];
   });
 }

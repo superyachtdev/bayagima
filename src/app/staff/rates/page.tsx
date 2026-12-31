@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { markRate, saveRates, saveSeason, saveTerms } from "../actions";
 import { requireStaff } from "../session";
+import { saveExtraGuests } from "./options/actions";
 import { Bar } from "@/components/staff/bar";
-import { Head, Tabs } from "@/components/staff/head";
+import { Head } from "@/components/staff/head";
 import { MaybeLink } from "@/components/staff/maybe-link";
 import { MonthDay } from "@/components/staff/month-day";
 import { RateCalendar } from "@/components/staff/rate-calendar";
+import { RateTabs } from "@/components/staff/rate-tabs";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
@@ -17,6 +19,8 @@ import { readRoomType, readRoomTypes } from "@/lib/rate-store";
 export const metadata: Metadata = { title: "Rates" };
 
 const plain = (cents: number) => (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2);
+
+const ordinal = (n: number) => (n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
 
 /** The villa's rates, or one hotel room type's with `?room=`. `?room=hotel` is the first of them. */
 export default async function RatesPage({ searchParams }: PageProps<"/staff/rates">) {
@@ -46,14 +50,7 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
           about={`Changes show on the website straight away. Bookings already made keep their price.${isVilla ? " Prices on Airbnb are separate, so change those there." : ""}`}
         />
         {!isVilla && (
-          <Tabs
-            label="Room types"
-            tabs={hotel.map((type) => ({
-              href: `/staff/rates?room=${type.room.id}`,
-              name: type.room.name,
-              here: type.room.id === room.id,
-            }))}
-          />
+          <RateTabs types={hotel.map((type) => type.room)} here={room.id} />
         )}
 
         <section className="card">
@@ -189,6 +186,47 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
               </MaybeLink>
               .
             </p>
+          )}
+          {!isVilla && (
+            <details className="fold">
+              <summary>
+                Extra guests
+                {room.includedGuests > 0 && `, from the ${ordinal(room.includedGuests + 1)} on`}
+              </summary>
+              <ResultForm key={`guests-${room.id}`} action={saveExtraGuests} className="row">
+                {thisRoom}
+                <label>
+                  The price covers this many guests. 0 is everyone the room sleeps
+                  <input
+                    name="includedGuests"
+                    type="number"
+                    min={0}
+                    max={12}
+                    required
+                    defaultValue={room.includedGuests}
+                  />
+                </label>
+                <label>
+                  Each adult above that, per night ({currency})
+                  <input
+                    name="extraAdultCents"
+                    inputMode="decimal"
+                    required
+                    defaultValue={plain(room.extraAdultCents)}
+                  />
+                </label>
+                <label>
+                  Each child above that, per night ({currency})
+                  <input
+                    name="extraChildCents"
+                    inputMode="decimal"
+                    required
+                    defaultValue={plain(room.extraChildCents)}
+                  />
+                </label>
+                <button className="plain">Save</button>
+              </ResultForm>
+            </details>
           )}
         </section>
 

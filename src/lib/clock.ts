@@ -7,7 +7,9 @@ import { emailSettings } from "./email";
 import { forgetPassports } from "./front-desk";
 import { linkGuests } from "./guests";
 import { readSettings, saveSettings } from "./hotel-settings";
+import { settleOldLater } from "./later-payments";
 import { sendNews } from "./news";
+import { getStripe } from "./stripe";
 
 /** Lets Cloudflare's timer in, and nobody else. `worker.mjs` makes up the key. */
 export const isFromTimer = (request: Request): boolean => {
@@ -29,8 +31,10 @@ export async function runClock(db: Db, openAt: string | null, now = new Date()):
   if (openAt && openAt !== settings.url) await saveSettings(db, { url: openAt });
 
   const email = emailSettings();
+  const stripe = getStripe();
   const steps: [string, () => Promise<unknown>][] = [
     ["link guests", () => linkGuests(db)],
+    ["settle later payments", async () => stripe && settleOldLater({ db, stripe }, now)],
     ["forget passports", () => forgetPassports(db, settings.keepPassportDays, todayInSriLanka(now))],
   ];
   if (email && url) {

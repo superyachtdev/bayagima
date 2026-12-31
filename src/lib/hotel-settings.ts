@@ -36,6 +36,14 @@ export const HotelSettings = z.object({
   rateTriedAt: z.number().default(0),
   /** Days after check-out until passport details are deleted. 0 keeps them. */
   keepPassportDays: z.number().int().min(0).max(3650).default(0),
+  /** What guests pay to book, in percent. 0 or 100 is everything. */
+  depositPercent: z.number().int().min(0).max(100).default(0),
+  /** The rest is due this many days before they arrive. 0 is at the hotel. */
+  balanceDays: z.number().int().min(0).max(120).default(0),
+  /** The most rooms in one booking on the website. */
+  mostRooms: z.number().int().min(1).max(5).default(1),
+  /** Guests can fill in who is coming before they arrive, from this many days ahead. 0 is off. */
+  checkInDays: z.number().int().min(0).max(60).default(0),
   /** The emails around a stay. Off until a manager has read the words and turned them on. */
   mailBefore: z.boolean().default(false),
   beforeDays: z.number().int().min(1).max(14).default(3),
@@ -62,6 +70,11 @@ export const HotelSettings = z.object({
   outagePerson: z.string().max(120).default(""),
 });
 export type HotelSettings = z.infer<typeof HotelSettings>;
+
+export const depositRule = (s: Pick<HotelSettings, "depositPercent" | "balanceDays">) =>
+  s.depositPercent > 0 && s.depositPercent < 100
+    ? { percent: s.depositPercent, balanceDays: s.balanceDays }
+    : null;
 
 export async function readSettings(db: Db): Promise<HotelSettings> {
   const [row] = await db.select().from(hotelSettings).where(eq(hotelSettings.id, HOTEL));

@@ -14,23 +14,26 @@ type Props = {
   /** Nights with no room left. */
   full: Block[];
   maxGuests: number;
+  /** The most rooms in one booking. With 1, guests are not asked. */
+  mostRooms: number;
   /** What the address says already. */
-  chosen: { arrive: Day | null; leave: Day | null; adults: number; childCount: number };
+  chosen: { arrive: Day | null; leave: Day | null; adults: number; childCount: number; rooms: number };
   /** An offer code from the address or typed before, whether it is good or not. */
   code: string;
 };
 
 /** The dates and the number of guests. They go in the address, and the page then shows the rooms. */
-export function HotelDates({ today, firstArrival, full, maxGuests, chosen, code }: Props) {
+export function HotelDates({ today, firstArrival, full, maxGuests, mostRooms, chosen, code }: Props) {
   const router = useRouter();
   const [pending, startLoading] = useTransition();
   const [arrive, setArrive] = useState(chosen.arrive);
   const [leave, setLeave] = useState(chosen.leave);
   const [adults, setAdults] = useState(chosen.adults);
   const [childCount, setChildCount] = useState(chosen.childCount);
+  const [rooms, setRooms] = useState(chosen.rooms);
   const [offer, setOffer] = useState(code);
   const slip = useRef<HTMLElement>(null);
-  const isFull = adults + childCount >= maxGuests;
+  const isFull = adults + childCount >= maxGuests * rooms;
   const long = (day: Day) => formatDay(day, { weekday: "long", day: "numeric", month: "long" });
 
   const showRooms = () => {
@@ -39,6 +42,7 @@ export function HotelDates({ today, firstArrival, full, maxGuests, chosen, code 
       leave: leave!,
       adults: String(adults),
       children: String(childCount),
+      ...(rooms > 1 && { rooms: String(rooms) }),
       ...(offer.trim() && { offer: offer.trim() }),
     });
     startLoading(() => router.push(`/reserve/hotel?${query}`, { scroll: false }));
@@ -76,7 +80,22 @@ export function HotelDates({ today, firstArrival, full, maxGuests, chosen, code 
           <p className="slip__say" aria-live="polite">
             {summary}
           </p>
-          <Counter name="Adults" value={adults} min={1} full={isFull} onChange={setAdults} />
+          {mostRooms > 1 && (
+            <Counter
+              name="Rooms"
+              value={rooms}
+              min={1}
+              full={rooms >= mostRooms}
+              onChange={(count) => {
+                setRooms(count);
+                // Every room needs an adult, and fewer rooms sleep fewer guests.
+                const most = Math.min(Math.max(adults, count), maxGuests * count);
+                setAdults(most);
+                setChildCount(Math.min(childCount, maxGuests * count - most));
+              }}
+            />
+          )}
+          <Counter name="Adults" value={adults} min={rooms} full={isFull} onChange={setAdults} />
           <Counter
             name="Children"
             value={childCount}

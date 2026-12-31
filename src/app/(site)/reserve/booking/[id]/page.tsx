@@ -1,22 +1,27 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { cancelStay, chooseOtherDates, tellUs } from "../../actions";
+import { notFound, redirect } from "next/navigation";
+import { Fragment } from "react";
+import { cancelStay, chooseOtherDates, payRest, tellUs } from "../../actions";
 import { CancelButton } from "@/components/cancel-button";
+import { GuestCheckIn } from "@/components/guest-check-in";
 import { PayForm } from "@/components/pay-form";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
 import { sendBookingEmails } from "@/lib/booking-emails";
-import { describePrice, describeStay, nameOf, readBooking, readClientSecret, settle } from "@/lib/bookings";
+import { describeStay, firstPayment, nameOf, readBooking, readClientSecret, readGroup, settle } from "@/lib/bookings";
 import { cancelUntil, lastDayToCancel, longDay } from "@/lib/cancel-days";
-import { todayInSriLanka } from "@/lib/dates";
-import { canCancel, readRefund } from "@/lib/guest-cancel";
+import { nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { readPeople } from "@/lib/front-desk";
+import { canCancelAll, readRefund } from "@/lib/guest-cancel";
+import { readSettings } from "@/lib/hotel-settings";
+import { readLater, readShares, settleLater } from "@/lib/later-payments";
 import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
-import { money } from "@/lib/rates";
+import { money, sumOf } from "@/lib/rates";
 import { readRefundState } from "@/lib/refunds";
 import { inTestMode, publishableKey } from "@/lib/stripe";
 import pool from "@/photos/pool-and-house-wide.webp";
@@ -41,11 +46,13 @@ export default async function BookingPage({
   searchParams,
 }: PageProps<"/reserve/booking/[id]">) {
   const { id } = await params;
-  const { cancel } = await searchParams;
+  const { cancel, pay, saved } = await searchParams;
   const db = getDb();
   let booking = await readBooking(db, id);
   // A room we closed ourselves is not a booking.
   if (!booking || ["closed", "walk-in"].includes(booking.status)) notFound();
+  // Rooms that were booked together share the page of the first one.
+  if (booking.groupId && booking.groupId !== id) redirect(`/reserve/booking/${booking.groupId}`);
 
   const services = getServices();
   if (booking.status === "held" && services) {
@@ -58,6 +65,18 @@ export default async function BookingPage({
     }
   }
 
+  // The rest after a deposit, or a stay that staff booked and the guest pays here.
+  let later = typeof pay === "string" ? await readLater(db, pay, id) : null;
+  if (later?.status === "open" && services) {
+    try {
+      await settleLater(services, later.id);
+      later = await readLater(db, later.id, id);
+      booking = (await readBooking(db, id)) ?? booking;
+    } catch (error) {
+      console.error("Could not settle a later payment:", nameOf(error));
+    }
+  }
+
   if (booking.status === "confirmed" || booking.status === "cancelled") await sendBookingEmails(db);
 
   let card: { publishableKey: string; clientSecret: string } | null = null;
@@ -67,33 +86,113 @@ export default async function BookingPage({
     card = clientSecret ? { publishableKey: key, clientSecret } : null;
   }
 
+  const laterSecret =
+    later?.status === "open" && services && key
+      ? await readClientSecret(services, later).catch(() => null)
+      : null;
+
   const stay = describeStay(booking);
-  const total = describePrice(booking);
+  const group = await readGroup(db, id);
   const isVilla = booking.roomTypeId === VILLA;
   const { room } = await readRoomType(db, booking.roomTypeId);
-  const owed = booking.totalCents - booking.paidCents;
+  const rooms = await Promise.all(
+    // Of rooms booked together, one can be called off at the desk while the others stand.
+    group
+      .filter((b) => b.id === id || b.status === booking.status)
+      .map(async (b) => ({
+        ...b,
+        roomName: b.id === id ? room.name : (await readRoomType(db, b.roomTypeId)).room.name,
+      })),
+  );
+  const standing = group.filter((b) => b.status === booking.status);
+  const say = (cents: number) => money(cents, booking.currency);
+  const sum = (of: (b: (typeof rooms)[number]) => number) =>
+    rooms.reduce((all, b) => all + of(b), 0);
+  const names = rooms.map((r) => r.roomName).join(" and ");
+  const guests = sum((b) => b.adults + b.children);
+  const price = sum((b) => b.totalCents + sumOf(b.chosenExtras));
+  const toPayNow = sum(firstPayment);
+  const paid = sum((b) => b.paidCents);
+  const refunded = sum((b) => b.refundedCents);
+  // Orders and extras of the stay are settled at the desk, unless there is something left before it.
+  const owed =
+    booking.status === "confirmed" && !isVilla ? sumOf(await readShares(db, standing)) : 0;
   const isComing = booking.status === "confirmed" && !isVilla && !booking.arrivedAt;
   const news = isComing ? await readNews(db, booking.email) : null;
   const getsNews = !!news?.agreedAt && !news.stoppedAt;
-  const cancelling = canCancel(booking);
+  const settings = isComing ? await readSettings(db) : null;
+  const checksIn =
+    settings !== null &&
+    settings.checkInDays > 0 &&
+    nightsBetween(todayInSriLanka(), booking.startsOn) <= settings.checkInDays;
+  const people = checksIn
+    ? await Promise.all(
+        rooms
+          .filter((b) => !b.arrivedAt)
+          .map(async (b) => ({
+            id: b.id,
+            room: b.roomName,
+            guests: b.adults + b.children,
+            // Only the names go back to the page. Whoever has the link should not see passports.
+            known: (await readPeople(db, b.id)).map((p) => p.name),
+          })),
+      )
+    : [];
+  const cancelling = booking.status === "confirmed" ? canCancelAll(group) : "no";
   const wantsToCancel = cancelling === "yes" && typeof cancel === "string";
   // Opening the page only shows the refund. Mail programs open links too.
   const refund =
     wantsToCancel && services
-      ? await readRefund(services.stripe, booking).catch((error) => {
+      ? await readRefund(services, group).catch((error) => {
           console.error("Could not read a fee:", nameOf(error));
           return null;
         })
       : null;
   const refundState =
     booking.status === "cancelled" && services
-      ? await readRefundState(services.stripe, booking).catch(() => null)
+      ? await readRefundState(services, booking).catch(() => null)
       : null;
   const chooseAgain = (
     <Link href={isVilla ? "/reserve" : "/reserve/hotel"} className="go">
       Choose other dates
     </Link>
   );
+
+  if (later && laterSecret && key) {
+    return (
+      <main className="res in booked">
+        <div className="pay__top">
+          <h1>Pay for your stay</h1>
+        </div>
+        <div className="pay">
+          <section aria-label="Payment" className="pay__card">
+            <h2>Payment</h2>
+            <PayForm publishableKey={key} clientSecret={laterSecret} />
+            {inTestMode() && <p className="note">Test mode: no real money is taken.</p>}
+          </section>
+          <section aria-label="Your stay" className="pay__stay">
+            <h2>{names}</h2>
+            <p>
+              {stay}. Booked for {booking.name}, reference {booking.reference}.
+            </p>
+            <dl>
+              <div>
+                <dt>Paid so far</dt>
+                <dd>{say(paid)}</dd>
+              </div>
+              <div className="pay__total">
+                <dt>To pay now</dt>
+                <dd>{say(later.cents)}</dd>
+              </div>
+            </dl>
+            <Link href="?" className="ln">
+              Back to my booking
+            </Link>
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="res in booked">
@@ -102,14 +201,28 @@ export default async function BookingPage({
           <h1>Your stay is booked</h1>
           <p>
             Thank you, {booking.name}.{" "}
-            {isVilla ? `The villa is yours from ${stay}.` : `Your ${room.name} is booked from ${stay}.`}
+            {isVilla ? `The villa is yours from ${stay}.` : `Your ${names} ${rooms.length > 1 ? "are" : "is"} booked from ${stay}.`}
             {booking.stripePayment && ` Stripe will email your receipt to ${booking.email}.`}
           </p>
           <dl>
             <Fact name="Booking reference">{booking.reference}</Fact>
-            {!isVilla && <Fact name="Guests">{booking.adults + booking.children}</Fact>}
-            <Fact name="Paid">{money(booking.paidCents, booking.currency)}</Fact>
-            {owed > 0 && <Fact name="Still to pay">{money(owed, booking.currency)}</Fact>}
+            {!isVilla && <Fact name="Guests">{guests}</Fact>}
+            {booking.planName && <Fact name="Rate">{booking.planName}</Fact>}
+            {rooms.some((b) => b.chosenExtras.length > 0) && (
+              <Fact name="Added to your stay">
+                {rooms.flatMap((b) => b.chosenExtras.map((e) => e.what)).join(", ")}
+              </Fact>
+            )}
+            <Fact name="Paid">{say(paid)}</Fact>
+            {owed > 0 && (
+              <Fact name="Still to pay">
+                {say(owed)}
+                {!booking.arrivedAt &&
+                  (booking.balanceOn
+                    ? `. Please pay it by ${longDay(booking.balanceOn)}`
+                    : ". You can also pay it at the hotel")}
+              </Fact>
+            )}
             {isVilla && <Fact name="Address">{site.address}</Fact>}
             {booking.terms && <Fact name="Cancellation">{booking.terms}</Fact>}
           </dl>
@@ -118,6 +231,20 @@ export default async function BookingPage({
             <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>{" "}
             or call {site.phone.label}. Please keep the link to this page.
           </p>
+          {later?.status === "paid" && <p role="status">Thank you. We have your payment.</p>}
+          {later?.status === "ended" && (
+            <p role="alert">That payment didn’t go through, so nothing was charged. Please try again.</p>
+          )}
+          {pay === "failed" && (
+            <p role="alert">We can’t show the card form right now. Please try again soon.</p>
+          )}
+          {owed >= 50 && services && key && (
+            <form action={payRest}>
+              <input type="hidden" name="id" value={id} />
+              <button className="go">Pay {say(owed)} by card</button>
+            </form>
+          )}
+          {people.length > 0 && <GuestCheckIn id={id} rooms={people} saved={saved === "1"} />}
           {cancelling !== "no" && (
             <section id="cancel" className="booked__cancel">
               <h2>Cancel this booking</h2>
@@ -150,7 +277,7 @@ export default async function BookingPage({
                   {refund ? (
                     <>
                       <dl>
-                        <Fact name="You paid">{money(booking.paidCents, booking.currency)}</Fact>
+                        <Fact name="You paid">{say(paid)}</Fact>
                         <Fact name="Card payment fee">
                           {money(refund.feeCents, booking.currency)}, which Stripe charged us and does
                           not give back
@@ -226,23 +353,48 @@ export default async function BookingPage({
               {inTestMode() && <p className="note">Test mode: no real money is taken.</p>}
             </section>
             <section aria-label="Your stay" className="pay__stay">
-              <h2>{isVilla ? "The Villa" : room.name}</h2>
+              <h2>{isVilla ? "The Villa" : names}</h2>
               <p>
                 {stay}
-                {!isVilla && `, ${booking.adults + booking.children} ${booking.adults + booking.children === 1 ? "guest" : "guests"}`}
+                {!isVilla && `, ${guests} ${guests === 1 ? "guest" : "guests"}`}
                 . Booked for {booking.name}.
               </p>
               <dl>
-                {booking.priceLines.map((line) => (
-                  <div key={line.what}>
-                    <dt>{line.what}</dt>
-                    <dd>{money(line.cents, booking.currency)}</dd>
-                  </div>
+                {rooms.map((b) => (
+                  <Fragment key={b.id}>
+                    {(rooms.length > 1 || b.planName) && (
+                      <div>
+                        <dt>
+                          <b>{[rooms.length > 1 && b.roomName, b.planName].filter(Boolean).join(", ")}</b>
+                        </dt>
+                      </div>
+                    )}
+                    {[...b.priceLines, ...b.chosenExtras].map((line) => (
+                      <div key={line.what}>
+                        <dt>{line.what}</dt>
+                        <dd>{say(line.cents)}</dd>
+                      </div>
+                    ))}
+                  </Fragment>
                 ))}
+                {toPayNow < price && (
+                  <div>
+                    <dt>Total</dt>
+                    <dd>{say(price)}</dd>
+                  </div>
+                )}
                 <div className="pay__total">
-                  <dt>Total to pay now</dt>
-                  <dd>{total}</dd>
+                  <dt>{toPayNow < price ? "Deposit to pay now" : "Total to pay now"}</dt>
+                  <dd>{say(toPayNow)}</dd>
                 </div>
+                {toPayNow < price && (
+                  <div>
+                    <dt>
+                      The rest, {booking.balanceOn ? `by ${longDay(booking.balanceOn)}` : "at the hotel"}
+                    </dt>
+                    <dd>{say(price - toPayNow)}</dd>
+                  </div>
+                )}
               </dl>
               {booking.terms && <p className="pay__terms">{booking.terms}</p>}
               {booking.cancelDays !== null && (
@@ -288,16 +440,14 @@ export default async function BookingPage({
           <h1>This booking was cancelled</h1>
           <p>
             Your stay from {stay} was cancelled.
-            {booking.refundedCents > 0 &&
-              refundState !== "failed" &&
-              ` Your refund is ${money(booking.refundedCents, booking.currency)}.`}
+            {refunded > 0 && refundState !== "failed" && ` Your refund is ${say(refunded)}.`}
             {refundState === "sent" && " We have sent it to your card. Banks can take a week or two to show it."}
             {refundState === "waiting" &&
               " Stripe, our payment company, is still processing it. This page tells you when it has been sent."}
           </p>
           {refundState === "failed" && (
             <p role="alert">
-              Your refund of {money(booking.refundedCents, booking.currency)} did not go through.
+              Your refund of {say(refunded)} did not go through.
               Please email <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>{" "}
               or call {site.phone.label}, so that we can pay you in another way.
             </p>

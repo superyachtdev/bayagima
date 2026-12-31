@@ -13,8 +13,9 @@ import { readGuest } from "@/lib/guests";
 import { freeUnitsByType, HOTEL, readHotel } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
 import { getStripe } from "@/lib/stripe";
-import { readRoomTypes } from "@/lib/rate-store";
-import { quote } from "@/lib/rates";
+import { readPlans, readRoomTypes } from "@/lib/rate-store";
+import { money, quote } from "@/lib/rates";
+import { emailSettings } from "@/lib/email";
 import { both } from "@/lib/rupees";
 
 export const metadata: Metadata = { title: "New booking" };
@@ -113,11 +114,13 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
   const sameDay = arrive === leave;
   const until = sameDay ? addDays(arrive, 1) : leave;
   const db = getDb();
-  const [{ types }, rates, { rupees }] = await Promise.all([
+  const [{ types }, rates, { rupees }, plans] = await Promise.all([
     readHotel(db),
     readRoomTypes(db, HOTEL),
     readSettings(db),
+    readPlans(db),
   ]);
+  const extraGuests = rates.some((r) => r.rates.extraGuests);
   const free = await freeUnitsByType(
     db,
     types.map((type) => type.id),
@@ -175,6 +178,30 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
             <input name="children" type="number" min={0} max={12} required defaultValue={0} />
           </label>
         </div>
+        {extraGuests && (
+          <p>Guests above the number that a price covers are added to it when you save.</p>
+        )}
+        {plans.length > 0 && (
+          <div className="row">
+            <label>
+              Rate
+              <select name="plan" defaultValue="">
+                <option value="">Standard</option>
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {[
+                      p.name,
+                      p.percentOff > 0 && `${p.percentOff}% off`,
+                      p.guestCents > 0 && `${money(p.guestCents, "usd")} more per guest and night`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         <div className="row">
           <label>
             Full name
@@ -210,6 +237,12 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
             </label>
           )}
         </div>
+        {emailSettings() && (
+          <label className="tick">
+            <input type="checkbox" name="confirm" defaultChecked />
+            Email the guest a confirmation, if there is an email address
+          </label>
+        )}
         <button>Add the booking</button>
       </ResultForm>
     </section>

@@ -4,9 +4,10 @@ import { getDb, type Db } from "@/db";
 import { VILLA } from "./availability";
 import { nameOf, releaseOldHolds, type Services } from "./bookings";
 import { fullNights, HOTEL, readHotel, type Hotel } from "./hotel";
-import { readRoomType, readRoomTypes, type RoomType } from "./rate-store";
+import { depositRule, readSettings } from "./hotel-settings";
+import { readOnlineExtras, readPlans, readRoomType, readRoomTypes, type RoomType } from "./rate-store";
 import type { Block, Day } from "./dates";
-import type { Rates } from "./rates";
+import type { DepositRule, OnlineExtra, Plan, Rates } from "./rates";
 import { getStripe, inTestMode, publishableKey } from "./stripe";
 
 /** What a guest needs to book here. */
@@ -62,6 +63,11 @@ export type HotelOffer = {
   /** Nights with no room left at all. */
   full: Block[];
   types: { room: RoomType; offer: Offer }[];
+  /** All of this is empty or off until the hotel sets it up. */
+  plans: Plan[];
+  extras: OnlineExtra[];
+  deposit: DepositRule | null;
+  mostRooms: number;
 };
 
 /** Null until the hotel can be booked here. Guests can then only leave their email. */
@@ -73,7 +79,13 @@ export const getHotelOffer = cache(async (today: Day): Promise<HotelOffer | null
     const hotel = await readHotel(db);
     if (whatHotelIsMissing(hotel).length > 0 || !hotel.opensOn) return null;
     await releaseOldHolds(services);
-    const onSale = (await readRoomTypes(db, HOTEL)).filter(({ room }) => room.bookable && room.terms);
+    const [types, plans, extras, settings] = await Promise.all([
+      readRoomTypes(db, HOTEL),
+      readPlans(db),
+      readOnlineExtras(db),
+      readSettings(db),
+    ]);
+    const onSale = types.filter(({ room }) => room.bookable && room.terms);
     return {
       opensOn: hotel.opensOn,
       full: await fullNights(
@@ -85,6 +97,10 @@ export const getHotelOffer = cache(async (today: Day): Promise<HotelOffer | null
         room,
         offer: { rates, terms: room.terms, testMode: inTestMode() },
       })),
+      plans,
+      extras,
+      deposit: depositRule(settings),
+      mostRooms: settings.mostRooms,
     };
   } catch (error) {
     console.error("Hotel booking is unavailable:", nameOf(error));

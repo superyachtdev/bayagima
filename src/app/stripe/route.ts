@@ -1,5 +1,6 @@
 import { sendBookingEmails } from "@/lib/booking-emails";
 import { nameOf, readBooking, settle } from "@/lib/bookings";
+import { settleLater } from "@/lib/later-payments";
 import { getServices } from "@/lib/offer";
 import { readStripeEvent } from "@/lib/stripe";
 
@@ -24,7 +25,9 @@ export async function POST(request: Request) {
   const { metadata } = event.data.object as { metadata?: Record<string, string> | null };
   const id = metadata?.booking;
   try {
-    if (id && (await readBooking(services.db, id))) {
+    if (metadata?.later) {
+      await settleLater(services, metadata.later);
+    } else if (id && (await readBooking(services.db, id))) {
       await settle(services, id);
       await sendBookingEmails(services.db);
     }

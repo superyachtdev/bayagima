@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <main className="res in legal">
       <h1>Privacy policy</h1>
-      <p>Last updated 30 December 2026.</p>
+      <p>Last updated 31 December 2026.</p>
       <p>
         This is what we know about you when you use this website, book with us or stay with us, and
         what we do with it. We don’t sell your details, and there are no ads or visitor tracking of
@@ -24,7 +24,7 @@ export default function PrivacyPage() {
         <li>
           <strong>When you book:</strong> your name, email, phone number, dates, price and anything
           you write in the note. For the hotel, also how many guests are coming and when you expect
-          to arrive. We need these for your booking, and can’t take one without your name, email
+          to arrive, and any extras you add. We need these for your booking, and can’t take one without your name, email
           and phone number.
         </li>
         <li>
@@ -33,7 +33,7 @@ export default function PrivacyPage() {
           through.
         </li>
         <li>
-          <strong>When you check in at the hotel:</strong> the name, nationality, passport number,
+          <strong>When you check in at the hotel, or online before you come:</strong> the name, nationality, passport number,
           date of birth and home address of the people staying, for the guest records that hotels
           keep for the authorities.
         </li>

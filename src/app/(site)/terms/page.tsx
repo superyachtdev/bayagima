@@ -18,7 +18,7 @@ export default function TermsPage() {
   return (
     <main className="res in legal">
       <h1>Booking terms</h1>
-      <p>Last updated 30 December 2026.</p>
+      <p>Last updated 31 December 2026.</p>
       <p>
         These terms are for stays you book on this website, at the villa or at the hotel. If you
         book the villa on{" "}
@@ -53,7 +53,11 @@ export default function TermsPage() {
           Prices are in US dollars. You see the full price before you pay, with the staff service
           fee and any cleaning fee on their own lines.
         </li>
-        <li>You pay the full amount by card when you book. Stripe handles the payment.</li>
+        <li>
+          You pay by card when you book, and Stripe handles the payment. For the villa you pay the
+          full amount. The hotel may ask for a deposit. You then see before you pay how much it is,
+          and when the rest is due.
+        </li>
         <li>
           Your bank may add its own fee or exchange rate, which we don’t control and can’t refund.
         </li>

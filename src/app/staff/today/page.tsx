@@ -156,6 +156,13 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
         </div>
 
         <Alert title="Should have checked out" stays={overdue} />
+        <Alert
+          title="Has not paid the rest"
+          stays={owing.filter(
+            ({ booking: b }) =>
+              !b.arrivedAt && owedOf(b) > 0 && b.balanceOn !== null && b.balanceOn < day,
+          )}
+        />
         <Alert title="Has not arrived yet" stays={missing} />
 
         <div className="cols">
