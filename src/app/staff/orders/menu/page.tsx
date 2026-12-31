@@ -18,6 +18,7 @@ import { readMenu, type MenuItem } from "@/lib/orders";
 import { readPortions, type Place } from "@/lib/stock";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
+import { isFirst, localMoney } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Menu" };
 
@@ -43,7 +44,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/staff/order
     <>
       <Bar who={who} here="/staff/orders" />
       <main>
-        <Head title="Menu" about="What guests can order. The hotel and the villa each have their own.">
+        <Head title="Menu" about={`What guests can order.${isFirst() ? " The hotel and the villa each have their own." : ""}`}>
           {who.can.includes(`${place}-stock`) && (
             <Link href={`/staff/stock/${place}/recipes`} className="as-button plain">
               Recipes
@@ -58,13 +59,15 @@ export default async function MenuPage({ searchParams }: PageProps<"/staff/order
             Back to the orders
           </Link>
         </Head>
-        <Tabs
-          label="Which menu"
-          tabs={[
-            { href: "/staff/orders/menu", name: "Hotel", here: place === "hotel" },
-            { href: "/staff/orders/menu?menu=villa", name: "Villa", here: place === "villa" },
-          ]}
-        />
+        {isFirst() && (
+          <Tabs
+            label="Which menu"
+            tabs={[
+              { href: "/staff/orders/menu", name: "Hotel", here: place === "hotel" },
+              { href: "/staff/orders/menu?menu=villa", name: "Villa", here: place === "villa" },
+            ]}
+          />
+        )}
         {!rate && <NoRate />}
         {mayChange && (
           <section className="card">
@@ -182,7 +185,7 @@ function ItemForm({ place, item }: { place: Place; item?: MenuItem }) {
         />
       </label>
       <label>
-        Price in rupees, taxes included
+        Price in {localMoney()}, taxes included
         <input
           name="lkr"
           inputMode="decimal"

@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { leave } from "@/app/staff/actions";
 import { EasyBar } from "@/components/simple/easy";
+import { Brand, Places } from "./brand";
 import { Icon } from "./icon";
 import { MENU } from "./menu";
+import { SamePlace } from "./same-place";
 import { SaveDeskList } from "./save-desk-list";
 import { OWNER_ID, type StaffMember } from "@/lib/staff";
+import { place } from "@/lib/place";
 
 /** The menu on the left, the line at the top, and on a phone the buttons at the bottom. */
 export function Bar({ who, here }: { who: StaffMember; here: string }) {
@@ -31,10 +34,13 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
 
   return (
     <>
+      <SamePlace slot={place().slot} />
       {seesDesk && <SaveDeskList />}
       {/* On a phone this is a popover. The key closes it when another page opens. */}
       <nav key={here} id="menu" popover="auto" className="side" aria-label="Backend">
-        <b className="side__name">Bayagima</b>
+        <div className="side__name">
+          <Brand who={who} />
+        </div>
         {groups.map((group) => (
           <div key={group.name}>
             <small>{group.name}</small>
@@ -54,7 +60,9 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
       </nav>
 
       <header className="topline">
-        <b className="topline__name">Bayagima</b>
+        <div className="topline__name">
+          <Brand who={who} />
+        </div>
         {seesDesk && (
           <form action="/staff/bookings" role="search" className="seek">
             <Icon name="search" />
@@ -86,6 +94,8 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
           </button>
         </form>
       </header>
+
+      <Places who={who} />
 
       <nav className="thumb" aria-label="Main pages">
         {all.slice(0, all.length > 5 ? 4 : 5).map(link)}

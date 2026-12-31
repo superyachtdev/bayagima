@@ -10,6 +10,7 @@ import { readHotel, type Hotel } from "@/lib/hotel";
 import { whatHotelIsMissing } from "@/lib/offer";
 import { money } from "@/lib/rates";
 import { inTestMode } from "@/lib/stripe";
+import { isFirst } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Rooms" };
 
@@ -24,7 +25,7 @@ export default async function RoomsPage() {
       <Bar who={who} here="/staff/rooms" />
       <main>
         <Head title="Rooms" about={`${count} rooms of ${hotel.types.length} types`} />
-        {missing.length > 0 ? (
+        {!isFirst() ? null : missing.length > 0 ? (
           <div className="bad">
             <p>Guests can’t book the hotel on the website yet. Still to do:</p>
             <ul>
@@ -40,16 +41,18 @@ export default async function RoomsPage() {
           </p>
         )}
 
-        <section className="card">
-          <h2>Opening date</h2>
-          <ResultForm action={saveOpening} className="row">
-            <label>
-              The first night guests can book on the website
-              <input name="opensOn" type="date" defaultValue={hotel.opensOn ?? ""} />
-            </label>
-            <button>Save</button>
-          </ResultForm>
-        </section>
+        {isFirst() && (
+          <section className="card">
+            <h2>Opening date</h2>
+            <ResultForm action={saveOpening} className="row">
+              <label>
+                The first night guests can book on the website
+                <input name="opensOn" type="date" defaultValue={hotel.opensOn ?? ""} />
+              </label>
+              <button>Save</button>
+            </ResultForm>
+          </section>
+        )}
 
         {hotel.types.map((type) => (
           <article key={type.id}>

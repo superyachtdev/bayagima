@@ -18,6 +18,7 @@ import { readHotel } from "@/lib/hotel";
 import { money, sumOf } from "@/lib/rates";
 import { isUnnamed, readRoomGroup } from "@/lib/room-groups";
 import { siteUrl } from "@/lib/site-url";
+import { isFirst } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Group" };
 
@@ -162,7 +163,7 @@ export default async function RoomGroupPage({ params }: PageProps<"/staff/bookin
             </ResultForm>
           </section>
           <div>
-            {shared.length > 0 && (
+            {shared.length > 0 && isFirst() && (
               <section className="card">
                 <h2>Organiser’s page</h2>
                 <p>

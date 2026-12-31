@@ -8,12 +8,13 @@ import {
   type HostListing,
   type HostSettings,
 } from "@/lib/host-tools";
+import { place } from "@/lib/place";
 
 type Feed = typeof calendarFeeds.$inferSelect;
 
 export const when = (time: Date) =>
   time.toLocaleString("en-GB", {
-    timeZone: "Asia/Colombo",
+    timeZone: place().timeZone,
     dateStyle: "medium",
     timeStyle: "short",
   });

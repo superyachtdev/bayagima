@@ -38,6 +38,7 @@ import {
   readTable,
   titleOf,
 } from "@/lib/tables";
+import { isFirst, place as propertyNow } from "@/lib/place";
 
 /** Food and drink orders, and the menu. */
 
@@ -63,6 +64,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please choose the room or the table.");
   const { order, id, tab, table, villa, place, note, late } = input.data;
+  if (villa && !isFirst()) return no("Only the first property has a villa.");
   if (!id && !tab && !table && !villa) return no("Please enter the table number.");
   const db = getDb();
   const old = tab ? await readTable(db, tab) : null;
@@ -128,7 +130,9 @@ async function tablePayer(db: Db, to: ForTable): Promise<Payer | string> {
     const running = villa === "on" && (await openVillaTabs(db)).findLast((t) => !hasEnded(t));
     if (running) bill = running.id;
     else await openVillaTab(db, order);
-  } else if (!tab) await openTable(db, order, table);
+  } else if (!tab && !(await openTable(db, order, table))) {
+    return "Please add a room type under Rooms first. The bills of outside guests need one.";
+  }
   const found = await readTable(db, bill);
   if (!found) return "That table no longer exists.";
   if (tab && owedOf(found) === 0) {
@@ -359,7 +363,7 @@ export async function saveGuestMenu(_: Result, form: FormData): Promise<Result> 
 export async function setPrinters(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("menu");
   const isOn = form.get("do") === "on";
-  await saveSettings(getDb(), { printKey: isOn ? randomBytes(18).toString("base64url") : "" });
+  await saveSettings(getDb(), { printKey: isOn ? `${isFirst() ? "" : `${propertyNow().slot}-`}${randomBytes(18).toString("base64url")}` : "" });
   await log(getDb(), who, isOn ? "Made an address for the ticket printers" : "Turned the ticket printers off");
   return yes(isOn ? "Ready. Type the addresses into the printers." : "Turned off.");
 }

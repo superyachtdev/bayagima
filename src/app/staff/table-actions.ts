@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { readPaid } from "./payment";
 import { no, yes, type Result } from "./forms";
-import { requireStaff, SESSION_COOKIE } from "./session";
+import { rememberPlace, requireStaff, SESSION_COOKIE, signOutAnywhere } from "./session";
 import { getDb } from "@/db";
 import { takePayment } from "@/lib/bills";
 import {
@@ -19,7 +19,8 @@ import {
   showOnScreen,
 } from "@/lib/customer-screen";
 import { readSettings } from "@/lib/hotel-settings";
-import { log, signOut } from "@/lib/staff";
+import { place } from "@/lib/place";
+import { log } from "@/lib/staff";
 import { isVilla, readTable, readTableBill, titleOf } from "@/lib/tables";
 
 /** Whoever takes orders can also take the money of a table or the villa, but not give money back. */
@@ -88,7 +89,8 @@ export async function useAsScreen(): Promise<void> {
   });
   // Guests will hold it, so it must not stay signed in.
   const session = jar.get(SESSION_COOKIE)?.value;
-  if (session) await signOut(db, session);
+  if (session) await signOutAnywhere(session);
+  await rememberPlace(place(), 400 * 24 * 60 * 60);
   jar.delete({ name: SESSION_COOKIE, path: "/staff" });
   redirect("/outsideguest-tab");
 }

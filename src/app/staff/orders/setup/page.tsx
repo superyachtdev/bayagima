@@ -10,6 +10,7 @@ import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
 import { readMenu } from "@/lib/orders";
 import { siteUrl } from "@/lib/site-url";
+import { isFirst } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Restaurant setup" };
 
@@ -86,34 +87,36 @@ export default async function SetupPage() {
             <button>Save</button>
           </ResultForm>
         </section>
-        <section className="card">
-          <h2>Menu on guests’ phones</h2>
-          <p>
-            Guests scan a code on their table. An order from a phone waits until one of you takes it,
-            so nothing is made by mistake.
-          </p>
-          <ResultForm action={saveGuestMenu} className="row">
-            <label>
-              Guests can
-              <select name="guestMenu" defaultValue={s.guestMenu} key={s.guestMenu}>
-                <option value="off">Not open it</option>
-                <option value="read">Read the menu</option>
-                <option value="order">Read it and order from their table</option>
-              </select>
-            </label>
-            <button>Save</button>
-          </ResultForm>
-          {s.guestMenu !== "off" && (
-            <div className="turns">
-              <Link href="/staff/orders/setup/codes" className="as-button plain">
-                Print the codes
-              </Link>
-              <a href="/menu" target="_blank" className="as-button plain">
-                See the menu
-              </a>
-            </div>
-          )}
-        </section>
+        {isFirst() && (
+          <section className="card">
+            <h2>Menu on guests’ phones</h2>
+            <p>
+              Guests scan a code on their table. An order from a phone waits until one of you takes it,
+              so nothing is made by mistake.
+            </p>
+            <ResultForm action={saveGuestMenu} className="row">
+              <label>
+                Guests can
+                <select name="guestMenu" defaultValue={s.guestMenu} key={s.guestMenu}>
+                  <option value="off">Not open it</option>
+                  <option value="read">Read the menu</option>
+                  <option value="order">Read it and order from their table</option>
+                </select>
+              </label>
+              <button>Save</button>
+            </ResultForm>
+            {s.guestMenu !== "off" && (
+              <div className="turns">
+                <Link href="/staff/orders/setup/codes" className="as-button plain">
+                  Print the codes
+                </Link>
+                <a href="/menu" target="_blank" className="as-button plain">
+                  See the menu
+                </a>
+              </div>
+            )}
+          </section>
+        )}
         <section className="card">
           <h2>Ticket printers</h2>
           <p>

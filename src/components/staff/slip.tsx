@@ -7,6 +7,7 @@ import { inRupees, rupees } from "@/lib/rupees";
 import { isVilla, titleOf } from "@/lib/tables";
 import { taxesInside } from "@/lib/taxes";
 import { HOW } from "./bills";
+import { place } from "@/lib/place";
 
 type Props = {
   booking: Booking;
@@ -92,7 +93,7 @@ export const Slip = ({ booking: b, bills, room, settings: s }: Props) => (
             )}
             {lkr && (
               <p>
-                1 {b.currency.toUpperCase()} is {lkr.rate} LKR.
+                1 {b.currency.toUpperCase()} is {lkr.rate} {place().currency}.
               </p>
             )}
             <p>Thank you. This is not a tax invoice.</p>

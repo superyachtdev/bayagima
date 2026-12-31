@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { leave } from "@/app/staff/actions";
 import { Icon, type IconName } from "@/components/staff/icon";
+import { SamePlace } from "@/components/staff/same-place";
 import { SaveDeskList } from "@/components/staff/save-desk-list";
 import type { StaffMember } from "@/lib/staff";
 import { W } from "./words";
+import { place } from "@/lib/place";
 
 /** What the simple screens are made of. */
 
@@ -11,6 +13,7 @@ import { W } from "./words";
 export function EasyBar({ who }: { who: StaffMember }) {
   return (
     <header className="easybar">
+      <SamePlace slot={place().slot} />
       {who.can.includes("bookings") && <SaveDeskList />}
       <Link href="/staff/simple" className="as-button plain">
         <Icon name="today" /> {W.home}

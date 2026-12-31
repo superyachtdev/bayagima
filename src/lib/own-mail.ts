@@ -10,6 +10,7 @@ import { asEmail, type MailFile } from "./mail-letter";
 import { openWire, sendAs, withImap, type Login, type Open } from "./mail-server";
 import { plain } from "./mailbox";
 import { ownerPassword } from "./staff";
+import { place } from "@/lib/place";
 
 /**
  * Someone's own mailbox at Spacemail, for the person who signed in and nobody else. Every page asks
@@ -240,7 +241,7 @@ export function startAnswer(mail: OwnMail, mine: string, toAll: boolean) {
   const isOurs = mail.from.address.toLowerCase() === mine;
   const to = others(isOurs ? mail.to : mail.replyTo.length ? mail.replyTo : [mail.from]);
   const cc = toAll ? others([...(isOurs ? [] : mail.to), ...mail.cc]).filter((a) => !to.includes(a)) : [];
-  const day = mail.at?.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
+  const day = mail.at?.toLocaleString("en-GB", { timeZone: place().timeZone, dateStyle: "medium", timeStyle: "short" });
   return {
     to: to.join(", "),
     cc: cc.join(", "),

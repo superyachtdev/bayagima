@@ -12,6 +12,7 @@ import type { Db } from "@/db";
 import { ownMailboxes, shifts, staff, staffGroups, staffLog, staffSessions, team } from "@/db/schema";
 import { ALL_PERMISSIONS, complete, type Permission } from "@/lib/permissions";
 import { dayStart, startShift } from "@/lib/team";
+import { isFirst } from "@/lib/place";
 
 /**
  * Sign-in for the backend. A password we make up is long and random, so a fast hash is enough:
@@ -35,6 +36,10 @@ export type StaffMember = {
   shiftId?: number;
   /** That person's number in the team. */
   personId?: number;
+  /** Signs in at the first property, and is at this one for a while. */
+  visits: boolean;
+  /** May add other properties and open them. */
+  director: boolean;
 };
 const member = {
   id: staff.id,
@@ -45,25 +50,26 @@ const member = {
   can: staffGroups.can,
   simple: staffGroups.simple,
   codeLimit: staffGroups.codeLimit,
+  visits: staff.visits,
 };
 
 export const OWNER_ID = 1;
 
 /** The owner can do everything and is in no group. Anyone else without a group can do nothing. */
 function withAccess(
-  row: Omit<StaffMember, "group" | "can" | "simple"> & {
+  row: Omit<StaffMember, "group" | "can" | "simple" | "director"> & {
     group: string | null;
     can: string[] | null;
     simple: boolean | null;
   },
 ): StaffMember {
   if (row.id === OWNER_ID) {
-    return { ...row, group: "Owner", can: ALL_PERMISSIONS, simple: false, codeLimit: null };
+    return { ...row, group: "Owner", can: complete(ALL_PERMISSIONS), simple: false, codeLimit: null, visits: !isFirst(), director: true };
   }
   const all = complete(row.can ?? []);
   // People share the devices in simple mode, so salaries never show there.
   const can = row.simple ? all.filter((p) => p !== "salaries") : all;
-  return { ...row, group: row.group ?? "No group", can, simple: row.simple ?? false };
+  return { ...row, group: row.group ?? "No group", can, simple: row.simple ?? false, director: !!row.can?.includes("properties") };
 }
 
 /** Only for people and groups that can do no more than they can themselves. */
@@ -112,7 +118,7 @@ function matches(password: string, kept: string | null): boolean {
 }
 
 /** Changing the owner's password signs everyone out, because the hash depends on it. */
-const sessionId = (token: string) =>
+export const sessionId = (token: string) =>
   createHmac("sha256", ownerPassword() ?? "")
     .update(token)
     .digest("hex");
@@ -130,7 +136,8 @@ export async function signIn(
     .select()
     .from(staff)
     .where(and(eq(staff.username, username.trim().toLowerCase()), eq(staff.active, true)));
-  if (!person) return null;
+  // Visitors sign in at the first property.
+  if (!person || person.visits) return null;
   const kept = person.id === OWNER_ID ? sha256(owner).toString("hex") : person.passwordHash;
   if (!matches(password, kept)) return null;
 
@@ -239,6 +246,7 @@ export async function addStaff(
         groupId: person.groupId,
         passwordHash,
         active: true,
+        visits: false,
       },
       setWhere: eq(staff.active, false),
     })

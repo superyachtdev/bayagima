@@ -13,12 +13,15 @@ import { readSettings, type HotelSettings } from "@/lib/hotel-settings";
 import { readPartner, type Partner } from "@/lib/partners";
 import { readRoomTypes } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
+import { isFirst } from "@/lib/place";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Booking sites" };
 
 /** Selling the hotel's rooms on other sites, each with its own price. */
 export default async function SitesPage() {
   const who = await requireStaff("hotel-rates");
+  if (!isFirst()) redirect("/staff/today");
   const db = getDb();
   const [types, settings, state] = await Promise.all([
     readRoomTypes(db, HOTEL),

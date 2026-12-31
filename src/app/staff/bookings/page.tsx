@@ -13,6 +13,7 @@ import { readSettings } from "@/lib/hotel-settings";
 import { money, stayLength } from "@/lib/rates";
 import { sourceOf } from "@/lib/sources";
 import { both } from "@/lib/rupees";
+import { isFirst } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Bookings" };
 
@@ -54,7 +55,7 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
       <main>
         <Head
           title={search ? `Bookings with “${search}”` : "Bookings"}
-          about="The hotel’s bookings. The villa has its own page."
+          about={isFirst() ? "The hotel’s bookings. The villa has its own page." : "Every booking of this property."}
         >
           {!search && (
             <>

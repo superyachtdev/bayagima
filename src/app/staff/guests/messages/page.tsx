@@ -14,12 +14,13 @@ import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
 import { mailbox, readMailbox, readMailState } from "@/lib/mailbox";
 import { CHANNELS, isShut, readConversation, readInbox, whatsApp } from "@/lib/inbox";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Messages" };
 
 const when = (at: Date) =>
   at.toLocaleString("en-GB", {
-    timeZone: "Asia/Colombo",
+    timeZone: place().timeZone,
     day: "numeric",
     month: "short",
     hour: "2-digit",

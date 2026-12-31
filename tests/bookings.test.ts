@@ -575,7 +575,7 @@ describe("staff logins", () => {
       "Housekeeping",
       "Kitchen and pool",
     ]);
-    expect(groups[0].can).toEqual(ALL_PERMISSIONS.filter((p) => p !== "salaries"));
+    expect(groups[0].can).toEqual(ALL_PERMISSIONS.filter((p) => p !== "salaries" && p !== "properties"));
     expect(groups.map((g) => g.simple)).toEqual([false, true, true, true]);
     expect(groups[1].can).toContain("payments");
     expect(groups[1].can).not.toContain("hotel-refunds");

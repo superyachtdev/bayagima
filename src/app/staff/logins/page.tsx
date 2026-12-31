@@ -17,6 +17,7 @@ import {
   SHORTEST_PASSWORD,
 } from "@/lib/staff";
 import { nameOnly, whatWithNames } from "@/lib/staff-names";
+import { FIRST, place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Logins" };
 
@@ -87,7 +88,9 @@ export default async function LoginsPage() {
                       <br />
                       {p.group}
                     </span>
-                    {p.id === OWNER_ID ? (
+                    {p.visits && p.id !== OWNER_ID ? (
+                      <span>Signs in at {FIRST.name}</span>
+                    ) : p.id === OWNER_ID ? (
                       <span>Password set in Cloudflare</span>
                     ) : !mayManage(who, p) ? (
                       <span>Only the owner can change this one</span>
@@ -152,7 +155,7 @@ export default async function LoginsPage() {
                     <small>
                       {nameOnly(entry.who)},{" "}
                       {entry.at.toLocaleString("en-GB", {
-                        timeZone: "Asia/Colombo",
+                        timeZone: place().timeZone,
                         dateStyle: "medium",
                         timeStyle: "short",
                       })}

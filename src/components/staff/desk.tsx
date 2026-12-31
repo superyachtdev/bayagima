@@ -6,6 +6,7 @@ import type { Booking } from "@/lib/bookings";
 import { formatDay, type Day, leavesOn } from "@/lib/dates";
 import type { Person } from "@/lib/front-desk";
 import type { RoomToday } from "@/lib/housekeeping";
+import { place } from "@/lib/place";
 
 type Props = {
   booking: Booking;
@@ -21,7 +22,7 @@ export function Desk({ booking: b, people, room, settled, mayOwe, today }: Props
   const day = (d: Day) => formatDay(d, { weekday: "long", day: "numeric", month: "long" });
   const time = (at: Date) =>
     at.toLocaleString("en-GB", {
-      timeZone: "Asia/Colombo",
+      timeZone: place().timeZone,
       dateStyle: "medium",
       timeStyle: "short",
     });

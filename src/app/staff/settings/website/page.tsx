@@ -10,12 +10,15 @@ import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
 import { countWords, findWords } from "@/lib/translations";
 import { LANGUAGES } from "@/lib/words";
+import { isFirst } from "@/lib/place";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Languages and ads" };
 
 /** The website in other languages, and counting what ads bring. */
 export default async function WebsitePage({ searchParams }: PageProps<"/staff/settings/website">) {
   const who = await requireStaff("settings");
+  if (!isFirst()) redirect("/staff/today");
   const { language, q } = await searchParams;
   const db = getDb();
   const s = await readSettings(db);

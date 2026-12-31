@@ -9,9 +9,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:migrate": "node scripts/migrate.mjs --local",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare deploy && wrangler d1 migrations apply DB --remote"
+    "deploy": "opennextjs-cloudflare deploy && node scripts/migrate.mjs --remote"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.2",

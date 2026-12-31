@@ -7,6 +7,7 @@ import { oneLine } from "./letter";
 import { asEmail, type Letter } from "./mail-letter";
 import { openWire, withImap, type Wire } from "./mail-server";
 import { readState, writeState } from "./outside";
+import { isFirst } from "./place";
 
 /** Our mailbox at Spacemail. The inbox shows what arrives there, and mail programs go on as before. */
 
@@ -17,6 +18,7 @@ const MOST_AT_ONCE = 25;
 const LARGEST = 3_000_000;
 
 export function mailbox() {
+  if (!isFirst()) return null;
   const user = process.env.SPACEMAIL_USER?.trim().toLowerCase();
   const password = process.env.SPACEMAIL_PASSWORD?.trim();
   return user && password ? { user, password } : null;

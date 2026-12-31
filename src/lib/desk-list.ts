@@ -8,6 +8,7 @@ import type { HotelSettings } from "./hotel-settings";
 import { readRoomsToday } from "./housekeeping";
 import { readRoomTypes } from "./rate-store";
 import { money, quote, stayLength } from "./rates";
+import { place, zoneName } from "@/lib/place";
 
 /** How far ahead the list looks for arrivals. */
 const DAYS = 4;
@@ -97,7 +98,7 @@ export function deskListPage(list: DeskList, settings: Pick<HotelSettings, "outa
       .filter(Boolean)
       .join("<br>");
   const saved = list.now.toLocaleString("en-GB", {
-    timeZone: "Asia/Colombo",
+    timeZone: place().timeZone,
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -129,7 +130,7 @@ th{font-size:12px;color:#56605b}.fill td{height:26px;border:1px solid #c9cfc9}.f
 ${OFFLINE_MARK}
 <p class="no-print"><a href="/staff/today">Back to Today</a> · Print this with Ctrl P, or Command P on a Mac</p>
 <h1>Desk list</h1>
-<p>As it was on <b>${escape(saved)}</b>, Sri Lanka time.</p>
+<p>As it was on <b>${escape(saved)}</b>, ${zoneName()}.</p>
 
 <h2>In the hotel (${list.inHouse.length})</h2>
 <div class="wide">${table(

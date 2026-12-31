@@ -9,6 +9,7 @@ import { formatDay, formatTime, todayInSriLanka } from "@/lib/dates";
 import { rupees } from "@/lib/rupees";
 import { readSalaries } from "@/lib/salaries";
 import { readAtWork, readTeam, type Person } from "@/lib/team";
+import { localMoney } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Manage staff" };
 
@@ -50,7 +51,7 @@ export default async function TeamPage() {
             <Fields />
             {seesPay && (
               <label>
-                Salary a month, in rupees
+                Salary a month, in {localMoney()}
                 <input name="salary" inputMode="decimal" autoComplete="off" placeholder="Can wait" />
               </label>
             )}
@@ -113,7 +114,7 @@ export default async function TeamPage() {
                           </p>
                         )}
                         <label>
-                          Salary a month, in rupees
+                          Salary a month, in {localMoney()}
                           <input
                             name="salary"
                             inputMode="decimal"

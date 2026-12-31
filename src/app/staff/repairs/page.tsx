@@ -9,11 +9,12 @@ import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { readHotel } from "@/lib/hotel";
 import { readRepairs } from "@/lib/housekeeping";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Repairs" };
 
 const time = (at: Date) =>
-  at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
+  at.toLocaleString("en-GB", { timeZone: place().timeZone, dateStyle: "medium", timeStyle: "short" });
 
 export default async function RepairsPage() {
   const who = await requireStaff("repairs");

@@ -28,12 +28,14 @@ const NO_NAME = "Villa guests";
 export const titleOf = (b: Pick<Booking, "roomTypeId" | "name">) =>
   isVilla(b) && b.name !== NO_NAME ? `The Villa, ${b.name}` : b.name;
 
-/** Starts a bill for a table. Doing it twice with the same id makes one bill. */
+/** Starts a bill for a table. Doing it twice with the same id makes one bill. False if there is no room type yet. */
 export async function openTable(db: Db, id: string, table: string, now = new Date()) {
   const today = todayInSriLanka(now);
   // A bill belongs to the hotel through its room type, so any of them will do.
   const [type] = await db.select().from(roomTypes).where(eq(roomTypes.propertyId, HOTEL)).limit(1);
+  if (!type) return false;
   await open(db, id, type, `Table ${table}`, addDays(today, 1), true, now);
+  return true;
 }
 
 /**

@@ -9,13 +9,14 @@ import { Icon } from "@/components/staff/icon";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { getDb } from "@/db";
 import { readTeam } from "@/lib/team";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Clock in" };
 
 const hourInSriLanka = () =>
   Number(
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Colombo",
+      timeZone: place().timeZone,
       hour: "2-digit",
       hourCycle: "h23",
     }).format(new Date()),

@@ -8,6 +8,8 @@ import { PrintButton } from "@/components/staff/print-button";
 import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
 import { siteUrl } from "@/lib/site-url";
+import { isFirst } from "@/lib/place";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Menu codes" };
 
@@ -32,6 +34,7 @@ function Code({ text }: { text: string }) {
 /** The codes to cut out and put on the tables. */
 export default async function CodesPage() {
   const who = await requireStaff("menu");
+  if (!isFirst()) redirect("/staff/today");
   const [{ tables }, url] = await Promise.all([readSettings(getDb()), siteUrl()]);
   return (
     <>

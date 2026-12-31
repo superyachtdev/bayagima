@@ -1,5 +1,6 @@
 import "server-only";
 import { site } from "@/content/site";
+import { isFirst } from "./place";
 
 export type EmailSettings = {
   key: string;
@@ -11,6 +12,7 @@ export type EmailSettings = {
 
 /** Null until Resend's key is set. The other two have a usual value. */
 export function emailSettings(): EmailSettings | null {
+  if (!isFirst()) return null;
   const key = process.env.RESEND_API_KEY?.trim();
   if (!key) return null;
   const us = (process.env.BOOKING_EMAILS_TO ?? "")

@@ -4,6 +4,7 @@ import type { readCleanings, RoomToday } from "@/lib/housekeeping";
 import { StaffPhoto } from "./job-tabs";
 import { PhotoField } from "./photo-field";
 import { ResultForm } from "./result-form";
+import { place } from "@/lib/place";
 
 /** What to do in a room, to tick off. Nothing while there is no list. */
 export function CleanList({ room: r, list }: { room: RoomToday; list: string[] }) {
@@ -35,7 +36,7 @@ export const Cleaned = ({ cleaning, photo }: Done) => (
       <small>
         {cleaning.who} did the whole list at{" "}
         {cleaning.at.toLocaleTimeString("en-GB", {
-          timeZone: "Asia/Colombo",
+          timeZone: place().timeZone,
           hour: "2-digit",
           minute: "2-digit",
         })}

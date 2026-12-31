@@ -14,6 +14,7 @@ import {
 } from "./availability";
 import { addDays, nightTaken, todayInSriLanka, type Block } from "./dates";
 import type { CalendarEntry } from "./ical";
+import { isFirst } from "./place";
 
 /**
  * Host Tools is a channel manager with a direct line to Airbnb. Airbnb reads our calendar link only
@@ -42,7 +43,7 @@ export type HostSettings = z.infer<typeof Settings>;
 const SETTINGS = "host-tools";
 const SENT = "host-tools-sent";
 
-const token = () => process.env.HOSTTOOLS_TOKEN?.trim() || null;
+const token = () => (isFirst() && process.env.HOSTTOOLS_TOKEN?.trim()) || null;
 export const hasHostToken = () => token() !== null;
 
 export async function readHostSettings(db: Db): Promise<HostSettings> {

@@ -15,6 +15,7 @@ import { VILLA } from "@/lib/availability";
 import { todayInSriLanka } from "@/lib/dates";
 import { HOTEL } from "@/lib/hotel";
 import { readRoomType, readRoomTypes } from "@/lib/rate-store";
+import { isFirst } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Rates" };
 
@@ -32,6 +33,8 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
       ? hotel[0]
       : hotel.find((type) => type.room.id === wanted)
     : await readRoomType(getDb(), VILLA);
+  // A property that was just added has no room types yet.
+  if (wanted === HOTEL && !found) redirect("/staff/rooms");
   if (!found) notFound();
   if (!who.can.includes(found.room.id === VILLA ? "villa-rates" : "hotel-rates")) {
     redirect(found.room.id === VILLA ? "/staff/rates?room=hotel" : "/staff/rates");
@@ -47,7 +50,7 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
       <main>
         <Head
           title={isVilla ? "Villa rates" : `Rates: ${room.name}`}
-          about={`Changes show on the website straight away. Bookings already made keep their price.${isVilla ? " Prices on Airbnb are separate, so change those there." : ""}`}
+          about={`${isFirst() ? "Changes show on the website straight away. " : ""}Bookings already made keep their price.${isVilla ? " Prices on Airbnb are separate, so change those there." : ""}`}
         />
         {!isVilla && (
           <RateTabs types={hotel.map((type) => type.room)} here={room.id} />

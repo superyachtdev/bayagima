@@ -10,12 +10,13 @@ import { getDb } from "@/db";
 import { formatDay, todayInSriLanka } from "@/lib/dates";
 import { readHotel } from "@/lib/hotel";
 import { readJobs, readRepeating } from "@/lib/jobs";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Jobs and requests" };
 
 const EVERY = { 1: "Every day", 7: "Every week", 14: "Every two weeks", 30: "Every 30 days", 90: "Every 90 days", 365: "Every year" };
 const time = (at: Date) =>
-  at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
+  at.toLocaleString("en-GB", { timeZone: place().timeZone, dateStyle: "medium", timeStyle: "short" });
 
 export default async function JobsPage() {
   const who = await requireStaff("repairs");

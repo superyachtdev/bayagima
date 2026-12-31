@@ -3,7 +3,7 @@ import { and, eq, gt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { bookings, guests, partners, rooms, roomTypes } from "@/db/schema";
-import { addDays, monthAt, nightsBetween, type Day } from "./dates";
+import { addDays, monthAt, nightsBetween, type Day, todayInSriLanka } from "./dates";
 import { HOTEL } from "./hotel";
 import { sourceOf } from "./sources";
 
@@ -124,7 +124,7 @@ export async function runReport(db: Db, r: OwnReport): Promise<{ rows: ReportRow
       country: country || "Not known",
       length: nights === 1 ? "1 night" : nights <= 3 ? "2 to 3 nights" : nights <= 6 ? "4 to 6 nights" : "7 nights or more",
     };
-    const booked = new Date(b.createdAt.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
+    const booked = todayInSriLanka(b.createdAt);
     const ahead = Math.max(nightsBetween(booked, b.startsOn), 0);
     for (let n = 0; n < nights; n++) {
       const day = addDays(b.startsOn, n);

@@ -14,6 +14,7 @@ import { billName, type PlanTable } from "@/lib/table-plan";
 import { keepForLater, LateOrders } from "./late-orders";
 import { TablePlan } from "./table-plan";
 import { W } from "./words";
+import { isFirst } from "@/lib/place";
 
 type Item = {
   id: number;
@@ -243,21 +244,23 @@ export function OrderSteps(props: Props) {
             <small>{W.outsideHelp}</small>
           </span>
         </button>
-        <button
-          type="button"
-          className="big big--villa"
-          onClick={() => {
-            const who = villaPayer(villaTabs);
-            if (who) pick(who);
-            else go("villa");
-          }}
-        >
-          <Icon name="villa" />
-          <span>
-            <b>{W.villa}</b>
-            <small>{W.villaTap}</small>
-          </span>
-        </button>
+        {isFirst() && (
+          <button
+            type="button"
+            className="big big--villa"
+            onClick={() => {
+              const who = villaPayer(villaTabs);
+              if (who) pick(who);
+              else go("villa");
+            }}
+          >
+            <Icon name="villa" />
+            <span>
+              <b>{W.villa}</b>
+              <small>{W.villaTap}</small>
+            </span>
+          </button>
+        )}
         <h2>{W.whichRoom}</h2>
         {stays.length === 0 && <p>{W.nobodyHere}</p>}
         <div className="bigs">

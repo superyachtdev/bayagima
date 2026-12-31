@@ -1,4 +1,5 @@
 import { writeToUs } from "@/app/(site)/reserve/actions";
+import { place } from "@/lib/place";
 
 type Props = {
   id: string;
@@ -19,7 +20,7 @@ export const GuestMessages = ({ id, list, sent }: Props) => (
             <small>
               {m.who ? "Bayagima" : "You"},{" "}
               {m.at.toLocaleString("en-GB", {
-                timeZone: "Asia/Colombo",
+                timeZone: place().timeZone,
                 day: "numeric",
                 month: "short",
                 hour: "2-digit",

@@ -2,21 +2,23 @@ import "server-only";
 import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { roster, shifts, team } from "@/db/schema";
-import { todayInSriLanka } from "@/lib/dates";
+import { momentInSriLanka, todayInSriLanka } from "@/lib/dates";
 import { payAgain, stopPay } from "@/lib/salaries";
 
 /** The people who work here, and when they clocked in and out. Logins are in `staff.ts`. */
 export type Person = typeof team.$inferSelect;
 
 const DAY = 24 * 60 * 60 * 1000;
-/** 4:00 in Sri Lanka, in UTC. By then the evening is over and the morning has not begun. */
-const DAY_BEGINS = 22.5 * 60 * 60 * 1000;
+/** By then the evening is over and the morning has not begun. */
+const DAY_BEGINS = "04:00";
 
 const NIGHT_GOES_ON = 2 * 60 * 60 * 1000;
 
 /** When the working day began. A shift from before that no longer counts as clocked in. */
-export const dayStart = (now: Date) =>
-  new Date(Math.floor((now.getTime() - DAY_BEGINS) / DAY) * DAY + DAY_BEGINS);
+export function dayStart(now: Date): Date {
+  const today = momentInSriLanka(todayInSriLanka(now), DAY_BEGINS);
+  return today <= now ? today : momentInSriLanka(todayInSriLanka(new Date(now.getTime() - DAY)), DAY_BEGINS);
+}
 
 const canClockIn = and(eq(team.active, true), eq(team.clocksIn, true));
 
