@@ -3,7 +3,7 @@ import { incomeOf, type Report } from "./day-close";
 import type { IncomeRow } from "./income";
 
 const KINDS = ["food", "drinks", "tours", "transport", "laundry", "other", "discount"] as const;
-const METHODS = ["stripe", "cash", "card machine", "bank transfer"] as const;
+const METHODS = ["stripe", "cash", "card machine", "bank transfer", "booking site"] as const;
 
 function cell(value: string | number): string {
   if (typeof value === "number") return String(value);

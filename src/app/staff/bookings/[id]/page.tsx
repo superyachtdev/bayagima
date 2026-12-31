@@ -33,7 +33,7 @@ import { readStepsOn } from "@/lib/orders";
 import type { Permission } from "@/lib/permissions";
 import { money, stayLength } from "@/lib/rates";
 import { inRupees, rupees } from "@/lib/rupees";
-import { readPartner, readPartners, commissionOf } from "@/lib/partners";
+import { PARTNER_KINDS, readPartner, readPartners, commissionOf } from "@/lib/partners";
 import { listPhotos } from "@/lib/photos";
 import { readRoomGroup } from "@/lib/room-groups";
 import { sourceOf } from "@/lib/sources";
@@ -288,12 +288,18 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   </Fact>
                 )}
                 {partner && (
-                  <Fact name={partner.kind === "agent" ? "Travel agent" : "Company"}>
+                  <Fact name={PARTNER_KINDS[partner.kind]}>
                     <MaybeLink href={may("partners") && `/staff/bookings/partners/${partner.id}`}>
                       {partner.name}
                     </MaybeLink>
                     {b.commissionPercent > 0 &&
                       `, ${b.commissionPercent}% commission, ${say(commissionOf(b))}`}
+                  </Fact>
+                )}
+                {b.siteRef && (
+                  <Fact name="Their number">
+                    {b.siteRef}. To cancel it or change the dates, use the booking site, and it
+                    changes here by itself
                   </Fact>
                 )}
                 {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}

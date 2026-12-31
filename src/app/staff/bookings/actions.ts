@@ -96,7 +96,7 @@ export async function saveBookingContact(_: Result, form: FormData): Promise<Res
   if (wedding) await nameRoom(db, wedding.group, id, person);
   const now = wedding ? (await readBooking(db, id))! : { ...before, ...person };
   const from =
-    partner?.kind ?? (["agent", "company"].includes(cameFrom) ? "" : cameFrom);
+    partner?.kind ?? (["agent", "company", "site"].includes(cameFrom) ? "" : cameFrom);
   const saved = await saveContact(db, id, {
     name: now.name,
     email: now.email,
@@ -169,7 +169,7 @@ export async function editPartner(_: Result, form: FormData): Promise<Result> {
   }
   const input = z
     .object({
-      kind: z.enum(["agent", "company"]),
+      kind: z.enum(["agent", "company", "site"]),
       name: Name,
       contact: text(120),
       email: Email,

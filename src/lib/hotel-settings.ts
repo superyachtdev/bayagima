@@ -146,9 +146,6 @@ export const HotelSettings = z.object({
         .default([]),
       /** Shows guests on our site what the same stay costs on the others. */
       compare: z.boolean().default(false),
-      /** What went wrong the last time, and when all was well. */
-      error: z.string().max(300).default(""),
-      okAt: z.number().default(0),
     })
     .prefault({}),
   /** Languages that guests can read the website in, besides English. */

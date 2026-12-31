@@ -10,6 +10,7 @@ export const SOURCES = {
   agent: "Travel agent",
   company: "Company",
   group: "Wedding or group",
+  site: "Booking site",
 } as const;
 export type Source = keyof typeof SOURCES;
 
@@ -23,4 +24,4 @@ export const sourceOf = (b: { source: string; cameFrom: string }): string =>
 
 export const SOURCE_NAMES = Object.keys(SOURCES) as [Source, ...Source[]];
 /** What staff choose from. The others come with an agent, a company or a group. */
-export const TO_CHOOSE = SOURCE_NAMES.filter((s) => !["agent", "company", "group"].includes(s));
+export const TO_CHOOSE = SOURCE_NAMES.filter((s) => !["agent", "company", "group", "site"].includes(s));

@@ -12,6 +12,7 @@ export function PartnerForm({ partner: p }: { partner?: Partner }) {
           <select name="kind" defaultValue={p?.kind ?? "agent"}>
             <option value="agent">Travel agent</option>
             <option value="company">Company</option>
+            <option value="site">Booking site</option>
           </select>
         </label>
         <label>

@@ -8,6 +8,7 @@ import { HotelDates } from "@/components/hotel-dates";
 import { StaySwitch } from "@/components/stay-switch";
 import { getDb } from "@/db";
 import { describeStay, LONGEST_STAY } from "@/lib/bookings";
+import { compareSites } from "@/lib/channels";
 import { addDays, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { freeUnitsByType, HOTEL } from "@/lib/hotel";
 import { stayRule } from "@/lib/hotel-settings";
@@ -163,6 +164,20 @@ async function Rooms({ stay, offer, today, roomIds, discount }: RoomsProps) {
   const last = !isSeveral && isDone ? picked.pop() : undefined;
   const choices = offer.types.map(choose);
   if (last) picked.push(last);
+  const elsewhere = new Map(
+    await Promise.all(
+      choices.map(
+        async (c) =>
+          [
+            c.room.id,
+            // Sites sell the usual price, so more guests or a discount would not compare fairly.
+            c.whyNot || c.price.percentOff > 0
+              ? []
+              : await compareSites(getDb(), c.offer.rates, arrive, leave, c.price.totalCents),
+          ] as const,
+      ),
+    ),
+  );
 
   const linkTo = (ids: string[]) => {
     const query = new URLSearchParams({
@@ -227,6 +242,14 @@ async function Rooms({ stay, offer, today, roomIds, discount }: RoomsProps) {
                       {price.serviceCents > 0 && `, with the ${price.servicePercent}% service fee`}
                       {price.percentOff > 0 && `, after ${price.percentOff}% off${price.discount === "offer" ? "" : " for a longer stay"}`}
                     </p>
+                    {elsewhere.get(room.id)!.length > 0 && (
+                      <p className="pick__else">
+                        {elsewhere
+                          .get(room.id)!
+                          .map((s) => `${money(s.cents, roomOffer.rates.currency)} on ${s.name}`)
+                          .join(", ")}
+                      </p>
+                    )}
                     {last?.room.id === room.id ? (
                       <p>Chosen</p>
                     ) : (

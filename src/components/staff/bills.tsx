@@ -43,6 +43,7 @@ export const HOW = {
   stripe: "Website, by card",
   cash: "Cash",
   "card machine": "Card machine",
+  "booking site": "Paid to the booking site",
   "bank transfer": "Bank transfer",
 };
 

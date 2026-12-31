@@ -582,7 +582,10 @@ export const payments = sqliteTable(
     day: text().notNull(),
     at: time().notNull(),
     who: text().notNull(),
-    method: text({ enum: ["stripe", "cash", "card machine", "bank transfer"] }).notNull(),
+    /** "booking site" is money that the guest paid there, and the site passes on to us. */
+    method: text({
+      enum: ["stripe", "cash", "card machine", "bank transfer", "booking site"],
+    }).notNull(),
     cents: integer().notNull(),
     /** Stripe's id of the payment, to compare the two. */
     stripePayment: text(),

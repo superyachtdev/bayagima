@@ -12,7 +12,7 @@ import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
 import { describeStay, type Booking } from "@/lib/bookings";
 import { formatDay } from "@/lib/dates";
-import { commissionOf, isDue, readPartner, readPartnerBookings } from "@/lib/partners";
+import { PARTNER_KINDS, commissionOf, isDue, readPartner, readPartnerBookings } from "@/lib/partners";
 import { money, sumOf } from "@/lib/rates";
 
 export const metadata: Metadata = { title: "Agent or company" };
@@ -36,7 +36,7 @@ export default async function PartnerPage({ params }: PageProps<"/staff/bookings
         <Head
           title={partner.name}
           about={[
-            partner.kind === "agent" ? "Travel agent" : "Company",
+            PARTNER_KINDS[partner.kind],
             partner.contact,
             partner.email,
             partner.phone,
