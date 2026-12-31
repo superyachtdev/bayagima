@@ -1,0 +1,72 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireStaff } from "../../../session";
+import { Bar } from "@/components/staff/bar";
+import { Head } from "@/components/staff/head";
+import { Icon } from "@/components/staff/icon";
+import { KeepFresh } from "@/components/staff/keep-fresh";
+import { getDb } from "@/db";
+import { readComms } from "@/lib/comms";
+import { readStay } from "@/lib/front-desk";
+import { place } from "@/lib/place";
+
+export const metadata: Metadata = { title: "Guest comms" };
+
+const when = (at: Date) =>
+  at.toLocaleString("en-GB", { timeZone: place().timeZone, dateStyle: "medium", timeStyle: "short" });
+
+/** All we wrote to a guest and they wrote to us. Someone's own mailbox is never shown here. */
+export default async function CommsPage({ params }: PageProps<"/staff/bookings/[id]/comms">) {
+  const who = await requireStaff("messages");
+  if (!who.can.includes("bookings")) notFound();
+  const db = getDb();
+  const { id } = await params;
+  const stay = await readStay(db, id);
+  if (!stay || stay.booking.status === "closed") notFound();
+  const b = stay.booking;
+  const { list, conversation } = await readComms(db, b);
+  return (
+    <>
+      <Bar who={who} here="/staff/bookings" />
+      <main>
+        <KeepFresh seconds={30} />
+        <Head title="Guest comms" about={[b.name, b.reference, b.email].filter(Boolean).join(", ")}>
+          {conversation && (
+            <Link href={`/staff/guests/messages?id=${conversation}`} className="as-button">
+              Answer
+            </Link>
+          )}
+          <Link href={`/staff/bookings/${b.id}`} className="as-button plain">
+            <Icon name="bookings" /> The booking
+          </Link>
+        </Head>
+        <section className="card">
+          {list.length === 0 && <p>Nothing sent or received yet.</p>}
+          <ul className="talk">
+            {list.map((c) => (
+              <li key={c.key} className={c.isOurs ? "talk__us" : undefined}>
+                {c.isLetter && c.text ? (
+                  <details>
+                    <summary>{c.subject}</summary>
+                    <p>{c.text}</p>
+                  </details>
+                ) : (
+                  <>
+                    {c.subject && <b>{c.subject}</b>}
+                    {c.text && <p>{c.text}</p>}
+                  </>
+                )}
+                <small>
+                  {c.how}, {c.who || "automatic"}, {when(c.at)}
+                </small>
+                {c.problem && <small className="bad">{c.problem}</small>}
+                {c.isLetter && !c.text && !c.problem && <small>We didn’t keep the text of this one.</small>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
+    </>
+  );
+}

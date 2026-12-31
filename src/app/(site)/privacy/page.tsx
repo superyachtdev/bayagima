@@ -55,7 +55,7 @@ export default function PrivacyPage() {
         <li>
           <strong>When you write or call:</strong> what you send us, from your booking page, by
           email, phone, WhatsApp or Instagram. Our staff see messages in one place, next to your
-          booking.
+          booking, with a copy of the emails we sent you about it.
         </li>
         <li>
           <strong>When you tell us how your stay was:</strong> your stars and what you wrote.
@@ -141,7 +141,7 @@ export default function PrivacyPage() {
       <ul>
         <li>Bookings, bills and invoices: for as long as tax and accounting rules ask for them.</li>
         <li>
-          Messages and reviews: until you ask us to delete them, or we no longer need them. Bank
+          Messages, copies of our emails to you, and reviews: until you ask us to delete them, or we no longer need them. Bank
           disputes about a payment can need them as proof.
         </li>
         <li>Passport details and photos of papers: only for as long as the rules on guest records ask for them.</li>

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gt, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb, type Db } from "@/db";
-import { bookingEmails, bookings, roomTypes } from "@/db/schema";
+import { bookingEmails, bookings, roomTypes, sentEmails } from "@/db/schema";
 import { site } from "@/content/site";
 import { VILLA } from "./availability";
 import { owedOf } from "./bills";
@@ -120,10 +120,20 @@ export async function sendWaiting(
       .update(bookingEmails)
       .set(error ? { error } : { sentAt: now, error: null })
       .where(row);
+    if (!error && kind !== "us" && kind !== "cancelled-us") {
+      await keepSent(db, { bookingId: booking.id, kind, at: now }, email);
+    }
     // The reason can quote an address, so it is only shown to staff.
     if (error) console.error("A booking email was not sent");
   }
 }
+
+/** Keeps what we wrote to a guest, for "Guest comms" on the booking. */
+export const keepSent = (
+  db: Db,
+  about: Pick<typeof sentEmails.$inferInsert, "bookingId" | "kind" | "at" | "who">,
+  { to, subject, text }: Email,
+) => db.insert(sentEmails).values({ ...about, address: to.join(", "), subject, text });
 
 /** How long before the rest is due we ask for it. */
 const REMIND_DAYS = 3;

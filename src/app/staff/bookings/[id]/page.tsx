@@ -97,6 +97,11 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
           <Link href={`/staff/calendar?from=${b.startsOn}`} className="as-button plain">
             <Icon name="calendar" /> On the calendar
           </Link>
+          {!isClosed && may("messages") && (
+            <Link href={`/staff/bookings/${b.id}/comms`} className="as-button plain">
+              <Icon name="emails" /> Guest comms
+            </Link>
+          )}
           {b.guestId && may("guests") && (
             <Link href={`/staff/guests/${b.guestId}`} className="as-button plain">
               <Icon name="guests" /> Guest profile
