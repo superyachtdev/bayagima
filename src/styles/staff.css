@@ -1042,13 +1042,32 @@
 /* The ends of a stay, to pull it longer or shorter. */
 .stay__end {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 8px;
+  inset: -2px auto -2px -5px;
+  width: 15px;
   cursor: ew-resize;
   touch-action: none;
 }
 .stay__end--last {
-  inset: 0 0 0 auto;
+  inset: -2px -5px -2px auto;
+}
+/* A line where the mouse can pull. */
+@media (pointer: fine) {
+  .stay__end::after {
+    position: absolute;
+    inset: 9px auto 9px 8px;
+    width: 3px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0;
+    content: "";
+  }
+  .stay__end--last::after {
+    inset: 9px 8px 9px auto;
+  }
+  .stay:hover .stay__end::after,
+  .stay.is-open .stay__end::after {
+    opacity: 0.75;
+  }
 }
 .adm main .stay.is-from {
   opacity: 0.35;
