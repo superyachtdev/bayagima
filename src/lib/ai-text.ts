@@ -54,7 +54,7 @@ export const intoEnglish = (text: string) =>
 /** Several short texts of the website at once. Gives back only those that came through whole. */
 export async function translateAll(texts: string[], language: string): Promise<Map<string, string>> {
   const answer = await ask(
-    `You translate the website of a small boutique hotel in Sri Lanka into ${language}. Keep the calm, classy and natural tone of the English. Don't translate names of places or of the hotel (Bayagima, Ahangama, Airbnb, Stripe). Keep every # sign: it stands for a number.
+    `You translate the website of a small boutique hotel in Sri Lanka into ${language}. Keep the calm, classy and natural tone of the English. Don't translate names of places or of the hotel (Bayagima, Ahangama, Airbnb, Stripe). Marks such as #1 and #2 stand for numbers: keep each one, at its right place in the sentence.
 You get a JSON array of texts. Answer only with a JSON array of the translations, with the same length and order.`,
     JSON.stringify(texts),
     6000,
@@ -67,7 +67,7 @@ You get a JSON array of texts. Answer only with a JSON array of the translations
     return found;
   }
   if (!Array.isArray(list) || list.length !== texts.length) return found;
-  const marks = (t: string) => t.split("#").length;
+  const marks = (t: string) => (t.match(/#\d+/g) ?? []).sort().join();
   texts.forEach((text, i) => {
     const said = list[i];
     if (typeof said === "string" && said.trim() && marks(said) === marks(text)) found.set(text, said.trim());

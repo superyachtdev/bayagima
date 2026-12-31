@@ -8,6 +8,39 @@ const PATIENCE = 20_000;
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+// We only get a knock, without a word in it. So nothing about guests passes through other companies.
+self.addEventListener("push", (event) => event.waitUntil(tell()));
+
+async function tell() {
+  let news = { title: "Bayagima", body: "Something new is waiting.", url: "/staff" };
+  try {
+    const answer = await fetch("/staff/news", { signal: AbortSignal.timeout(8_000) });
+    if (answer.ok && !answer.redirected) news = await answer.json();
+  } catch {
+    // Without internet for the details, the knock itself still counts.
+  }
+  // The same tag, so that the newest replaces the one before.
+  return self.registration.showNotification(news.title, {
+    body: news.body,
+    tag: "news",
+    renotify: true,
+    icon: "/staff/app-192.png",
+    data: news.url,
+  });
+}
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(open(event.notification.data || "/staff"));
+});
+
+async function open(url) {
+  const [here] = await self.clients.matchAll({ type: "window" });
+  if (!here) return self.clients.openWindow(url);
+  await here.focus();
+  return here.navigate(url).catch(() => self.clients.openWindow(url));
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   // Only whole pages. Forms and everything else go straight to the network.

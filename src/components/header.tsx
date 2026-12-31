@@ -92,9 +92,13 @@ export function Header() {
         <Link href="/" onClick={close}>
           <Image src={logo} alt="Bayagima, home" className="top__logo" sizes="140px" loading="eager" />
         </Link>
-        <Link href="/reserve" className="go" onClick={close}>
-          Reserve
-        </Link>
+        <div className="top__end">
+          {/* Empty until there is another language, see for-visitors.tsx. */}
+          <div id="languages" translate="no" />
+          <Link href="/reserve" className="go" onClick={close}>
+            Reserve
+          </Link>
+        </div>
       </header>
       {open && (
         <nav className="sheet" id="menu" aria-label="Menu">

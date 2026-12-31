@@ -18,6 +18,7 @@ import { getServices } from "@/lib/offer";
 import { readOffer } from "@/lib/offers";
 import { withinLimit } from "@/lib/limits";
 import { siteUrl } from "@/lib/site-url";
+import { tellPhones } from "@/lib/push";
 import { publishableKey } from "@/lib/stripe";
 import { VILLA } from "@/lib/availability";
 import { writeReview } from "@/lib/reviews";
@@ -183,6 +184,7 @@ export async function askStaff(form: FormData): Promise<void> {
     // Of rooms that were booked together, the guest says which one it is for.
     const room = (await readGroup(db, id)).find((b) => b.id === form.get("room"))?.id ?? id;
     if (what && choices.length > 0) asked = await askFor(db, room, what, todayInSriLanka());
+    if (asked) await tellPhones(db, "bookings");
   }
   redirect(`${pageOf(id)}?asked=${asked ? 1 : 0}#stay`);
 }

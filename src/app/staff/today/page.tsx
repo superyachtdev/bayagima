@@ -11,6 +11,7 @@ import { Icon, type IconName } from "@/components/staff/icon";
 import { MaybeLink } from "@/components/staff/maybe-link";
 import { Outlook } from "@/components/staff/outlook";
 import { ResultForm } from "@/components/staff/result-form";
+import { Disputes, NewsAlerts } from "@/components/staff/news-alerts";
 import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Cleaning, State } from "@/components/staff/state";
 import { getDb } from "@/db";
@@ -121,6 +122,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
           </a>
         </Head>
         <StuckRefunds can={who.can} />
+        <Disputes can={who.can} of="hotel" />
+        {isToday && <NewsAlerts can={who.can} />}
 
         <div className="tiles">
           <Tile icon="arrive" name="Arrivals" value={arriving.length} href={at(day, "arriving")}>

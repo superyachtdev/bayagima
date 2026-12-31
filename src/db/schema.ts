@@ -1247,7 +1247,7 @@ export const devices = sqliteTable("devices", {
   at: time().notNull(),
 });
 
-/** The website in other languages. Numbers in `source` are written as #. */
+/** The website in other languages. Numbers in `source` are written as #1, #2. */
 export const translations = sqliteTable(
   "translations",
   {

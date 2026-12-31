@@ -8,6 +8,7 @@ import { readSettings } from "@/lib/hotel-settings";
 import { withinLimit } from "@/lib/limits";
 import { fillLines, readWanted } from "@/lib/order-lines";
 import { readMenu } from "@/lib/orders";
+import { tellPhones } from "@/lib/push";
 import { sendFromPhone } from "@/lib/phone-orders";
 
 type Answer = { ok: boolean; message: string } | null;
@@ -33,5 +34,6 @@ export async function orderFromTable(_: Answer, form: FormData): Promise<Answer>
   if (!(await sendFromPhone(db, { id, table, lines, note }))) {
     return no("We’re still working on your last order. Please ask one of us.");
   }
+  await tellPhones(db, "orders");
   return { ok: true, message: "Thank you, we have your order. One of us will be with you in a moment." };
 }

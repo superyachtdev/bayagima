@@ -235,6 +235,10 @@ export default async function BookingPage({
     <main className="res in booked">
       {booking.status === "confirmed" && (
         <>
+          {booking.source === "website" && (
+            // For counting which ads bring bookings, if the guest said yes to that.
+            <data hidden data-sale={booking.reference} value={price / 100} data-currency={booking.currency.toUpperCase()} />
+          )}
           <h1>
             {hasLeft
               ? "Thank you for staying with us"

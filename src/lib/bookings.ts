@@ -20,6 +20,7 @@ import { cancelledRows, emailRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { depositRule, readSettings, stayRule } from "./hotel-settings";
 import { HOST_FEED, tellHostTools } from "./host-tools";
+import { tellPhones } from "./push";
 import { freeUnits, freeUnitsByType, HOTEL, nightAlreadySold, sellNights } from "./hotel";
 import {
   chooseExtra,
@@ -460,6 +461,7 @@ export async function settle(services: Services, any: string, now = new Date()):
     }
     if (paid) {
       if (booking.roomTypeId === VILLA) await tellHostTools(db, now);
+      await tellPhones(db, booking.roomTypeId === VILLA ? "villa-bookings" : "bookings");
       // The stay is paid and safe, so a failure here must not look like a failed payment.
       await linkGuests(db).catch((error) => {
         console.error("Could not add a guest profile:", nameOf(error));

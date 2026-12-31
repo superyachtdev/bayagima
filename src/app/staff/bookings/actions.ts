@@ -1,10 +1,12 @@
 "use server";
 
+import { and, eq, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Id, Money, no, Period, Photo, yes, type Result } from "../forms";
 import { requireStaff } from "../session";
 import { getDb } from "@/db";
+import { bookings } from "@/db/schema";
 import { cancelBooking, nameOf, readBooking } from "@/lib/bookings";
 import { formatDay, nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { planRoomChange, readStay, saveContact } from "@/lib/front-desk";
@@ -298,4 +300,22 @@ export async function giveBack(_: Result, form: FormData): Promise<Result> {
   if (count === 0) return no("There is no such room. Rooms that something was paid for stay.");
   await log(db, who, `Gave back ${count} rooms of ${found.group.name}`);
   return yes(count === 1 ? "One room is free again." : `${count} rooms are free again.`);
+}
+
+/** The code of the lock on their door, which the guest sees on their booking page. */
+export async function saveDoorCode(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("check-in");
+  const input = z
+    .object({ id: z.string().max(40), doorCode: z.string().trim().max(40) })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return no("That is too long.");
+  const db = getDb();
+  const [saved] = await db
+    .update(bookings)
+    .set({ doorCode: input.data.doorCode })
+    .where(and(eq(bookings.id, input.data.id), eq(bookings.status, "confirmed"), isNull(bookings.leftAt)))
+    .returning({ reference: bookings.reference });
+  if (!saved) return no("This guest has left already.");
+  await log(db, who, `Set the door code of booking ${saved.reference}`);
+  return yes("Saved.");
 }

@@ -2004,3 +2004,69 @@ figcaption {
 .booked .talk small {
   opacity: 0.7;
 }
+
+/* ---------- choosing a language, and the question about counting visits */
+.top__end {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-self: end;
+}
+.top__language {
+  position: relative;
+  display: block;
+  padding: 10px 4px;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+}
+.top--over .top__language {
+  color: #fff;
+}
+.top__language:focus-within {
+  outline: 2px solid;
+  outline-offset: 2px;
+}
+/* The list of the phone or computer opens, and the page only shows two letters. */
+.top__language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.ask {
+  position: fixed;
+  inset: auto 20px 20px;
+  z-index: 60;
+  max-width: 440px;
+  padding: 20px 24px;
+  background: #fff;
+  box-shadow: 0 8px 40px rgb(20 40 33 / 22%);
+  font-size: 15px;
+}
+.ask p {
+  margin: 0 0 14px;
+}
+.ask div {
+  display: flex;
+  gap: 10px;
+}
+.ask button {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid var(--brand);
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+}
+.ask button:hover {
+  background: var(--brand);
+  color: #fff;
+}
+.pick__else {
+  color: var(--muted);
+  font-size: 14px;
+}

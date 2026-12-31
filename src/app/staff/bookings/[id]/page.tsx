@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Fragment } from "react";
 import { setArrivalTime } from "../../guest-actions";
-import { addPaper, removePaper, saveBookingContact, splitRooms } from "../actions";
+import { addPaper, removePaper, saveBookingContact, saveDoorCode, splitRooms } from "../actions";
 import { moveBooking, openAgain, stopWaiting } from "../../hotel-actions";
 import { requireStaff } from "../../session";
 import { Bar } from "@/components/staff/bar";
@@ -187,6 +187,26 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   <button className="plain">Save</button>
                 </ResultForm>
               </section>
+            )}
+
+            {may("check-in") && b.status === "confirmed" && !b.leftAt && (
+              <details className="card">
+                <summary>Door code{b.doorCode && `: ${b.doorCode}`}</summary>
+                <ResultForm action={saveDoorCode} className="row">
+                  <input type="hidden" name="id" value={b.id} />
+                  <label>
+                    For a lock with a code. The guest sees it on their booking page from the day they
+                    arrive, once everything is paid
+                    <input
+                      name="doorCode"
+                      maxLength={40}
+                      defaultValue={b.doorCode}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button className="plain">Save</button>
+                </ResultForm>
+              </details>
             )}
 
             {((b.status === "confirmed" && may("book")) || (isClosed && may("close-rooms"))) &&
