@@ -1036,6 +1036,9 @@
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
 }
+.adm main .stay.can-move {
+  cursor: grab;
+}
 /* The ends of a stay, to pull it longer or shorter. */
 .stay__end {
   position: absolute;
