@@ -89,6 +89,17 @@ export const GUIDES: { title: string; needs: Permission; href: string; steps: st
     ],
   },
   {
+    title: "Split a bill, or move guests to another table",
+    needs: "orders",
+    href: "/staff/simple/tables",
+    steps: [
+      "Tap the table, then Split the bill.",
+      "Tap what one person had and make their bill, or choose that everyone pays the same.",
+      "Tap each bill to print it and take the money. Put it all on one bill undoes the split.",
+      "If they sit down somewhere else, press Move to another table. Their bill goes with them.",
+    ],
+  },
+  {
     title: "Count the stock",
     needs: "hotel-stock",
     href: "/staff/stock/hotel",
