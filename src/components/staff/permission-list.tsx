@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import { complete, PERMISSIONS, readAreas, type Permission } from "@/lib/permissions";
+
+type Props = { can: Permission[]; setCan: (can: Permission[]) => void };
 
 /**
  * One tick for each thing a group can do. Ticking one also ticks what it is no use without, and
  * taking that away takes away what needs it. The server does the same.
  */
-export function PermissionList({ start }: { start: Permission[] }) {
-  const [can, setCan] = useState(start);
+export function PermissionList({ can, setCan }: Props) {
   const toggle = (p: Permission) =>
     setCan(
       can.includes(p)

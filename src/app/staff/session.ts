@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { MENU } from "@/components/staff/menu";
+import { readMenu } from "@/components/staff/menu";
 import { getDb, getMainDb } from "@/db";
 import type { Permission } from "@/lib/permissions";
 import { FIRST, isFirst, PLACE_COOKIE, toCookie, type Place } from "@/lib/place";
@@ -55,13 +55,15 @@ export async function requireDirector(): Promise<StaffMember> {
   return person;
 }
 
-/** The first page that this person may open. */
-const homeOf = (person: StaffMember) =>
-  person.simple
-    ? "/staff/simple"
-    : (MENU.flatMap((group) => group.pages).find(
-    ({ needs }) => needs !== "owner" && needs !== "own login" && person.can.includes(needs),
-  )?.href ?? "/staff/sign-in");
+/** The first page that this person may open, from their menu before what is under More. */
+function homeOf(person: StaffMember): string {
+  if (person.simple) return "/staff/simple";
+  const { main, more } = readMenu(person);
+  const first = [...main.flatMap((section) => section.pages), ...more].find(
+    ({ needs }) => needs !== "own login",
+  );
+  return first?.href ?? "/staff/sign-in";
+}
 
 /**
  * On a login in simple mode, someone has to clock in before anything opens. Until the first person

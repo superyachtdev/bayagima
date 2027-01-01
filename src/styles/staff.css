@@ -206,6 +206,37 @@
   color: rgba(255, 255, 255, 0.9);
   font-weight: 500;
 }
+.adm .side__more {
+  margin-top: 8px;
+}
+/* While it is closed it stays in sight, also on a low screen. */
+.side__more:not([open]) {
+  position: sticky;
+  /* Over the space that the menu leaves at its end. */
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding-bottom: 24px;
+  background: var(--deep);
+}
+.adm .side__more summary {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: auto;
+  min-height: 33px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 500;
+  list-style: none;
+}
+.side__more summary::-webkit-details-marker {
+  display: none;
+}
+.side__more[open] summary .icon {
+  transform: rotate(180deg);
+}
+.side__more summary:hover,
 .side a:hover {
   background: rgba(255, 255, 255, 0.09);
 }
@@ -351,6 +382,22 @@
   align-items: flex-start;
   margin: 9px 0;
   line-height: 1.4;
+}
+.adm .in-menu {
+  margin: 0 0 22px;
+}
+.adm .in-menu legend {
+  padding: 0 0 4px;
+  font-weight: 700;
+}
+.in-menu__pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 9px 24px;
+  margin: 10px 0;
+}
+.adm .in-menu .tick {
+  margin: 0;
 }
 .card__head {
   display: flex;
@@ -1607,7 +1654,8 @@
   .side::backdrop {
     background: rgba(20, 26, 23, 0.45);
   }
-  .side a {
+  .side a,
+  .adm .side__more summary {
     min-height: 44px;
   }
   .topline {

@@ -3,8 +3,8 @@ import Link from "next/link";
 import { deleteGroup, saveGroup } from "../actions";
 import { requireOwner } from "../session";
 import { Bar } from "@/components/staff/bar";
+import { GroupChoices } from "@/components/staff/group-choices";
 import { Head, Tabs } from "@/components/staff/head";
-import { PermissionList } from "@/components/staff/permission-list";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { LARGEST_CODE, listStaff, readGroups } from "@/lib/staff";
@@ -72,18 +72,7 @@ export default async function GroupsPage({ searchParams }: PageProps<"/staff/gro
                     : "Nobody is in this group yet. Put people in it under Logins."}
                 </p>
               )}
-              <label className="tick">
-                <input type="checkbox" name="simple" defaultChecked={group?.simple} />
-                <span>
-                  <b>Simple mode</b>
-                  <br />
-                  Big buttons and one step at a time, for the front desk, service and the villa.{" "}
-                  <Link href="/staff/simple" prefetch={false}>
-                    See how it looks
-                  </Link>
-                </span>
-              </label>
-              <PermissionList start={group?.can ?? []} />
+              <GroupChoices start={group ?? { can: [], simple: false }} />
               <label>
                 Largest discount code they can make, in percent. Leave it empty for no limit.
                 <input
