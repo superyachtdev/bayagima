@@ -1664,6 +1664,11 @@ figcaption {
   font-size: 15px;
   white-space: pre-line;
 }
+.secure,
+.booked .secure {
+  margin: 16px 0 0;
+  font-size: 15px;
+}
 .refund {
   margin: 20px 0;
   padding: 16px 18px;

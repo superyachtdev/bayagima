@@ -207,6 +207,9 @@ export function BookingForm(props: Props) {
       <button className="go" disabled={pending}>
         {pending ? "One moment…" : "Continue to payment"}
       </button>
+      <p className="secure">
+        <strong>Your card payment is secured by Stripe. We never save your card details.</strong>
+      </p>
       <p className="note">
         Next you check everything and pay by card. Your booking is confirmed straight away. Our{" "}
         <Link href="/privacy" target="_blank">
