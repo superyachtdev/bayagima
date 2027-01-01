@@ -1073,6 +1073,11 @@
   margin: 8px 0 0;
   padding-left: 18px;
 }
+.adm .easy__more .list small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
 
 /* ---------- the language, each by its own name */
 .languages {

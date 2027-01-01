@@ -6,7 +6,7 @@ import { Big, EasyPage } from "@/components/simple/easy";
 import { LanguagePicker } from "@/components/simple/language-picker";
 import { LateOrders } from "@/components/simple/late-orders";
 import { W } from "@/components/simple/words";
-import { Icon } from "@/components/staff/icon";
+import { Icon, type IconName } from "@/components/staff/icon";
 import { MENU } from "@/components/staff/menu";
 import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
@@ -25,6 +25,8 @@ export const metadata: Metadata = { title: "Home" };
 
 /** Pages of the normal view that simple mode has its own screens for. */
 const HAS_SIMPLE = new Set([
+  // The green button beside the greeting.
+  "/staff/calendar",
   "/staff/today",
   "/staff/housekeeping",
   "/staff/repairs",
@@ -34,6 +36,8 @@ const HAS_SIMPLE = new Set([
   "/staff/stock/hotel",
   "/staff/stock/villa",
 ]);
+
+type Button = { href: string; icon: IconName; name: string; about: string };
 
 /** Simple mode starts here: one big button for each job, only the jobs this person may do. */
 export default async function SimplePage() {
@@ -52,7 +56,133 @@ export default async function SimplePage() {
     may("repairs") ? readJobs(db, today) : null,
     may("orders") ? readFromPhones(db) : [],
   ]);
-  const others = [
+  const all: { name: string; buttons: Button[] }[] = [
+    {
+      name: W.frontDesk,
+      buttons: day
+        ? [
+            {
+              href: "/staff/simple/arriving",
+              icon: "arrive",
+              name: W.arriving,
+              about: W.arrivingCount(
+                day.arriving.filter((s) => !s.booking.arrivedAt).length + day.missing.length,
+              ),
+            },
+            {
+              href: "/staff/simple/leaving",
+              icon: "depart",
+              name: W.leaving,
+              about: W.leavingCount(
+                day.leaving.filter((s) => s.booking.arrivedAt && !s.booking.leftAt).length +
+                  day.overdue.length,
+              ),
+            },
+          ]
+        : [],
+    },
+    {
+      name: W.service,
+      buttons: [
+        ...(orders
+          ? ([
+              {
+                href: "/staff/simple/order",
+                icon: "plus",
+                name: W.takeOrder,
+                about: W.takeOrderHelp,
+              },
+              {
+                href: "/staff/simple/orders",
+                icon: "orders",
+                name: W.orders,
+                about:
+                  phones.length > 0 ? W.phoneCount(phones.length) : W.ordersCount(orders.open.length),
+              },
+              { href: "/staff/simple/tabs", icon: "bookings", name: W.tabs, about: W.tabsButton },
+              {
+                href: "/staff/simple/tables",
+                icon: "money",
+                name: W.outsideGuests,
+                about: W.tablesCount(tables.length),
+              },
+            ] satisfies Button[])
+          : []),
+        ...(rooms
+          ? [
+              {
+                href: "/staff/simple/cleaning",
+                icon: "housekeeping" as const,
+                name: W.cleaning,
+                about: W.cleaningCount(
+                  rooms.filter((r) => r.cleaning === "dirty" && !r.closed).length,
+                ),
+              },
+            ]
+          : []),
+        // Only while there is something, so that the screen stays short.
+        ...(jobs && jobs.open.length > 0
+          ? [
+              {
+                href: "/staff/simple/jobs",
+                icon: "bell" as const,
+                name: W.toDo,
+                about: W.toDoCount(jobs.open.length),
+              },
+            ]
+          : []),
+        ...(repairs
+          ? [
+              {
+                href: "/staff/simple/repairs",
+                icon: "repairs" as const,
+                name: W.repairs,
+                about: W.repairsCount(repairs.open.length),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      name: W.stock,
+      buttons: [
+        ...(hotelStock
+          ? [
+              {
+                href: "/staff/simple/stock/hotel",
+                icon: "stock" as const,
+                name: W.stockOf.hotel,
+                about: W.stockButton(hotelStock.filter(isLow).length),
+              },
+            ]
+          : []),
+        ...(villaStock
+          ? [
+              {
+                href: "/staff/simple/stock/villa",
+                icon: "stock" as const,
+                name: W.stockOf.villa,
+                about: W.stockButton(villaStock.filter(isLow).length),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      name: W.villa,
+      buttons:
+        may("villa-bookings") || may("villa-dates")
+          ? [{ href: "/staff/simple/villa", icon: "villa", name: W.villa, about: W.villaHelp }]
+          : [],
+    },
+  ];
+  // The owner can move a group's buttons to the list at the bottom, under Groups.
+  const isTucked = ({ href }: Button) => who.simple && !!who.tucked?.includes(href);
+  const sections = all
+    .map(({ name, buttons }) => ({ name, buttons: buttons.filter((b) => !isTucked(b)) }))
+    .filter(({ buttons }) => buttons.length > 0);
+  const others: { href: string; name: string; about?: string }[] = [
+    ...all.flatMap(({ buttons }) => buttons.filter(isTucked)),
     ...(jobs && jobs.open.length === 0 ? [{ href: "/staff/simple/jobs", name: W.toDo }] : []),
     ...(may("book") ? [{ href: "/staff/bookings/new", name: "New booking" }] : []),
     // What only the normal pages can do.
@@ -90,91 +220,19 @@ export default async function SimplePage() {
     >
       <LanguagePicker now={language()} />
       {who.can.length === 0 && <p className="bad">{W.nothingAllowed}</p>}
-      {day && (
-        <section>
-          <h2>{W.frontDesk}</h2>
-          <div className="bigs">
-            <Big href="/staff/simple/arriving" icon="arrive" name={W.arriving}>
-              {W.arrivingCount(
-                day.arriving.filter((s) => !s.booking.arrivedAt).length + day.missing.length,
-              )}
-            </Big>
-            <Big href="/staff/simple/leaving" icon="depart" name={W.leaving}>
-              {W.leavingCount(
-                day.leaving.filter((s) => s.booking.arrivedAt && !s.booking.leftAt).length +
-                  day.overdue.length,
-              )}
-            </Big>
-          </div>
-        </section>
-      )}
       {orders && <LateOrders />}
-      {(orders || rooms || repairs) && (
-        <section>
-          <h2>{W.service}</h2>
+      {sections.map(({ name, buttons }) => (
+        <section key={name}>
+          <h2>{name}</h2>
           <div className="bigs">
-            {orders && (
-              <>
-                <Big href="/staff/simple/order" icon="plus" name={W.takeOrder}>
-                  {W.takeOrderHelp}
-                </Big>
-                <Big href="/staff/simple/orders" icon="orders" name={W.orders}>
-                  {phones.length > 0 ? W.phoneCount(phones.length) : W.ordersCount(orders.open.length)}
-                </Big>
-                <Big href="/staff/simple/tabs" icon="bookings" name={W.tabs}>
-                  {W.tabsButton}
-                </Big>
-                <Big href="/staff/simple/tables" icon="money" name={W.outsideGuests}>
-                  {W.tablesCount(tables.length)}
-                </Big>
-              </>
-            )}
-            {rooms && (
-              <Big href="/staff/simple/cleaning" icon="housekeeping" name={W.cleaning}>
-                {W.cleaningCount(rooms.filter((r) => r.cleaning === "dirty" && !r.closed).length)}
+            {buttons.map((button) => (
+              <Big key={button.href} href={button.href} icon={button.icon} name={button.name}>
+                {button.about}
               </Big>
-            )}
-            {/* Only while there is something, so that the screen stays short. */}
-            {jobs && jobs.open.length > 0 && (
-              <Big href="/staff/simple/jobs" icon="bell" name={W.toDo}>
-                {W.toDoCount(jobs.open.length)}
-              </Big>
-            )}
-            {repairs && (
-              <Big href="/staff/simple/repairs" icon="repairs" name={W.repairs}>
-                {W.repairsCount(repairs.open.length)}
-              </Big>
-            )}
+            ))}
           </div>
         </section>
-      )}
-      {(hotelStock || villaStock) && (
-        <section>
-          <h2>{W.stock}</h2>
-          <div className="bigs">
-            {hotelStock && (
-              <Big href="/staff/simple/stock/hotel" icon="stock" name={W.stockOf.hotel}>
-                {W.stockButton(hotelStock.filter(isLow).length)}
-              </Big>
-            )}
-            {villaStock && (
-              <Big href="/staff/simple/stock/villa" icon="stock" name={W.stockOf.villa}>
-                {W.stockButton(villaStock.filter(isLow).length)}
-              </Big>
-            )}
-          </div>
-        </section>
-      )}
-      {(may("villa-bookings") || may("villa-dates")) && (
-        <section>
-          <h2>{W.villa}</h2>
-          <div className="bigs">
-            <Big href="/staff/simple/villa" icon="villa" name={W.villa}>
-              {W.villaHelp}
-            </Big>
-          </div>
-        </section>
-      )}
+      ))}
       {who.personId && (
         <section>
           <h2>{W.forYou}</h2>
@@ -189,10 +247,11 @@ export default async function SimplePage() {
         <details className="easy__more">
           <summary>{W.otherJobs}</summary>
           <ul className="list">
-            {others.map(({ href, name }) => (
+            {others.map(({ href, name, about }) => (
               <li key={href}>
                 <Link href={href} prefetch={false}>
                   {name}
+                  {about && <small>{about}</small>}
                 </Link>
               </li>
             ))}

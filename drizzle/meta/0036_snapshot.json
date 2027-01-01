@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "724aaaf2-5f2e-43c4-8c8b-381b6fbc6145",
+  "id": "7b930f19-1874-4d56-a9ca-fb2575c03a90",
   "prevId": "804e6cdb-1509-42b2-8679-8bff7fa9bec8",
   "tables": {
     "bill_accepts": {
@@ -5239,6 +5239,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "tucked": {
+          "name": "tucked",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -5575,13 +5582,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": true
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "active": {
           "name": "active",

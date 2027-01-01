@@ -32,6 +32,8 @@ export type StaffMember = {
   simple: boolean;
   /** The largest discount code they can make, in percent, or null for no limit of their own. */
   codeLimit: number | null;
+  /** What the owner keeps out of their group's menu, see `readMenu`. Null means as we suggest. */
+  tucked: string[] | null;
   /** The shift of the person who clocked in on this device. Only in simple mode. */
   shiftId?: number;
   /** That person's number in the team. */
@@ -50,6 +52,7 @@ const member = {
   can: staffGroups.can,
   simple: staffGroups.simple,
   codeLimit: staffGroups.codeLimit,
+  tucked: staffGroups.tucked,
   visits: staff.visits,
 };
 
@@ -64,7 +67,7 @@ function withAccess(
   },
 ): StaffMember {
   if (row.id === OWNER_ID) {
-    return { ...row, group: "Owner", can: complete(ALL_PERMISSIONS), simple: false, codeLimit: null, visits: !isFirst(), director: true };
+    return { ...row, group: "Owner", can: complete(ALL_PERMISSIONS), simple: false, codeLimit: null, tucked: null, visits: !isFirst(), director: true };
   }
   const all = complete(row.can ?? []);
   // People share the devices in simple mode, so salaries never show there.
@@ -296,6 +299,7 @@ export type Group = {
   can: Permission[];
   simple: boolean;
   codeLimit: number | null;
+  tucked?: string[] | null;
 };
 
 export async function readGroups(db: Db): Promise<Group[]> {
