@@ -127,7 +127,7 @@ export async function saveRoomType(db: Db, id: string, settings: RoomTypeSetting
   await db.update(roomTypes).set(settings).where(eq(roomTypes.id, id));
 }
 
-/** For the season, and for the villa's service fee. */
+/** For the season, and for ending the villa's old service fee. */
 export async function savePlace(
   db: Db,
   id: string,

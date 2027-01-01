@@ -58,7 +58,8 @@ export const properties = sqliteTable("properties", {
   offPeakUntil: text().notNull().default("11-16"),
   /**
    * The staff service fee that is added to the price of the nights, as a percentage. The hotel uses
-   * the service charge from its settings instead, because its invoices show the same one.
+   * the service charge from its settings instead, because its invoices show the same one. The
+   * villa's prices include the staff's share, so this goes to 0 there under Rates and stays there.
    */
   servicePercent: integer().notNull().default(0),
 });

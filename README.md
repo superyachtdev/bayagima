@@ -112,7 +112,9 @@ Off-peak is 1 May to 16 November every year, and the rest is peak. Managers can 
 
 The villa has two discounts under Rates: one for longer stays, and one for guests who book shortly before they arrive. A guest who qualifies for both gets the larger one.
 
-The staff service fee is a percentage of the nights, after any discount, and has its own line before payment. For the villa it is under Rates. For the hotel it is the service charge under Settings, so that the invoice takes the same percentage out of the total again and nobody pays it twice. The invoice shows a little less than the guest saw, because part of the fee is VAT.
+The villa has one price per night. The staff's 10% is agreed with them and must be in that price, and guests never see it, so the villa's Rates page reminds whoever sets prices. The villa used to add the fee at checkout. That goes on, with its own line, until someone ticks the box under Rates that the prices now include it. There is no way back to a fee on top.
+
+The hotel adds its service charge, from Settings, as its own line before payment. It is a percentage of the nights, after any discount. The invoice takes the same percentage out of the total again, so nobody pays it twice. The invoice shows a little less than the guest saw, because part of the fee is VAT.
 
 ### Booking emails
 

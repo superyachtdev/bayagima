@@ -12,6 +12,7 @@ import { RateTabs } from "@/components/staff/rate-tabs";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
+import { describeStay } from "@/lib/bookings";
 import { todayInSriLanka } from "@/lib/dates";
 import { HOTEL } from "@/lib/hotel";
 import { readRoomType, readRoomTypes } from "@/lib/rate-store";
@@ -43,6 +44,9 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
   const isVilla = room.id === VILLA;
   const thisRoom = <input type="hidden" name="room" value={room.id} />;
   const currency = room.currency.toUpperCase();
+  // Until someone ticks the box below, the villa's guests still pay the fee it was set up with.
+  const oldFee = isVilla ? rates.servicePercent : 0;
+  const ownPrices = rates.periods.filter((p) => p.rate === "own" && p.end > todayInSriLanka());
 
   return (
     <>
@@ -58,6 +62,12 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
 
         <section className="card">
           <h2>Prices</h2>
+          {isVilla && (
+            <p>
+              <strong>Include the staff’s 10% in these prices.</strong> We have agreed to pay it to
+              them, and guests only see one price per night.
+            </p>
+          )}
           <ResultForm key={`prices-${room.id}`} action={saveRates} className="row">
             {thisRoom}
             <label>
@@ -157,25 +167,27 @@ export default async function RatesPage({ searchParams }: PageProps<"/staff/rate
                 </label>
               </>
             )}
-            {isVilla && (
-              <label>
-                Staff service fee, % of the nights
-                <input
-                  name="service"
-                  type="number"
-                  min={0}
-                  max={30}
-                  required
-                  defaultValue={rates.servicePercent}
-                />
+            {oldFee > 0 && (
+              <label className="tick">
+                <input type="checkbox" name="feeIncluded" />
+                These prices now include the staff’s 10%, so stop adding {oldFee}% at checkout
               </label>
             )}
             <button>Save prices</button>
           </ResultForm>
+          {oldFee > 0 && (
+            <p className="warn">
+              Guests still pay a {oldFee}% staff service fee on top, as its own line. To end that,
+              enter prices with the 10% in them, tick the box and save.
+              {ownPrices.length > 0 &&
+                ` Nights with their own price need the 10% too: ${ownPrices
+                  .map((p) => describeStay({ startsOn: p.start, endsOn: p.end }))
+                  .join("; ")}. Change those right after you save.`}
+            </p>
+          )}
           {isVilla && (
             <p>
-              A stay that qualifies for both discounts gets the larger one, not both. The service
-              fee is worked out after the discount.
+              A stay that qualifies for both discounts gets the larger one, not both.
               {room.noticeDays > 0 &&
                 ` Guests must now book at least ${room.noticeDays} ${room.noticeDays === 1 ? "day" : "days"} ahead, so set that to 0 if they may book on the day they arrive.`}
             </p>

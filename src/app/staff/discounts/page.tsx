@@ -25,7 +25,7 @@ export default async function DiscountsPage() {
       <main>
         <Head
           title="Discount codes"
-          about="A code takes a percentage off the nights on the website. Whoever has the code can use it. If the stay has another discount too, the guest gets the larger one, not both. The service fee is worked out after the discount."
+          about="A code takes a percentage off the nights on the website. Whoever has the code can use it. If the stay has another discount too, the guest gets the larger one, not both."
         />
         {who.codeLimit && (
           <p>
