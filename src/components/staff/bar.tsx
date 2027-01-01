@@ -53,6 +53,16 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
             <Icon name="note" />
             <span>Help and phone app</span>
           </Link>
+          {who.twoStep && (
+            <Link
+              href="/staff/authenticator"
+              prefetch={false}
+              aria-current={here === "/staff/authenticator" ? "page" : undefined}
+            >
+              <Icon name="logins" />
+              <span>Authenticator app</span>
+            </Link>
+          )}
         </div>
         {more.length > 0 && (
           <MoreMenu open={more.some((page) => page.href === here)}>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { desc } from "drizzle-orm";
-import { changeGroup, newLogin, newPassword, removeLogin } from "../actions";
+import { changeGroup, newLogin, newPassword, removeLogin, resetApp } from "../actions";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
@@ -17,6 +17,7 @@ import {
   SHORTEST_PASSWORD,
 } from "@/lib/staff";
 import { nameOnly, whatWithNames } from "@/lib/staff-names";
+import { readWithApp } from "@/lib/two-step";
 import { FIRST, place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Logins" };
@@ -24,10 +25,11 @@ export const metadata: Metadata = { title: "Logins" };
 export default async function LoginsPage() {
   const who = await requireStaff("logins");
   const db = getDb();
-  const [people, groups, activity] = await Promise.all([
+  const [people, groups, activity, withApp] = await Promise.all([
     listStaff(db),
     readGroups(db),
     db.select().from(staffLog).orderBy(desc(staffLog.id)).limit(50),
+    readWithApp(db),
   ]);
 
   const options = groups
@@ -87,6 +89,16 @@ export default async function LoginsPage() {
                       <b>{p.name}</b>
                       <br />
                       {p.group}
+                      {p.twoStep && !p.visits && (
+                        <>
+                          <br />
+                          <small>
+                            {withApp.has(p.id)
+                              ? "Signs in with an authenticator app"
+                              : "Sets up an authenticator app at the next sign-in"}
+                          </small>
+                        </>
+                      )}
                     </span>
                     {p.visits && p.id !== OWNER_ID ? (
                       <span>Signs in at {FIRST.name}</span>
@@ -127,6 +139,19 @@ export default async function LoginsPage() {
                                 </select>
                               </label>
                               <button>Save group</button>
+                            </ResultForm>
+                          </details>
+                        )}
+                        {p.id !== who.id && p.twoStep && withApp.has(p.id) && (
+                          <details>
+                            <summary>Lost phone</summary>
+                            <p>
+                              First make sure it is really {p.name} who asks. They are signed out,
+                              and set up the app again with their password.
+                            </p>
+                            <ResultForm action={resetApp}>
+                              <input type="hidden" name="id" value={p.id} />
+                              <button>Reset their app</button>
                             </ResultForm>
                           </details>
                         )}

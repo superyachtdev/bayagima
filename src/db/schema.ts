@@ -424,6 +424,8 @@ export const staffGroups = sqliteTable("staff_groups", {
   codeLimit: integer(),
   /** Addresses of pages kept under More in their menu, or under Other jobs in simple mode. Null means as we suggest. */
   tucked: text({ mode: "json" }).$type<string[]>(),
+  /** They also type a code from an authenticator app when they sign in, see `src/lib/two-step.ts`. */
+  twoStep: integer({ mode: "boolean" }).notNull().default(false),
 });
 
 /**
@@ -534,6 +536,26 @@ export const staffSessions = sqliteTable("staff_sessions", {
   expiresAt: time().notNull(),
   /** Who is using it now. Only for groups in simple mode. */
   shiftId: integer().references(() => shifts.id, { onDelete: "set null" }),
+  /** When they typed a code from their app. Until then it opens nothing for those who need one. */
+  twoStepAt: time(),
+  /** The secret of an app that is being set up in this browser, locked. */
+  setup: text(),
+});
+
+/** The authenticator app of each login that has one. */
+export const staffTwoStep = sqliteTable("staff_two_step", {
+  staffId: integer()
+    .primaryKey()
+    .references(() => staff.id, { onDelete: "cascade" }),
+  /** What the app makes its codes from, locked with a key that is not in the database. */
+  locked: text().notNull(),
+  /** The half minute of the last code they used, so that each works once. */
+  lastStep: integer().notNull(),
+  /** Hashes of the backup codes that are left. */
+  backup: text({ mode: "json" }).$type<string[]>().notNull(),
+  /** Codes typed since the last right one. */
+  tries: integer().notNull().default(0),
+  triedAt: time().notNull(),
 });
 
 /** What staff did in the backend, and when. Rows are only ever added. */

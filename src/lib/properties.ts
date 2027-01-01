@@ -10,7 +10,7 @@ import { VILLA } from "./availability";
 import { HOTEL } from "./hotel";
 import { HotelSettings } from "./hotel-settings";
 import { FIRST, type Place } from "./place";
-import { OWNER_ID, readGroups, SESSION_SECONDS, sessionId, signIn, type StaffMember } from "./staff";
+import { OWNER_ID, readGroups, SESSION_SECONDS, sessionId, signIn, whoIs, type StaffMember } from "./staff";
 
 /**
  * The properties after the first one. `src/lib/place.ts` explains how it fits together. Everything
@@ -156,10 +156,10 @@ export async function visit(
     groupId = groups.find((g) => g.name.toLowerCase() === person.group.toLowerCase())?.id ?? null;
     if (!groupId) {
       const can = person.can.filter((p) => p !== "properties");
-      const { group: name, simple, codeLimit, tucked } = person;
+      const { group: name, simple, codeLimit, tucked, twoStep } = person;
       [{ id: groupId }] = await db
         .insert(staffGroups)
-        .values({ name, can, simple, codeLimit, tucked })
+        .values({ name, can, simple, codeLimit, tucked, twoStep })
         .returning({ id: staffGroups.id });
     }
   }
@@ -190,7 +190,8 @@ export async function signInAnywhere(main: Db, spares: Spares, username: string,
   for (const place of await readPlaces(main)) {
     const db = place.slot === FIRST.slot ? main : openDb(spares.get(place.slot)!);
     const token = await signIn(db, username, password);
-    if (token) return { place, token };
+    // Whoever still has to type a code from their app is nobody yet.
+    if (token) return { place, token, needsCode: !(await whoIs(db, token)) };
   }
   return null;
 }

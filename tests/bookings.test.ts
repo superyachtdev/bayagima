@@ -61,6 +61,7 @@ import { readSalaries, salaryCost, setSalary } from "@/lib/salaries";
 import { bringBack, endShift, hasTeam, removePerson, savePerson, startShift } from "@/lib/team";
 import { readRefundState, readStuckRefunds } from "@/lib/refunds";
 import { FakeStripe } from "./fake-stripe";
+import { signInFully } from "./past-the-code";
 import { plainPrices } from "./plain-prices";
 
 const NOW = new Date("2027-01-01T06:00:00Z");
@@ -533,14 +534,14 @@ describe("staff logins", () => {
   it("lets in the right people only", async () => {
     expect(await signIn(db, "owner", "wrong")).toBeNull();
     expect(await signIn(db, "nobody", "")).toBeNull();
-    const token = await signIn(db, " Owner ", "a-long-password-for-tests");
+    const token = await signInFully(db, " Owner ", "a-long-password-for-tests");
     expect(await whoIs(db, token!)).toMatchObject({ username: "owner", group: "Owner", can: ALL_PERMISSIONS });
     expect(await whoIs(db, "made-up")).toBeNull();
     expect(await whoIs(db, token!, new Date(Date.now() + 15 * 86_400_000))).toBeNull();
   });
 
   it("signs everyone out when the owner's password changes, and refuses a short one", async () => {
-    const token = await signIn(db, "owner", "a-long-password-for-tests");
+    const token = await signInFully(db, "owner", "a-long-password-for-tests");
     vi.stubEnv("OWNER_PASSWORD", "another-long-password");
     expect(await whoIs(db, token!)).toBeNull();
     vi.stubEnv("OWNER_PASSWORD", "short");
@@ -740,7 +741,7 @@ describe("staff logins", () => {
 
   it("keeps managers to discount codes of 10%, but not the owner", async () => {
     const password = await addStaff(db, { name: "Mia", username: "mia", groupId: 1 });
-    const manager = (await whoIs(db, (await signIn(db, "mia", password!))!))!;
+    const manager = (await whoIs(db, (await signInFully(db, "mia", password!))!))!;
     expect(manager).toMatchObject({ group: "Managers", codeLimit: 10 });
     expect(mayGiveCode(manager, 10)).toBe(true);
     expect(mayGiveCode(manager, 11)).toBe(false);
@@ -752,7 +753,7 @@ describe("staff logins", () => {
     expect(mayManage(manager, { can: ["orders"], codeLimit: null })).toBe(true);
     await removeStaff(db, manager.id);
 
-    const owner = (await whoIs(db, (await signIn(db, "owner", process.env.OWNER_PASSWORD!))!))!;
+    const owner = (await whoIs(db, (await signInFully(db, "owner", process.env.OWNER_PASSWORD!))!))!;
     expect(mayGiveCode(owner, 90)).toBe(true);
   });
 
@@ -776,7 +777,7 @@ describe("staff logins", () => {
     expect(await removeGroup(db, id)).toBe("Night desk");
     // Nobody can move the owner into a group.
     await moveToGroup(db, 1, 4);
-    const owner = await signIn(db, "owner", "a-long-password-for-tests");
+    const owner = await signInFully(db, "owner", "a-long-password-for-tests");
     expect(await whoIs(db, owner!)).toMatchObject({ groupId: null, simple: false });
   });
 

@@ -1,15 +1,15 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import PostalMime, { type Address } from "postal-mime";
 import type { Db } from "@/db";
 import { ownMailboxes } from "@/db/schema";
 import { WrongPassword, type FolderKind, type Head } from "./imap";
 import { oneLine } from "./letter";
+import { lock, unlock } from "./locked";
 import { asEmail, type MailFile } from "./mail-letter";
 import { openWire, sendAs, withImap, type Login, type Open } from "./mail-server";
 import { plain } from "./mailbox";
-import { ownerPassword } from "./staff";
 import { place } from "@/lib/place";
 
 /**
@@ -27,33 +27,11 @@ export const LARGEST_FILES = 10_000_000;
 
 // ---------------------------------------------------------------- the way in
 
-/** The key comes from the owner's password, which is only in Cloudflare, and is another one per person. */
-const keyFor = (salt: Buffer, staffId: number) =>
-  pbkdf2Sync(ownerPassword() ?? "", Buffer.concat([salt, Buffer.from(`own mailbox ${staffId}`)]), 20_000, 32, "sha256");
-
-function lock(password: string, staffId: number): string {
-  if (!ownerPassword()) throw new Error("OWNER_PASSWORD is missing");
-  const [salt, start] = [randomBytes(16), randomBytes(12)];
-  const cipher = createCipheriv("aes-256-gcm", keyFor(salt, staffId), start);
-  const hidden = Buffer.concat([cipher.update(password, "utf8"), cipher.final()]);
-  return [salt, start, cipher.getAuthTag(), hidden].map((part) => part.toString("base64")).join(".");
-}
-
-function unlock(locked: string, staffId: number): string | null {
-  try {
-    const [salt, start, tag, hidden] = locked.split(".").map((part) => Buffer.from(part, "base64"));
-    const cipher = createDecipheriv("aes-256-gcm", keyFor(salt, staffId), start, { authTagLength: 16 });
-    cipher.setAuthTag(tag);
-    return Buffer.concat([cipher.update(hidden), cipher.final()]).toString("utf8");
-  } catch {
-    // The owner's password was changed since.
-    return null;
-  }
-}
+const whose = (staffId: number) => `own mailbox ${staffId}`;
 
 export async function readOwnMailbox(db: Db, staffId: number): Promise<OwnMailbox | null> {
   const [row] = await db.select().from(ownMailboxes).where(eq(ownMailboxes.staffId, staffId));
-  const password = row && unlock(row.locked, staffId);
+  const password = row && unlock(row.locked, whose(staffId));
   return password ? { user: row.address, name: row.name, password } : null;
 }
 
@@ -69,7 +47,7 @@ export async function connectMailbox(
   } catch (error) {
     return whatWentWrong(error);
   }
-  const row = { address: user, name, locked: lock(password, staffId), at: new Date() };
+  const row = { address: user, name, locked: lock(password, whose(staffId)), at: new Date() };
   await db
     .insert(ownMailboxes)
     .values({ staffId, ...row })

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { enter } from "../actions";
+import { currentWaiting } from "../session";
 import { DropDeskList } from "@/components/staff/save-desk-list";
 import { ResultForm } from "@/components/staff/result-form";
 import { ownerPassword } from "@/lib/staff";
@@ -8,6 +10,7 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage({ searchParams }: PageProps<"/staff/sign-in">) {
   const { for: next } = await searchParams;
+  if (await currentWaiting()) redirect(`/staff/two-step${next === "screen" ? "?for=screen" : ""}`);
   return (
     <main className="door">
       <DropDeskList />

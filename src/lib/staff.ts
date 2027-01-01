@@ -9,7 +9,7 @@ import {
 } from "node:crypto";
 import { and, desc, eq, gt, gte, isNull, lt, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { ownMailboxes, shifts, staff, staffGroups, staffLog, staffSessions, team } from "@/db/schema";
+import { ownMailboxes, shifts, staff, staffGroups, staffLog, staffSessions, staffTwoStep, team } from "@/db/schema";
 import { ALL_PERMISSIONS, complete, type Permission } from "@/lib/permissions";
 import { dayStart, startShift } from "@/lib/team";
 import { isFirst } from "@/lib/place";
@@ -34,6 +34,8 @@ export type StaffMember = {
   codeLimit: number | null;
   /** What the owner keeps out of their group's menu, see `readMenu`. Null means as we suggest. */
   tucked: string[] | null;
+  /** Signs in with a code from an authenticator app too. Always so for the owner. */
+  twoStep: boolean;
   /** The shift of the person who clocked in on this device. Only in simple mode. */
   shiftId?: number;
   /** That person's number in the team. */
@@ -53,32 +55,40 @@ const member = {
   simple: staffGroups.simple,
   codeLimit: staffGroups.codeLimit,
   tucked: staffGroups.tucked,
+  twoStep: staffGroups.twoStep,
   visits: staff.visits,
 };
 
 export const OWNER_ID = 1;
 
+/** Visitors count as having done it: they are only let in with their login at the first property. */
+const needsCode = (row: { id: number; twoStep: boolean | null; visits: boolean }) =>
+  row.id === OWNER_ID || row.visits || !!row.twoStep;
+
 /** The owner can do everything and is in no group. Anyone else without a group can do nothing. */
 function withAccess(
-  row: Omit<StaffMember, "group" | "can" | "simple" | "director"> & {
+  row: Omit<StaffMember, "group" | "can" | "simple" | "twoStep" | "director"> & {
     group: string | null;
     can: string[] | null;
     simple: boolean | null;
+    twoStep: boolean | null;
   },
 ): StaffMember {
   if (row.id === OWNER_ID) {
-    return { ...row, group: "Owner", can: complete(ALL_PERMISSIONS), simple: false, codeLimit: null, tucked: null, visits: !isFirst(), director: true };
+    return { ...row, group: "Owner", can: complete(ALL_PERMISSIONS), simple: false, codeLimit: null, tucked: null, twoStep: true, visits: !isFirst(), director: true };
   }
   const all = complete(row.can ?? []);
   // People share the devices in simple mode, so salaries never show there.
   const can = row.simple ? all.filter((p) => p !== "salaries") : all;
-  return { ...row, group: row.group ?? "No group", can, simple: row.simple ?? false, director: !!row.can?.includes("properties") };
+  return { ...row, group: row.group ?? "No group", can, simple: row.simple ?? false, twoStep: needsCode(row), director: !!row.can?.includes("properties") };
 }
 
 /** Only for people and groups that can do no more than they can themselves. */
-export const mayManage = (who: StaffMember, other: Pick<Group, "can" | "codeLimit">) =>
+export const mayManage = (who: StaffMember, other: Pick<Group, "can" | "codeLimit" | "twoStep">) =>
   who.id === OWNER_ID ||
-  (other.can.every((p) => who.can.includes(p)) &&
+  // Or a login with only a password could take over one that is safer.
+  ((who.twoStep || !other.twoStep) &&
+    other.can.every((p) => who.can.includes(p)) &&
     (!other.can.includes("discounts") || mayGiveCode(who, other.codeLimit ?? LARGEST_CODE)));
 
 /** No code takes off more than this, whoever makes it. */
@@ -89,6 +99,8 @@ export const mayGiveCode = (who: StaffMember, percent: number) =>
   percent <= (who.codeLimit ?? LARGEST_CODE);
 
 export const SESSION_SECONDS = 14 * 24 * 60 * 60;
+/** How long a browser may take for the second step, also to get the app first. */
+export const UNFINISHED_SECONDS = 30 * 60;
 const SHORTEST_OWNER_PASSWORD = 16;
 export const SHORTEST_PASSWORD = 10;
 export const LONGEST_PASSWORD = 100;
@@ -126,7 +138,10 @@ export const sessionId = (token: string) =>
     .update(token)
     .digest("hex");
 
-/** Returns what the browser should keep, or null if the login is wrong. */
+/**
+ * Returns what the browser should keep, or null if the login is wrong. For someone who needs a code
+ * from their app too, it opens nothing until `letIn` in `two-step.ts`.
+ */
 export async function signIn(
   db: Db,
   username: string,
@@ -136,8 +151,9 @@ export async function signIn(
   const owner = ownerPassword();
   if (!owner) return null;
   const [person] = await db
-    .select()
+    .select({ ...member, passwordHash: staff.passwordHash })
     .from(staff)
+    .leftJoin(staffGroups, eq(staffGroups.id, staff.groupId))
     .where(and(eq(staff.username, username.trim().toLowerCase()), eq(staff.active, true)));
   // Visitors sign in at the first property.
   if (!person || person.visits) return null;
@@ -150,20 +166,32 @@ export async function signIn(
     db.insert(staffSessions).values({
       id: sessionId(token),
       staffId: person.id,
-      expiresAt: new Date(now.getTime() + SESSION_SECONDS * 1000),
+      expiresAt: new Date(now.getTime() + (needsCode(person) ? UNFINISHED_SECONDS : SESSION_SECONDS) * 1000),
     }),
   ]);
   return token;
 }
 
-export async function whoIs(
+/** Who works in this browser. Null for someone who still has to type a code from their app. */
+export async function whoIs(db: Db, token: string | undefined, now = new Date()) {
+  const found = await readSession(db, token, now);
+  return found?.waits ? null : (found?.who ?? null);
+}
+
+/** Who gave the right password in this browser, and still has to do the second step. */
+export async function whoWaits(db: Db, token: string | undefined, now = new Date()) {
+  const found = await readSession(db, token, now);
+  return found?.waits ? found.who : null;
+}
+
+async function readSession(
   db: Db,
   token: string | undefined,
-  now = new Date(),
-): Promise<StaffMember | null> {
+  now: Date,
+): Promise<{ who: StaffMember; waits: boolean } | null> {
   if (!token || !ownerPassword()) return null;
   const [person] = await db
-    .select({ ...member, shiftId: shifts.id, clockedIn: team.name, personId: team.id })
+    .select({ ...member, shiftId: shifts.id, clockedIn: team.name, personId: team.id, twoStepAt: staffSessions.twoStepAt })
     .from(staffSessions)
     .innerJoin(staff, eq(staff.id, staffSessions.staffId))
     .leftJoin(staffGroups, eq(staffGroups.id, staff.groupId))
@@ -185,11 +213,17 @@ export async function whoIs(
       ),
     );
   if (!person) return null;
-  const { shiftId, clockedIn, personId, ...login } = person;
+  const { shiftId, clockedIn, personId, twoStepAt, ...login } = person;
+  // `login.visits`, not `who.visits`: that one also says so of the owner's own login at the first property.
+  const waits = needsCode(login) && !login.visits && !twoStepAt;
   const who = withAccess(login);
-  return who.simple && shiftId && clockedIn && personId
-    ? { ...who, name: clockedIn, shiftId, personId }
-    : who;
+  return {
+    who:
+      who.simple && shiftId && clockedIn && personId
+        ? { ...who, name: clockedIn, shiftId, personId }
+        : who,
+    waits,
+  };
 }
 
 /** Puts this browser in the hands of someone from the team. False if they don't work here. */
@@ -280,6 +314,7 @@ export async function removeStaff(db: Db, id: number): Promise<void> {
   await db.batch([
     db.update(staff).set({ active: false, passwordHash: null, groupId: null }).where(eq(staff.id, id)),
     db.delete(staffSessions).where(eq(staffSessions.staffId, id)),
+    db.delete(staffTwoStep).where(eq(staffTwoStep.staffId, id)),
     db.delete(ownMailboxes).where(eq(ownMailboxes.staffId, id)),
   ]);
 }
@@ -300,6 +335,7 @@ export type Group = {
   simple: boolean;
   codeLimit: number | null;
   tucked?: string[] | null;
+  twoStep?: boolean;
 };
 
 export async function readGroups(db: Db): Promise<Group[]> {

@@ -200,6 +200,9 @@ Everyone but the owner is in a group, and the group decides what they can see an
 - The permissions are listed in `src/lib/permissions.ts`, with how to add one.
 - Every page and action asks for its permission with `requireStaff` (`src/app/staff/session.ts`). Hiding a button is only for looks.
 - Each group has its own **menu**. Where it is long, pages that are opened now and then (`rare` in `src/components/staff/menu.ts`) sit under More at the bottom. The owner can choose for each group which pages stay in front, or which buttons in simple mode, where the rest is under Other jobs. This hides nothing for good and changes no permission.
+- **Authenticator app.** The owner always needs one, and so does everyone in a group with that tick under Groups. Migration 0039 ticked it for groups with manager, director or owner in their name, and for those that can make logins or open other properties. After the password comes a code from Google Authenticator or a similar app. The first time, the person sets it up and gets ten backup codes (`src/lib/two-step.ts`). Until then `whoIs` knows nobody, so no page or action opens. That also counts for browsers that were signed in before.
+  - **Lost phone:** sign in with a backup code, then set up the new phone under Authenticator app. Without codes, someone who can make logins presses Lost phone under Logins.
+  - **The owner** without phone and codes gives `OWNER_PASSWORD` a new value in Cloudflare, signs in with it, and sets up the app again. The apps are locked with that password, so everyone else sets up theirs again too.
 - Someone who may make logins can only hand out groups, and change people, that can do no more than they can. Only the owner changes groups.
 - A group can have a **largest discount code**. Managers start at 10%. People in it can’t make, change or bring back a code above that, but they can stop one. The owner has no limit.
 
