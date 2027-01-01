@@ -24,6 +24,7 @@ const PLACES = [
   { name: "Bar", kind: "drinks" },
 ] as const;
 const STATUS = { new: "", ready: "Ready", served: "Served", cancelled: "Cancelled" };
+const LOOK = { new: undefined, ready: "is-ready-line", served: undefined, cancelled: "is-gone" };
 
 /** What the kitchen and the bar have to make, and what has to be brought to guests. */
 export default async function OrdersPage({ searchParams }: PageProps<"/staff/orders">) {
@@ -129,9 +130,14 @@ function Order({
 }) {
   const fresh = lines.filter((l) => l.status === "new");
   const ready = lines.filter((l) => l.status === "ready");
+  // Green all over once nothing on it has to be made any more. Before that, only what is ready is.
+  const isReady = ready.length > 0 && fresh.length === 0;
   return (
-    <article>
-      <h3>{o.place || o.room}</h3>
+    <article className={isReady ? "is-ready-order" : undefined}>
+      <div className="article__top">
+        <h3>{o.place || o.room}</h3>
+        {isReady && <span className="tag tag--ready">{STATUS.ready}</span>}
+      </div>
       <p>
         {o.room}, {name}. Ordered {formatTime(o.at)} by {o.who}
       </p>
@@ -142,13 +148,15 @@ function Order({
       )}
       <ul className="list">
         {lines.map((line) => (
-          <li key={line.line} className={line.status === "cancelled" ? "is-gone" : undefined}>
+          <li key={line.line} className={LOOK[line.status]}>
             <span>
               <b>{line.count}</b> {line.name}
               {line.note && <b className="line-note">{line.note}</b>}
               <StepTimes steps={line.steps} />
             </span>
-            {STATUS[line.status] && <span>{STATUS[line.status]}</span>}
+            {line.status === "ready"
+              ? !isReady && <span className="tag tag--ready">{STATUS.ready}</span>
+              : STATUS[line.status] && <span>{STATUS[line.status]}</span>}
           </li>
         ))}
       </ul>
