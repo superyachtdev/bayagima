@@ -93,7 +93,7 @@ export default async function SimpleOrdersPage({
           <h2>{W.toBring}</h2>
           <div className="rooms">
             {bring.map((o) => (
-              <Order key={o.order.id} open={o}>
+              <Order key={o.order.id} open={o} isReady>
                 <Move open={o} status="served" label={W.isBrought} />
                 <Move open={o} status="new" label={W.notMade} plain />
               </Order>
@@ -127,11 +127,16 @@ export default async function SimpleOrdersPage({
   );
 }
 
-function Order({ open, children }: { open: OpenOrder; children?: React.ReactNode }) {
+type OrderProps = { open: OpenOrder; isReady?: boolean; children?: React.ReactNode };
+
+function Order({ open, isReady, children }: OrderProps) {
   const { order: o, name, allergies, lines } = open;
   return (
-    <article>
-      <h3>{o.place || o.room}</h3>
+    <article className={isReady ? "is-ready-order" : undefined}>
+      <div className="article__top">
+        <h3>{o.place || o.room}</h3>
+        {isReady && <span className="tag tag--ready">{W.steps.ready}</span>}
+      </div>
       <p>
         {o.room}, {name}
         <br />

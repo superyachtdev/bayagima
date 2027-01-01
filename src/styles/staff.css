@@ -780,6 +780,13 @@
 .tag--checked {
   background: #e3f2eb;
 }
+.tag--ready {
+  background: var(--booked);
+  color: #fff;
+}
+.tag--ready::before {
+  background: #fff;
+}
 
 /* ---------- lists, facts and tables */
 .adm .list li {
@@ -1630,6 +1637,21 @@
 }
 .adm .rooms .is-checked-room {
   border-top-color: var(--booked);
+}
+/* Made, and waiting for someone to bring it. */
+.adm .rooms .is-ready-order {
+  border-color: var(--booked);
+  background: color-mix(in srgb, var(--booked) 14%, #fff);
+}
+.adm .rooms article:not(.is-ready-order) .is-ready-line {
+  flex-wrap: nowrap;
+  margin: 0 -10px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--booked) 14%, #fff);
+}
+.adm .rooms :is(.is-ready-order, .is-ready-line) .times small {
+  color: inherit;
 }
 .article__top {
   display: flex;
