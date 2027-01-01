@@ -105,7 +105,11 @@ export default async function WebsitePage({ searchParams }: PageProps<"/staff/se
           <ResultForm action={saveTags} className="row">
             <label>
               Google’s id, from Analytics or Ads
-              <input name="googleTag" maxLength={30} placeholder="G-XXXXXXX" defaultValue={s.googleTag} autoComplete="off" />
+              <input name="googleTag" maxLength={2000} placeholder="AW-123456789" defaultValue={s.googleTag} autoComplete="off" />
+            </label>
+            <label>
+              Google Ads label, to count bookings. You can paste the whole snippet
+              <input name="adsLabel" maxLength={2000} placeholder="AbC-D_efG" defaultValue={s.adsLabel} autoComplete="off" />
             </label>
             <label>
               Meta’s pixel id, for Facebook and Instagram. Visits only, not bookings

@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <main className="res in legal">
       <h1>Privacy policy</h1>
-      <p>Last updated 31 December 2026.</p>
+      <p>Last updated 1 January 2027.</p>
       <p>
         This is what we know about you when you use this website, book with us or stay with us, and
         what we do with it. We don’t sell your details. We only count visits that come from our ads if
@@ -69,7 +69,7 @@ export default function PrivacyPage() {
       </ul>
       <p>
         In legal terms, we use your details to carry out your booking, to follow the law (such as
-        for tax and guest records), with your consent (for news, and for allergies or other health
+        for tax and guest records), with your consent (for news, for measuring our ads, and for allergies or other health
         details), and for our legitimate interest in running the place well and keeping it safe.
       </p>
 
@@ -94,8 +94,11 @@ export default function PrivacyPage() {
         </li>
         <li>
           If you said yes, Google and Meta set their own cookies and see which pages you visit, but
-          never the address of your booking page. Google also gets the reference and price of a
-          booking you make on this website.
+          never the address of your booking page. If you came from an ad, Google sees which one. When
+          you book on this website, it also gets the price, the booking reference and your email in
+          scrambled (hashed) form. Google compares that with its own accounts, to tell us
+          whether an ad led to the booking. It doesn’t get your passport details or anything else
+          about your stay, and we don’t let it use this to show you ads.
         </li>
         <li>Our staff get a cookie when they sign in.</li>
       </ul>
@@ -120,7 +123,10 @@ export default function PrivacyPage() {
           If you write to us on WhatsApp, Meta carries the messages. If you book on a booking site,
           Channex passes that booking on to us.
         </li>
-        <li>Google supplies the lettering in the card form, and sees your IP address when it loads.</li>
+        <li>
+          Google supplies the lettering in the card form, and sees your IP address when it loads. If
+          you said yes to counting visits, it also gets what is listed under Cookies.
+        </li>
         <li>
           Airbnb and Host Tools get the dates when the villa is taken, without your name or any
           other detail of yours.

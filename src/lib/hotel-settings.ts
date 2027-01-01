@@ -152,6 +152,8 @@ export const HotelSettings = z.object({
   languages: z.array(z.string().max(5)).max(12).default([]),
   /** Counts visits and bookings that come from ads. Nothing loads before a visitor says yes. */
   googleTag: z.string().max(30).default(""),
+  /** Google Ads counts bookings only with this, next to an id that starts with AW-. */
+  adsLabel: z.string().max(60).default(""),
   metaPixel: z.string().max(30).default(""),
   /** The accounts of our bookkeeping program, see `src/lib/journal.ts`. */
   accounts: z.record(z.string(), z.string().max(40)).default({}),
