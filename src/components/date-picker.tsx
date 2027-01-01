@@ -7,7 +7,7 @@ import { bringUp } from "./bring-up";
 import { BookingForm } from "./booking-form";
 import { CodeField, type Code } from "./code-field";
 import { StayCalendar } from "./stay-calendar";
-import { airbnbStay, villa } from "@/content/site";
+import { airbnbStay } from "@/content/site";
 import type { Availability } from "@/lib/availability";
 import { addDays, formatDay, nightsBetween, type Day } from "@/lib/dates";
 import type { Offer } from "@/lib/offer";
@@ -90,7 +90,9 @@ export function DatePicker({ today, availability, offer, children }: Props) {
         <p className="note">
           {blocks.length > 0 && "Crossed-out nights are booked. "}
           {confirmed
-            ? "The calendar is linked to our Airbnb listing."
+            ? offer
+              ? "The calendar is up to date."
+              : "The calendar is linked to our Airbnb listing."
             : offer
               ? "We can’t confirm every date right now. We check again before you pay."
               : "We can’t confirm every date right now. Airbnb will show you if yours are free."}
@@ -143,17 +145,7 @@ export function DatePicker({ today, availability, offer, children }: Props) {
                 Continue to Airbnb
               </button>
             ))}
-          {offer ? (
-            <p className="note">
-              You can also{" "}
-              <a href={airbnb ?? villa.airbnb} target="_blank" rel="noopener">
-                book on Airbnb
-              </a>
-              , at Airbnb’s price.
-            </p>
-          ) : (
-            <p className="note">You’ll see the price and pay on Airbnb.</p>
-          )}
+          {!offer && <p className="note">You’ll see the price and pay on Airbnb.</p>}
         </div>
       </aside>
     </div>
