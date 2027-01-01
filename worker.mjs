@@ -2,6 +2,7 @@
 import { connect } from "cloudflare:sockets";
 import site from "./.open-next/worker.js";
 import { redirect } from "./src/lib/address.mjs";
+import { inLanguage } from "./src/lib/whose-language.mjs";
 import { envFor, otherPlaces } from "./src/lib/property.mjs";
 
 // The site itself is built without Cloudflare, so it gets the way to a mailbox from here.
@@ -11,7 +12,7 @@ const worker = {
   async fetch(request, env, context) {
     return (
       redirect(request, env.SITE_URL) ??
-      site.fetch(request, await envFor(request, env), context)
+      site.fetch(request, inLanguage(request, await envFor(request, env)), context)
     );
   },
   async scheduled(event, env, context) {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAnyone } from "../session";
 import { clockOut } from "../team-actions";
 import { Big, EasyPage } from "@/components/simple/easy";
+import { LanguagePicker } from "@/components/simple/language-picker";
 import { LateOrders } from "@/components/simple/late-orders";
 import { W } from "@/components/simple/words";
 import { Icon, type IconName } from "@/components/staff/icon";
@@ -14,6 +15,7 @@ import { readRepairs, readRoomsToday } from "@/lib/housekeeping";
 import { readJobs } from "@/lib/jobs";
 import { readOrders } from "@/lib/orders";
 import { readFromPhones } from "@/lib/phone-orders";
+import { language } from "@/lib/language";
 import type { Permission } from "@/lib/permissions";
 import { OWNER_ID } from "@/lib/staff";
 import { isLow, readIngredients } from "@/lib/stock";
@@ -216,6 +218,7 @@ export default async function SimplePage() {
         </div>
       }
     >
+      <LanguagePicker now={language()} />
       {who.can.length === 0 && <p className="bad">{W.nothingAllowed}</p>}
       {orders && <LateOrders />}
       {sections.map(({ name, buttons }) => (

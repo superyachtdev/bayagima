@@ -11,18 +11,11 @@ import { PhoneOrders } from "@/components/staff/phone-orders";
 import { ResultForm } from "@/components/staff/result-form";
 import { StepTimes } from "@/components/staff/times";
 import { getDb } from "@/db";
-import { formatTime } from "@/lib/dates";
 import { readSettings } from "@/lib/hotel-settings";
 import { readFromPhones } from "@/lib/phone-orders";
 import { readOrders, waitingKeys, type OpenOrder, type OrderItem } from "@/lib/orders";
 
 export const metadata: Metadata = { title: "Kitchen and bar" };
-
-const PLACES = [
-  { name: W.everything, kind: undefined },
-  { name: W.kitchen, kind: "food" },
-  { name: W.bar, kind: "drinks" },
-] as const;
 
 /** What to make and what to bring. Made to stay open on a tablet in the kitchen. */
 export default async function SimpleOrdersPage({
@@ -61,7 +54,11 @@ export default async function SimpleOrdersPage({
       <KeepFresh seconds={15} />
       <Tabs
         label={W.orders}
-        tabs={PLACES.map((place) => ({
+        tabs={[
+          { name: W.everything, kind: undefined },
+          { name: W.kitchen, kind: "food" },
+          { name: W.bar, kind: "drinks" },
+        ].map((place) => ({
           href: `/staff/simple/orders${place.kind ? `?show=${place.kind}` : ""}`,
           name: place.name,
           here: place.kind === kind,
@@ -134,13 +131,13 @@ function Order({ open, isReady, children }: OrderProps) {
   return (
     <article className={isReady ? "is-ready-order" : undefined}>
       <div className="article__top">
-        <h3>{o.place || o.room}</h3>
+        <h3>{W.spot(o.place || o.room)}</h3>
         {isReady && <span className="tag tag--ready">{W.steps.ready}</span>}
       </div>
       <p>
-        {o.room}, {name}
+        {W.spot(o.room)}, {W.spot(name)}
         <br />
-        <small>{W.orderedAt(formatTime(o.at), o.who)}</small>
+        <small>{W.orderedAt(W.moment(o.at), o.who)}</small>
       </p>
       {allergies && <p className="bad">{W.allergies(allergies)}</p>}
       <ul className="list easy__order">

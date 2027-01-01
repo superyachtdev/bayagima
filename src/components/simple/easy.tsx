@@ -5,6 +5,7 @@ import { SamePlace } from "@/components/staff/same-place";
 import { SaveDeskList } from "@/components/staff/save-desk-list";
 import type { StaffMember } from "@/lib/staff";
 import { W } from "./words";
+import { language } from "@/lib/language";
 import { place } from "@/lib/place";
 
 /** What the simple screens are made of. */
@@ -12,7 +13,7 @@ import { place } from "@/lib/place";
 /** The line at the top. In simple mode it replaces the menu on every page. */
 export function EasyBar({ who }: { who: StaffMember }) {
   return (
-    <header className="easybar">
+    <header className="easybar" lang={language()}>
       <SamePlace slot={place().slot} />
       {who.can.includes("bookings") && <SaveDeskList />}
       <Link href="/staff/simple" className="as-button plain">
@@ -20,9 +21,10 @@ export function EasyBar({ who }: { who: StaffMember }) {
       </Link>
       <b>{who.name}</b>
       {!who.simple && (
-        <Link href="/staff/today" className="as-button plain">
+        // Not a Link: the normal view is in English, and only a new page is sure to forget the other words.
+        <a href="/staff/today" className="as-button plain">
           {W.normalView}
-        </Link>
+        </a>
       )}
       {who.shiftId ? (
         <Link href="/staff/clock-in" className="as-button plain" prefetch={false}>
@@ -54,7 +56,7 @@ export function EasyPage({ who, title, about, back, beside, children }: PageProp
   return (
     <>
       <EasyBar who={who} />
-      <main className="easy">
+      <main className="easy" lang={language()}>
         {back && (
           <Link href={back} className="easy__back" prefetch={false}>
             <Icon name="back" /> {W.back}

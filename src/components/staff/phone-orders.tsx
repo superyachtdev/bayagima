@@ -1,8 +1,8 @@
 import { answerPhone } from "@/app/staff/order-actions";
 import { ResultForm } from "./result-form";
+import { inReadersWords } from "@/components/simple/answers";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
-import { formatTime } from "@/lib/dates";
 import { menuNow } from "@/lib/dish";
 import type { HotelSettings } from "@/lib/hotel-settings";
 import { fillLines } from "@/lib/order-lines";
@@ -27,12 +27,12 @@ export async function PhoneOrders({ orders, settings }: { orders: PhoneOrder[]; 
           const bills = open.filter(({ table }) => table.name.toLowerCase() === name.toLowerCase());
           return (
             <article key={o.id} className="from-phone">
-              <h3>{name}</h3>
+              <h3>{W.spot(name)}</h3>
               <p>
-                <small>{formatTime(o.at)}</small>
+                <small>{W.moment(o.at)}</small>
               </p>
               {typeof lines === "string" ? (
-                <p className="bad">{lines}</p>
+                <p className="bad">{inReadersWords(lines)}</p>
               ) : (
                 <ul className="list easy__order">
                   {lines.map((line, n) => (

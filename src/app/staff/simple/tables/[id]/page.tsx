@@ -38,6 +38,7 @@ export default async function TablePage({ params, searchParams }: PageProps<"/st
   const isSplit = bills.length > 1;
   const asked = Number((await searchParams).bill);
   const bill = isSplit ? bills.find((b) => b.number === asked) : bills[0];
+  const name = W.spot(titleOf(table));
   const list = isVilla(table) ? "/staff/simple/tabs" : "/staff/simple/tables";
   const move = !isVilla(table) && owedOf(table) > 0 && (
     <Link href={`/staff/simple/tables/${id}/move`} className="as-button plain">
@@ -48,7 +49,7 @@ export default async function TablePage({ params, searchParams }: PageProps<"/st
     const say = (cents: number, lkr?: number) =>
       lkr === undefined ? money(Math.abs(cents), table.currency) : rupees(Math.abs(lkr));
     return (
-      <EasyPage who={who} title={titleOf(table)} back={list}>
+      <EasyPage who={who} title={name} back={list}>
         <div className="bigs">
           {bills.map((b) => {
             const owed = say(b.owedCents, inRupees(b, settings.rupees)?.owed);
@@ -91,7 +92,7 @@ export default async function TablePage({ params, searchParams }: PageProps<"/st
   return (
     <EasyPage
       who={who}
-      title={isSplit ? `${titleOf(table)}, ${W.billNumber(bill.number).toLowerCase()}` : titleOf(table)}
+      title={isSplit ? `${name}, ${W.billNumber(bill.number).toLowerCase()}` : name}
       back={isSplit ? `/staff/simple/tables/${id}` : list}
     >
       <BillLines

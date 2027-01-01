@@ -45,12 +45,12 @@ export function MoveForm({ id, name, plan, open, canJoin }: Props) {
       </label>
       {there.length > 0 && (
         <p className="warn" role="status">
-          {W.othersThere(there[0].name)} {!canJoin && W.cantJoin}
+          {W.othersThere(W.spot(there[0].name))} {!canJoin && W.cantJoin}
         </p>
       )}
       <div className="easy__turns">
         {there.length === 0 ? (
-          <button disabled={!to || same(billName(to), name)}>{to ? W.moveTo(billName(to)) : W.moveTable}</button>
+          <button disabled={!to || same(billName(to), name)}>{to ? W.moveTo(W.spot(billName(to))) : W.moveTable}</button>
         ) : (
           <>
             {canJoin &&

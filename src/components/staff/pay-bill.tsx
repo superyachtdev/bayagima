@@ -1,4 +1,5 @@
 import type { recordPayment } from "@/app/staff/desk-actions";
+import { W } from "@/components/simple/words";
 import type { Bill } from "@/lib/bills";
 import { money } from "@/lib/rates";
 import { rupees, type inRupees } from "@/lib/rupees";
@@ -35,40 +36,40 @@ export function PayBill({ id, bill, currency, lkr, action, byStripe }: Props) {
         <input type="hidden" name="amount" value={owed / 100} />
         <div className="turns">
           <button name="method" value="card machine">
-            {isBack ? `Gave back ${sum} on the card machine` : `Paid ${sum} by card machine`}
+            {isBack ? W.gaveByCard(sum) : W.paidByCard(sum)}
           </button>
           {isBack && byStripe && (
             <button className="plain" name="method" value="stripe">
-              Send {sum} back to the card they used on the website
+              {W.sendToCard(sum)}
             </button>
           )}
         </div>
       </ResultForm>
       <details className="fold">
-        <summary>{isBack ? "Give back only a part" : "They pay only a part"}</summary>
+        <summary>{isBack ? W.givePart : W.payPart}</summary>
         <ResultForm action={action} className="row">
           {hidden}
           <label>
-            Amount
+            {W.amount}
             <input name="amount" inputMode="decimal" required />
           </label>
           <label>
-            In
+            {W.inMoney}
             <select name="in">
-              {lkr && <option value="lkr">{place().currency === "LKR" ? "Rupees" : place().currency}</option>}
-              <option value="usd">US dollars</option>
+              {lkr && <option value="lkr">{place().currency === "LKR" ? W.rupees : place().currency}</option>}
+              <option value="usd">{W.dollars}</option>
             </select>
           </label>
           {isBack && byStripe && (
             <label>
-              How
+              {W.how}
               <select name="method">
-                <option value="card machine">Card machine</option>
-                <option value="stripe">Back to their card, through Stripe</option>
+                <option value="card machine">{W.cardMachine}</option>
+                <option value="stripe">{W.backByStripe}</option>
               </select>
             </label>
           )}
-          <button className="plain">Save</button>
+          <button className="plain">{W.save}</button>
         </ResultForm>
       </details>
     </div>

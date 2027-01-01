@@ -1,6 +1,5 @@
 import { W } from "@/components/simple/words";
 import type { Bill, Charge } from "@/lib/bills";
-import { formatTime } from "@/lib/dates";
 import type { Step } from "@/lib/orders";
 
 export type Steps = Map<string, Step[]>;
@@ -21,7 +20,7 @@ export const Moments = ({ all }: { all: Moment[] }) =>
       {all.map(({ what, at, who }, n) => (
         <small key={n}>
           {what}
-          {at && ` ${formatTime(at)}`}
+          {at && ` ${W.moment(at)}`}
           {who && `, ${who}`}
         </small>
       ))}

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Id, no, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
+import { W } from "@/components/simple/words";
 import { amountText, readAmount } from "@/lib/amounts";
 import { readMenu } from "@/lib/orders";
 import { optionsOf } from "@/lib/dish";
@@ -77,7 +78,10 @@ export async function saveStock(_: Result, form: FormData): Promise<Result> {
   await log(db, who, `Counted ${moved.length} in the ${place}’s stock, ${off.length} were different`);
   if (off.length === 0) return yes("Saved. Everything was as expected.");
   const differences = off.map(
-    (m) => `${m.name}, ${amountText(Math.abs(m.amount), m.unit)} ${m.amount < 0 ? "less" : "more"}`,
+    (m) => {
+      const what = `${m.name}, ${amountText(Math.abs(m.amount), m.unit)}`;
+      return m.amount < 0 ? W.lessThanExpected(what) : W.moreThanExpected(what);
+    },
   );
   return yes(`Saved. Different from what we expected: ${differences.join("; ")}.`);
 }

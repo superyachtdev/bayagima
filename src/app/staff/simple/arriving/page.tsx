@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireStaff } from "../../session";
 import { EasyPage } from "@/components/simple/easy";
-import { longDay, Stays } from "@/components/simple/stays";
+import { Stays } from "@/components/simple/stays";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
 import { todayInSriLanka } from "@/lib/dates";
@@ -25,7 +25,7 @@ export default async function ArrivingPage() {
       <Stays
         stays={stays}
         at="/staff/simple/arriving"
-        late={(s) => s.booking.startsOn < today && W.lateSince(longDay(s.booking.startsOn))}
+        late={(s) => s.booking.startsOn < today && W.lateSince(W.longDay(s.booking.startsOn))}
       />
       <p>
         {W.notOnList}{" "}

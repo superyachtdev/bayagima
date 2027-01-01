@@ -5,7 +5,7 @@ import { EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
 import { readScreen } from "@/lib/customer-screen";
-import { formatDay, todayInSriLanka } from "@/lib/dates";
+import { todayInSriLanka } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Customer iPad" };
 
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Customer iPad" };
 export default async function ScreenPage() {
   const who = await requireStaff("orders");
   const screen = await readScreen(getDb());
-  const day = screen && formatDay(todayInSriLanka(screen.at), { day: "numeric", month: "long" });
+  const day = screen && W.dayAndMonth(todayInSriLanka(screen.at));
   return (
     <EasyPage who={who} title={W.screen} about={W.screenHelp} back="/staff/simple/tables">
       <p>{screen ? W.screenSince(day!, screen.who) : W.noScreen}</p>

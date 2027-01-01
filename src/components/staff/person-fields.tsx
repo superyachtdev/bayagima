@@ -1,3 +1,4 @@
+import { W } from "@/components/simple/words";
 import type { Person } from "@/lib/front-desk";
 
 type Props = { i: number; person?: Person; name?: string; required?: boolean };
@@ -6,7 +7,7 @@ type Props = { i: number; person?: Person; name?: string; required?: boolean };
 export const PersonFields = ({ i, person: p, name = "", required }: Props) => (
   <div className="row">
     <label>
-      Full name, as in the passport
+      {W.personName}
       <input
         name={`name-${i}`}
         maxLength={120}
@@ -15,19 +16,19 @@ export const PersonFields = ({ i, person: p, name = "", required }: Props) => (
       />
     </label>
     <label>
-      Nationality
+      {W.nationality}
       <input name={`nationality-${i}`} maxLength={80} defaultValue={p?.nationality} />
     </label>
     <label>
-      Passport number
+      {W.passportNumber}
       <input name={`passport-${i}`} maxLength={40} autoComplete="off" defaultValue={p?.passport} />
     </label>
     <label>
-      Born on
+      {W.bornOn}
       <input name={`bornOn-${i}`} type="date" defaultValue={p?.bornOn} />
     </label>
     <label>
-      Home address
+      {W.homeAddress}
       <input name={`address-${i}`} maxLength={300} defaultValue={p?.address} />
     </label>
   </div>

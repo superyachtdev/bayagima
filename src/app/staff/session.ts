@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { readMenu } from "@/components/staff/menu";
 import { getDb, getMainDb } from "@/db";
+import { LANGUAGE_COOKIE, type Language } from "@/lib/language";
 import type { Permission } from "@/lib/permissions";
 import { FIRST, isFirst, PLACE_COOKIE, toCookie, type Place } from "@/lib/place";
 import { OWNER_ID, SESSION_SECONDS, signOut, whoIs, type StaffMember } from "@/lib/staff";
@@ -40,6 +41,23 @@ export async function rememberPlace(at: Place, seconds = SESSION_SECONDS): Promi
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: seconds,
+  });
+}
+
+/**
+ * Makes simple mode speak this language in this browser. Logins that have a normal view keep it in
+ * English, so for them it counts on the simple screens only.
+ */
+export async function rememberLanguage(to: Language, isSimple: boolean): Promise<void> {
+  const jar = await cookies();
+  if (to === "en") return void jar.delete({ name: LANGUAGE_COOKIE, path: "/staff" });
+  jar.set(LANGUAGE_COOKIE, isSimple ? to : `${to}.simple`, {
+    // The browser reads it to write the same words.
+    httpOnly: false,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/staff",
+    maxAge: 365 * 24 * 60 * 60,
   });
 }
 

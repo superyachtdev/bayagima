@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { choicesFor, suggestTucked } from "./menu";
 import { PermissionList } from "./permission-list";
 import type { Permission } from "@/lib/permissions";
@@ -35,9 +34,7 @@ export function GroupChoices({ start }: Props) {
           <b>Simple mode</b>
           <br />
           Big buttons and one step at a time, for the front desk, service and the villa.{" "}
-          <Link href="/staff/simple" prefetch={false}>
-            See how it looks
-          </Link>
+          <a href="/staff/simple">See how it looks</a>
         </span>
       </label>
       <PermissionList can={can} setCan={setCan} />

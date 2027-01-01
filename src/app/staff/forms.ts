@@ -1,16 +1,17 @@
 import "server-only";
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { inReadersWords } from "@/components/simple/answers";
 import { addDays } from "@/lib/dates";
 import { isJpeg, LARGEST_PHOTO } from "@/lib/housekeeping";
 
 /** What the staff forms have in common: how they answer, and how they read what people type. */
 
 export type Result = { ok: boolean; message: string } | null;
-export const no = (message: string): Result => ({ ok: false, message });
+export const no = (message: string): Result => ({ ok: false, message: inReadersWords(message) });
 export const yes = (message: string): Result => {
   refresh();
-  return { ok: true, message };
+  return { ok: true, message: inReadersWords(message) };
 };
 
 export const Id = z.coerce.number().int().positive();

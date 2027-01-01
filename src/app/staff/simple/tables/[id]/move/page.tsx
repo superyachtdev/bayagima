@@ -21,7 +21,7 @@ export default async function MovePage({ params }: PageProps<"/staff/simple/tabl
   const settings = await readSettings(db);
   const [{ bills }, open] = await Promise.all([readBills(db, table), readOpenBills(db, settings.rupees)]);
   return (
-    <EasyPage who={who} title={`${table.name}: ${W.moveTable}`} about={W.moveHelp} back={`/staff/simple/tables/${id}`}>
+    <EasyPage who={who} title={`${W.spot(table.name)}: ${W.moveTable}`} about={W.moveHelp} back={`/staff/simple/tables/${id}`}>
       <MoveForm
         id={id}
         name={table.name}

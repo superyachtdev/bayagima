@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Id, Money, Nights, no, Period, Price, yes, type Result } from "./forms";
-import { rememberPlace, requireOwner, requireStaff, SESSION_COOKIE, signOutAnywhere } from "./session";
+import { rememberLanguage, rememberPlace, requireOwner, requireStaff, SESSION_COOKIE, signOutAnywhere } from "./session";
 import { getDb, getMainDb } from "@/db";
 import { bookings, calendarBlocks } from "@/db/schema";
 import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
@@ -66,6 +66,7 @@ export async function enter(_: Result, form: FormData): Promise<Result> {
   if (!found) return no("That username or password is not right.");
   const { token } = found;
   await rememberPlace(found.place);
+  await rememberLanguage("en", false);
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",

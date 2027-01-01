@@ -28,7 +28,7 @@ export default async function SplitPage({ params, searchParams }: PageProps<"/st
     <EasyPage
       who={who}
       title={W.splitBill}
-      about={`${titleOf(table)}${isOnly ? "" : `, ${W.billNumber(number)}`}`}
+      about={`${W.spot(titleOf(table))}${isOnly ? "" : `, ${W.billNumber(number)}`}`}
       back={`/staff/simple/tables/${id}${isOnly ? "" : `?bill=${number}`}`}
     >
       <SplitForm

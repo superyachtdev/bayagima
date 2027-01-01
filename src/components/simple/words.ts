@@ -1,11 +1,17 @@
+import { formatDay, formatTime, type Day } from "@/lib/dates";
+import { hoursText } from "@/lib/hours-text";
+import { language, type Language } from "@/lib/language";
+import { si } from "./words-si";
+import { ta } from "./words-ta";
+
 /**
- * The words on the simple screens, in one place, so that they can be translated. The exceptions
- * are shared with the normal pages: `PersonFields`, `PhotoField`, `OrderBell`, and what the forms
- * answer, which is in the actions. Short words and short sentences: some readers are new to computers.
+ * The words on the simple screens, in English. `words-si.ts` and `words-ta.ts` have them in Sinhala
+ * and Tamil: add a new word to all three. What the forms answer is in `answers.ts`.
+ * Short words and short sentences: some readers are new to computers.
  */
 const s = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
-export const W = {
+export const en = {
   home: "Home",
   back: "Back",
   next: "Next",
@@ -367,4 +373,93 @@ export const W = {
   openAgain: "Unblock",
   openAgainSure: "Guests can then book them.",
   yesOpen: "Yes, unblock",
+
+  // ---------- dates and amounts
+  longDay: (day: Day) => formatDay(day, { weekday: "long", day: "numeric", month: "long" }),
+  dayAndMonth: (day: Day) => formatDay(day, { day: "numeric", month: "long" }),
+  shortDay: (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" }),
+  month: (day: Day) => formatDay(day, { month: "long", year: "numeric" }),
+  moment: (at: Date) => formatTime(at),
+  fromTo: (from: string, to: string) => `${from} to ${to}`,
+  hours: (minutes: number) => hoursText(minutes),
+  lessThanExpected: (what: string) => `${what} less`,
+  moreThanExpected: (what: string) => `${what} more`,
+  /** A table or a place as it is kept with an order, such as "Table 5" or "Pool, Bed 4". */
+  spot: (kept: string) => kept,
+
+  // ---------- shared with the normal pages
+  personName: "Full name, as in the passport",
+  nationality: "Nationality",
+  passportNumber: "Passport number",
+  bornOn: "Born on",
+  homeAddress: "Home address",
+  photoHelps: "Photo, if it helps",
+  photoBad: "This photo can’t be used. Please try another.",
+  photoChosen: "The photo you chose",
+
+  soundIsOff: "The sound is off, so new orders come in silently.",
+  soundTurnOn: "Turn the sound on",
+  soundIsOn: "The sound is on. Keep this page open.",
+  newOrders: (n: number) => (n === 1 ? "New order" : `${n} new orders`),
+  gotIt: "Got it",
+
+  paidByCard: (sum: string) => `Paid ${sum} by card machine`,
+  gaveByCard: (sum: string) => `Gave back ${sum} on the card machine`,
+  sendToCard: (sum: string) => `Send ${sum} back to the card they used on the website`,
+  payPart: "They pay only a part",
+  givePart: "Give back only a part",
+  amount: "Amount",
+  inMoney: "In",
+  rupees: "Rupees",
+  dollars: "US dollars",
+  how: "How",
+  cardMachine: "Card machine",
+  backByStripe: "Back to their card, through Stripe",
+  noRate: (money: string) =>
+    `We have no exchange rate for ${money} yet. It comes by itself. Please try again in a few minutes.`,
+
+  nightsTitle: "Nights and prices",
+  nightsHelp: "Tap the first night, then the last. Swipe or use the arrows for other months.",
+  ourWebsite: "Our website",
+  ownPrice: "Own price",
+  takenWebsite: (reference: string) => `Booked on the website, ${reference}`,
+  takenAirbnb: "Reserved on Airbnb",
+  free: "free",
+  priceKinds: { own: "own price", peak: "peak", "off-peak": "off-peak" },
+  earlierMonth: "Earlier month",
+  laterMonth: "Later month",
+  priceOfNight: (currency: string) => `Price a night, ${currency}`,
+  savePrice: "Save price",
+  usualPrice: "Usual price",
+  edit: "Edit",
+  block: "Block",
+  clear: "Clear",
 };
+
+export type Words = typeof en;
+/** A word without a translation shows in English. `tests/language.test.ts` finds those. */
+export type Translated<T = Words> = {
+  [K in keyof T]?: T[K] extends (...given: never[]) => string
+    ? T[K]
+    : T[K] extends string
+      ? string
+      : Translated<T[K]>;
+};
+
+function fill<T extends object>(english: T, own: Translated<T>): T {
+  const all = Object.entries(english).map(([key, word]) => {
+    const mine = own[key as keyof T];
+    return [key, word && typeof word === "object" ? fill(word, (mine ?? {}) as object) : (mine ?? word)];
+  });
+  return Object.fromEntries(all) as T;
+}
+
+const WORDS: Record<Language, Words> = { en, si: fill(en, si), ta: fill(en, ta) };
+
+/**
+ * The words in the language of whoever is reading. Use it while a page is made, and not in a
+ * constant at the top of a file, which would keep the language of the first reader.
+ */
+export const W: Words = new Proxy(en, {
+  get: (_, key) => WORDS[language()][key as keyof Words],
+});
