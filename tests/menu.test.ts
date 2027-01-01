@@ -4,7 +4,7 @@ import { ALL_PERMISSIONS, complete } from "@/lib/permissions";
 
 const hrefs = (menu: ReturnType<typeof readMenu>) => ({
   main: menu.main.flatMap((section) => section.pages.map((page) => page.href)),
-  more: menu.more.map((page) => page.href),
+  more: menu.more.flatMap((section) => section.pages.map((page) => page.href)),
 });
 const pages = MENU.flatMap((section) => section.pages.map((page) => page.href));
 

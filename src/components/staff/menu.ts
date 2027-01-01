@@ -1,7 +1,7 @@
 import type { IconName } from "./icon";
 import type { Permission } from "@/lib/permissions";
 
-type Page = {
+export type Page = {
   href: string;
   name: string;
   icon: IconName;
@@ -133,14 +133,15 @@ export function suggestTucked(who: Who, simple = false): string[] {
 }
 
 /** The menu of the normal view. Everything someone may open is in it, here or under More. */
-export function readMenu(who: Who & { tucked: string[] | null }): { main: Section[]; more: Page[] } {
+export function readMenu(who: Who & { tucked: string[] | null }): { main: Section[]; more: Section[] } {
   const all = sectionsOf(who);
   const tucked = who.tucked ?? suggestTucked(who);
-  const isTucked = (page: Page) => tucked.includes(page.href);
+  const keep = (wanted: (page: Page) => boolean) =>
+    all
+      .map((section) => ({ ...section, pages: section.pages.filter(wanted) }))
+      .filter((section) => section.pages.length > 0);
   return {
-    main: all
-      .map((section) => ({ ...section, pages: section.pages.filter((page) => !isTucked(page)) }))
-      .filter((section) => section.pages.length > 0),
-    more: all.flatMap((section) => section.pages.filter(isTucked)),
+    main: keep((page) => !tucked.includes(page.href)),
+    more: keep((page) => tucked.includes(page.href)),
   };
 }
