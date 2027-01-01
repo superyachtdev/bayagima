@@ -243,7 +243,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Page | What it is for |
 | --- | --- |
 | Today | The day in numbers, who arrives, leaves and stays, allergies, special days, money still to pay, the rooms, and how full the next 14 nights are. It links to the desk list |
-| Calendar | Every room and night. Draw over empty nights to add a booking or close the room, click a booking to see it, or drag it to another room or other dates |
+| Calendar | Every room and night. Draw over empty nights to add a booking or close the room, click a booking to see it, or drag it to another room or other dates. Draw over empty nights to keep a room on hold without a payment: it is free again by itself at the time you choose, or becomes a booking (`src/lib/holds.ts`). The search finds a booking on any date, and the filters are in the address of the page |
 | Bookings | Every hotel booking, by where it stands. The search at the top of each page ends here |
 | Guests | One profile for each person, with their stays, likes and special days. Merges double profiles, and exports or deletes what we know about a guest |
 | Discount codes | Codes for the villa and for the hotel |

@@ -259,7 +259,13 @@ export const bookings = sqliteTable(
     /** Empty until the booking is confirmed, so people who never paid get no profile. */
     guestId: text().references(() => guests.id, { onDelete: "set null" }),
     source: text({ enum: ["website", "staff"] }).notNull().default("website"),
-    status: text({ enum: ["held", "confirmed", "closed", "expired", "clashed", "cancelled", "walk-in"] }).notNull(),
+    /**
+     * `held` waits for a payment, and Stripe says how it ends. `on-hold` is a room that staff keep for
+     * someone without one until `heldUntil`, and `released` is what becomes of it if nobody books.
+     */
+    status: text({
+      enum: ["held", "confirmed", "closed", "expired", "clashed", "cancelled", "walk-in", "on-hold", "released"],
+    }).notNull(),
     startsOn: text().notNull(),
     endsOn: text().notNull(),
     /**

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, lte, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { z } from "zod";
 import type { Db } from "@/db";
@@ -100,7 +100,7 @@ export async function startBooking(
   stay: Stay,
   siteUrl: string,
   now = new Date(),
-  byStaff?: { unit?: number; percentOff?: number; cameFrom?: string; partnerId?: number; commissionPercent?: number },
+  byStaff?: { unit?: number; percentOff?: number; cameFrom?: string; partnerId?: number; commissionPercent?: number; hold?: string },
 ): Promise<StartResult> {
   const wanted = stay.room.split(",");
   const kinds = await Promise.all(
@@ -212,7 +212,7 @@ export async function startBooking(
     };
   });
   const units = isVilla ? [1] : byStaff?.unit ? [byStaff.unit] : undefined;
-  if (!(await (made.length > 1 ? saveTogether(db, made) : saveBooking(db, made[0], units)))) {
+  if (!(await (made.length > 1 ? saveTogether(db, made) : saveBooking(db, made[0], units, byStaff?.hold)))) {
     return { ok: false, reason: "taken" };
   }
 
@@ -257,27 +257,38 @@ async function villaProblem({ db, airbnbUrl }: Services, stay: Stay, now: Date) 
 
 /**
  * Saves a booking with a room for all its nights, or returns false if none is free. `units` are
- * the rooms to try. Without them, any free room of the type will do.
+ * the rooms to try. Without them, any free room of the type will do. The booking takes the place of
+ * `hold`, which stays if the booking can't be saved.
  */
 export async function saveBooking(
   db: Db,
   booking: typeof bookings.$inferInsert,
   units?: number[],
+  hold?: string,
 ): Promise<boolean> {
   const { id, roomTypeId, startsOn: start, endsOn: end } = booking;
-  let left = units ?? (await freeUnits(db, roomTypeId, start, end));
+  let left = units ?? (await freeUnits(db, roomTypeId, start, end, hold));
   while (left.length > 0) {
     try {
       // One transaction: if any night is already sold, nothing is saved.
-      await db.batch([
+      const save = [
         db.insert(bookings).values(booking),
         sellNights(db, id, roomTypeId, left[0], { start, end }),
-      ]);
+      ] as const;
+      await (hold
+        ? db.batch([
+            // Its nights go with it.
+            db
+              .delete(bookings)
+              .where(and(eq(bookings.id, hold), inArray(bookings.status, ["on-hold", "released"]))),
+            ...save,
+          ])
+        : db.batch(save));
       return true;
     } catch (error) {
       if (!nightAlreadySold(error)) throw error;
       // Someone was faster. Each time around, one more room is gone, so this ends.
-      left = units ? left.slice(1) : await freeUnits(db, roomTypeId, start, end);
+      left = units ? left.slice(1) : await freeUnits(db, roomTypeId, start, end, hold);
     }
   }
   return false;
@@ -511,8 +522,23 @@ const freeNights = (db: Db, id: string) =>
     ),
   );
 
+/** Frees the rooms that staff kept for someone who has not booked in time. */
+export async function releaseHolds(db: Db, now = new Date()): Promise<void> {
+  await db.batch([
+    db
+      .update(bookings)
+      .set({ status: "released" })
+      .where(and(eq(bookings.status, "on-hold"), lte(bookings.heldUntil, now))),
+    db.delete(bookingNights).where(
+      sql`${bookingNights.bookingId} in (select ${bookings.id} from ${bookings}
+        where ${bookings.status} = 'released')`,
+    ),
+  ]);
+}
+
 /** Settles bookings that nobody paid for in time. Stripe normally tells us, so this is a safety net. */
 export async function releaseOldHolds(services: Services, now = new Date()): Promise<void> {
+  await releaseHolds(services.db, now);
   const old = await services.db
     .selectDistinct({ id: sql<string>`coalesce(${bookings.groupId}, ${bookings.id})` })
     .from(bookings)

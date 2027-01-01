@@ -6,9 +6,9 @@ import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { describeStay } from "@/lib/bookings";
-import { addDays, nightsBetween, todayInSriLanka } from "@/lib/dates";
-import { ENTER_LATE } from "@/lib/front-desk";
+import { type Booking, describeStay, releaseHolds } from "@/lib/bookings";
+import { addDays, leavesOn, nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { ENTER_LATE, readStay } from "@/lib/front-desk";
 import { readGuest } from "@/lib/guests";
 import { freeUnitsByType, HOTEL, readHotel } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
@@ -32,9 +32,14 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
   const earliest = addDays(today, -ENTER_LATE);
   const query = await searchParams;
   const day = z.iso.date().optional().catch(undefined);
-  const arrive = day.parse(query.arrive);
-  const leave = day.parse(query.leave);
-  const wanted = one.parse(query.room);
+  await releaseHolds(db);
+  // The room that was kept for them. It stays theirs, also after the hold has ended.
+  const found = query.hold ? await readStay(db, z.string().catch("").parse(query.hold)) : null;
+  const hold = found && ["on-hold", "released"].includes(found.booking.status) ? found : undefined;
+  const arrive = day.parse(query.arrive) ?? hold?.booking.startsOn;
+  const leave = day.parse(query.leave) ?? (hold && leavesOn(hold.booking));
+  const wanted =
+    one.parse(query.room) ?? (hold?.room ? `${hold.room.roomTypeId}:${hold.room.unit}` : undefined);
   const guestId = one.parse(query.guest);
   const guest = guestId ? (await readGuest(db, guestId))?.guest : undefined;
   const nights = arrive && leave ? nightsBetween(arrive, leave) : -1;
@@ -48,7 +53,9 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
         <Head
           title="New hotel booking"
           about={
-            guest
+            hold
+              ? `For ${hold.booking.name}. The booking takes the place of the hold.`
+              : guest
               ? `For ${guest.name}, who has a profile.`
               : "First the dates, then the room and the guest."
           }
@@ -56,6 +63,7 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
         <form className="card row" action="/staff/bookings/new">
           {wanted && <input type="hidden" name="room" value={wanted} />}
           {guest && <input type="hidden" name="guest" value={guest.id} />}
+          {hold && <input type="hidden" name="hold" value={hold.booking.id} />}
           <div className="row">
             <label>
               Arrives
@@ -96,6 +104,7 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/staff
             leave={leave}
             wanted={wanted}
             guest={guest}
+            hold={hold?.booking}
             mayAgree={who.can.includes("agree-price")}
           />
         )}
@@ -109,10 +118,11 @@ type DetailsProps = {
   leave: string;
   wanted?: string;
   guest?: { id: string; name: string; email: string | null; phone: string };
+  hold?: Pick<Booking, "id" | "name" | "phone" | "note">;
   mayAgree: boolean;
 };
 
-async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps) {
+async function Details({ arrive, leave, wanted, guest, hold, mayAgree }: DetailsProps) {
   const sameDay = arrive === leave;
   const until = sameDay ? addDays(arrive, 1) : leave;
   const db = getDb();
@@ -129,6 +139,7 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
     types.map((type) => type.id),
     arrive,
     until,
+    hold?.id,
   );
   const choices = types.flatMap((type) => {
     const units = free.get(type.id) ?? [];
@@ -149,6 +160,7 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
         <input type="hidden" name="arrive" value={arrive} />
         <input type="hidden" name="leave" value={leave} />
         {guest && <input type="hidden" name="guest" value={guest.id} />}
+        {hold && <input type="hidden" name="hold" value={hold.id} />}
         <div className="row">
           <label>
             Room and normal price
@@ -208,7 +220,7 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
         <div className="row">
           <label>
             Full name
-            <input name="name" required minLength={2} maxLength={120} defaultValue={guest?.name} />
+            <input name="name" required minLength={2} maxLength={120} defaultValue={guest?.name ?? hold?.name} />
           </label>
           <label>
             Email, to recognise them next time
@@ -216,13 +228,13 @@ async function Details({ arrive, leave, wanted, guest, mayAgree }: DetailsProps)
           </label>
           <label>
             Phone
-            <input name="phone" type="tel" maxLength={40} defaultValue={guest?.phone} />
+            <input name="phone" type="tel" maxLength={40} defaultValue={guest?.phone ?? hold?.phone} />
           </label>
         </div>
         <CameFrom partners={partners} />
         <label>
           Note
-          <textarea name="note" rows={2} maxLength={1000} />
+          <textarea name="note" rows={2} maxLength={1000} defaultValue={hold?.note} />
         </label>
         <div className="row">
           <label>

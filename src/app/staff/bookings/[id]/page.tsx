@@ -15,6 +15,7 @@ import { CameFrom } from "@/components/staff/came-from";
 import { Cancel, NoShow } from "@/components/staff/cancel";
 import { Desk } from "@/components/staff/desk";
 import { Fact } from "@/components/staff/fact";
+import { HoldCard } from "@/components/staff/hold";
 import { Icon } from "@/components/staff/icon";
 import { Tile } from "@/components/staff/tile";
 import { MaybeLink } from "@/components/staff/maybe-link";
@@ -24,7 +25,7 @@ import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { owedOf, readBills, readExtras } from "@/lib/bills";
 import { readGroup, type Booking } from "@/lib/bookings";
-import { addDays, formatDay, nightsBetween, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
+import { addDays, formatDay, nightsBetween, timeInSriLanka, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import { readPeople, readStay } from "@/lib/front-desk";
 import { readHotel, type Hotel, type Room } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
@@ -77,6 +78,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
     0,
   );
   const isClosed = b.status === "closed";
+  const isHold = b.status === "on-hold" || b.status === "released";
   // Only a booking that stands has something to pay.
   const owed = b.status === "confirmed" ? owedOf(b) : 0;
   const date = (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
@@ -97,7 +99,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
           <Link href={`/staff/calendar?from=${b.startsOn}`} className="as-button plain">
             <Icon name="calendar" /> On the calendar
           </Link>
-          {!isClosed && may("messages") && (
+          {!isClosed && !isHold && may("messages") && (
             <Link href={`/staff/bookings/${b.id}/comms`} className="as-button plain">
               <Icon name="emails" /> Guest comms
             </Link>
@@ -120,7 +122,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
           <Tile name="Room" value={roomsOn.join(", then ") || "None"}>
             {type.name}
           </Tile>
-          {!isClosed && (
+          {!isClosed && !isHold && (
             <Tile name={owed < 0 ? "We owe the guest" : "Still to pay"} value={say(Math.abs(owed))}>
               {owed !== 0 && owedLkr !== 0 && `${rupees(Math.abs(owedLkr))}, `}
               of {say(b.totalCents + b.extrasCents)}
@@ -149,6 +151,36 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   <input type="hidden" name="id" value={b.id} />
                   <button className="plain">Stop waiting and free the room</button>
                 </ResultForm>
+              </section>
+            )}
+
+            {isHold && (
+              <section className="card">
+                <h2>{b.status === "released" ? "This hold has ended" : "On hold, without payment"}</h2>
+                <p>
+                  {b.status === "released"
+                    ? "The room is no longer kept for them. You can still make a booking if a room is free."
+                    : `Nobody else can book the room until ${date(todayInSriLanka(b.heldUntil))}, ${timeInSriLanka(b.heldUntil)}. Then it is free again by itself.`}
+                </p>
+                {may("book") &&
+                  (b.status === "released" ? (
+                    <Link href={`/staff/bookings/new?hold=${b.id}`} className="as-button">
+                      Make it a booking
+                    </Link>
+                  ) : (
+                    <HoldCard
+                      id={b.id}
+                      kept={{
+                        name: b.name,
+                        phone: b.phone,
+                        note: b.note,
+                        day: todayInSriLanka(b.heldUntil),
+                        time: timeInSriLanka(b.heldUntil),
+                      }}
+                      today={today}
+                      arrive={b.startsOn}
+                    />
+                  ))}
               </section>
             )}
 
@@ -215,7 +247,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
               </details>
             )}
 
-            {((b.status === "confirmed" && may("book")) || (isClosed && may("close-rooms"))) &&
+            {(((b.status === "confirmed" || b.status === "on-hold") && may("book")) || (isClosed && may("close-rooms"))) &&
               !b.leftAt &&
               room && (
                 <section className="card">
@@ -278,10 +310,12 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
             <section className="card">
               <h2>Details</h2>
               <dl className="facts">
-                <Fact name="Guests">
-                  {b.adults} {b.adults === 1 ? "adult" : "adults"}
-                  {b.children > 0 && `, ${b.children} ${b.children === 1 ? "child" : "children"}`}
-                </Fact>
+                {!isHold && (
+                  <Fact name="Guests">
+                    {b.adults} {b.adults === 1 ? "adult" : "adults"}
+                    {b.children > 0 && `, ${b.children} ${b.children === 1 ? "child" : "children"}`}
+                  </Fact>
+                )}
                 {b.phone && (
                   <Fact name="Phone">
                     <a href={`tel:${b.phone.replace(/[^+\d]/g, "")}`}>{b.phone}</a>
@@ -329,12 +363,14 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   </Fact>
                 )}
                 {b.offerCode && <Fact name="Offer">{b.offerCode}</Fact>}
-                <Fact name="Room price">{say(b.totalCents)}</Fact>
+                {!isHold && <Fact name="Room price">{say(b.totalCents)}</Fact>}
                 {b.extrasCents !== 0 && <Fact name="Extras">{say(b.extrasCents)}</Fact>}
-                <Fact name="Paid">
-                  {say(b.paidCents)}
-                  {b.refundedCents > 0 && `, ${say(b.refundedCents)} refunded`}
-                </Fact>
+                {!isHold && (
+                  <Fact name="Paid">
+                    {say(b.paidCents)}
+                    {b.refundedCents > 0 && `, ${say(b.refundedCents)} refunded`}
+                  </Fact>
+                )}
                 {owed > 0 && b.balanceOn && <Fact name="The rest is due">{date(b.balanceOn)}</Fact>}
                 {b.status === "confirmed" && isFirst() && (
                   <Fact name="Guest’s page">
@@ -343,7 +379,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                     </a>
                   </Fact>
                 )}
-                <Fact name="Booked on">{date(todayInSriLanka(b.createdAt))}</Fact>
+                <Fact name={isHold ? "On hold since" : "Booked on"}>{date(todayInSriLanka(b.createdAt))}</Fact>
               </dl>
               {b.status === "confirmed" && may("book") && (
                 <details className="fold">
@@ -373,7 +409,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   </ResultForm>
                 </details>
               )}
-              {may("check-in") && (
+              {may("check-in") && !isHold && (
                 <details className="fold">
                   <summary>Papers{papersOf.length > 0 && ` (${papersOf.length})`}</summary>
                   <div className="thumbs">

@@ -7,9 +7,10 @@ import { Id, Money, no, Period, yes, type Result } from "./forms";
 import { requireStaff } from "./session";
 import { getDb } from "@/db";
 import { properties } from "@/db/schema";
-import { describeStay, letGo, nameOf, readBooking, startBooking } from "@/lib/bookings";
-import { addDays, nightsBetween, todayInSriLanka } from "@/lib/dates";
+import { describeStay, letGo, nameOf, readBooking, saveBooking, startBooking } from "@/lib/bookings";
+import { addDays, formatTime, momentInSriLanka, nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { addStay, ENTER_LATE, closeRoom, moveStay, readStay, reopenRoom } from "@/lib/front-desk";
+import { changeHold, endHold, holdRoom } from "@/lib/holds";
 import { readGuest } from "@/lib/guests";
 import { addRoom, addRoomType, HOTEL, readHotel, renameRoom, retireRoom } from "@/lib/hotel";
 import { getServices } from "@/lib/offer";
@@ -75,10 +76,11 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       cameFrom: z.enum(["", ...SOURCE_NAMES]).default(""),
       partner: z.literal("").or(Id).default(""),
       confirm: z.literal("on").optional(),
+      hold: z.uuid().optional(),
     })
     .safeParse(fields);
   if (!input.success) return no("Please check the guest’s name and email, and the price.");
-  const { room: choice, pay, agreed, guest, plan: planId, confirm, cameFrom, partner: partnerId, ...person } = input.data;
+  const { room: choice, pay, agreed, guest, plan: planId, confirm, cameFrom, partner: partnerId, hold, ...person } = input.data;
   const { stay, leave, sameDay } = dates.data;
   const today = todayInSriLanka();
   if (leave < today || stay.start < addDays(today, pay === "link" ? 0 : -ENTER_LATE)) {
@@ -104,6 +106,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
   const party = { adults: person.adults, children: person.children };
   const offerPercent = partner?.percentOff;
   const price = quote(rates, stay.start, stay.end, { party, plan, offerPercent });
+  const held = hold ? await readStay(db, hold) : null;
   let id: string | null = null;
   if (pay === "link") {
     if (sameDay) return no("A payment link needs at least one night. Take the money at the desk.");
@@ -129,7 +132,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
         },
         await siteUrl(),
         new Date(),
-        { unit: choice.unit, percentOff: offerPercent, ...reached },
+        { unit: choice.unit, percentOff: offerPercent, hold, ...reached },
       );
       if (!started.ok) {
         return no(
@@ -141,6 +144,10 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       id = started.id;
     } catch (error) {
       console.error("Payment link failed:", nameOf(error));
+      // The link had already taken the place of the hold, so that goes back.
+      if (held?.room && held.booking.status === "on-hold" && !(await readBooking(db, held.booking.id))) {
+        await saveBooking(db, held.booking, [held.room.unit]);
+      }
       return no("Stripe didn’t answer, so nothing was booked. Please try again.");
     }
   } else {
@@ -158,6 +165,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
       planName: plan?.name,
       priceLines: agreed === "" ? priceLines(price, rates.currency) : [],
       confirm: !!confirm,
+      hold,
       guestId: known ? guest : undefined,
       ...reached,
     });
@@ -168,7 +176,7 @@ export async function newBooking(_: Result, form: FormData): Promise<Result> {
   await log(
     db,
     who,
-    `Added booking ${booking.reference}: ${room.name}, ${describeStay(booking)}, ${money(booking.totalCents, booking.currency)}${pay === "link" ? ", with a payment link" : ""}`,
+    `Added booking ${booking.reference}: ${room.name}, ${describeStay(booking)}, ${money(booking.totalCents, booking.currency)}${pay === "link" ? ", with a payment link" : ""}${held ? `, from hold ${held.booking.reference}` : ""}`,
   );
   if (confirm) await sendBookingEmails(db);
   redirect(pageOf(id));
@@ -218,6 +226,7 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
     totalCents = agreed;
   }
   const room = { roomTypeId: choice.roomTypeId, unit: choice.unit };
+  const hasPrice = booking.status === "confirmed";
   const { arrivedAt, startsOn } = booking;
   if (arrivedAt && stay.start !== startsOn) {
     return no("The guest has checked in, so the day of arrival stays as it is.");
@@ -233,9 +242,9 @@ export async function moveBooking(_: Result, form: FormData): Promise<Result> {
   await log(
     db,
     who,
-    `Changed booking ${booking.reference} to ${after.room?.name}, ${describeStay(after.booking)}, ${money(totalCents, booking.currency)}`,
+    `Changed booking ${booking.reference} to ${after.room?.name}, ${describeStay(after.booking)}${hasPrice ? `, ${money(totalCents, booking.currency)}` : ""}`,
   );
-  return yes(`Changed. The total is ${money(totalCents, booking.currency)}.`);
+  return yes(hasPrice ? `Changed. The total is ${money(totalCents, booking.currency)}.` : "Changed.");
 }
 
 /** Stops waiting for a guest who was sent a payment link or is on the payment page. */
@@ -254,6 +263,77 @@ export async function stopWaiting(_: Result, form: FormData): Promise<Result> {
   const { status } = (await readBooking(db, stay.booking.id))!;
   if (status !== "expired") return no("The guest has just paid, so the booking stands.");
   await log(db, who, `Stopped waiting for payment of ${stay.booking.reference}`);
+  return yes("The room is free again.");
+}
+
+// ---------------------------------------------------------------- rooms on hold
+
+const Hold = z.object({
+  name: text(120).pipe(z.string().min(2)),
+  phone: text(40),
+  note: text(1000),
+  day: z.iso.date(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+});
+
+/** What someone typed about a hold, or what is wrong with it. */
+function readHold(fields: Record<string, unknown>, arrive: string) {
+  const input = Hold.safeParse(fields);
+  if (!input.success) return "Please enter a name, and the day and time the hold ends.";
+  const { day, time, ...who } = input.data;
+  const until = momentInSriLanka(day, time);
+  if (until <= new Date()) return "That time has passed. Please choose a later one.";
+  if (day > arrive) return "A hold can’t last longer than the day they arrive.";
+  return { ...who, until };
+}
+
+export async function holdRoomFor(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("book");
+  const fields = Object.fromEntries(form);
+  const dates = Dates.safeParse(fields);
+  const room = RoomChoice.safeParse(fields.room);
+  if (!dates.success || dates.data.sameDay) return no("Please check the dates.");
+  const { stay } = dates.data;
+  if (stay.start < todayInSriLanka()) return no("Those dates have passed.");
+  const { rooms } = await allRooms();
+  const chosen = room.success
+    ? rooms.find((r) => r.roomTypeId === room.data.roomTypeId && r.unit === room.data.unit)
+    : undefined;
+  if (!chosen) return no("Please choose a room.");
+  const hold = readHold(fields, stay.start);
+  if (typeof hold === "string") return no(hold);
+  const db = getDb();
+  const reference = await holdRoom(db, chosen, stay, hold);
+  if (!reference) return no(`${chosen.name} has just been taken on some of those nights.`);
+  const end = formatTime(hold.until);
+  await log(
+    db,
+    who,
+    `Put ${chosen.name} on hold, ${reference}, ${describeStay({ startsOn: stay.start, endsOn: stay.end })}, until ${end}`,
+  );
+  return yes(`${chosen.name} is on hold until ${end}.`);
+}
+
+export async function saveHold(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("book");
+  const db = getDb();
+  const stay = await readStay(db, String(form.get("id") ?? ""));
+  if (!stay) return no("That hold no longer exists.");
+  const hold = readHold(Object.fromEntries(form), stay.booking.startsOn);
+  if (typeof hold === "string") return no(hold);
+  if (!(await changeHold(db, stay.booking.id, hold))) {
+    return no("This hold has ended. Put the room on hold again from the calendar.");
+  }
+  await log(db, who, `Changed hold ${stay.booking.reference}, until ${formatTime(hold.until)}`);
+  return yes("Saved.");
+}
+
+export async function freeHold(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("book");
+  const db = getDb();
+  const stay = await readStay(db, String(form.get("id") ?? ""));
+  if (!stay || !(await endHold(db, stay.booking.id))) return no("This hold has already ended.");
+  await log(db, who, `Ended hold ${stay.booking.reference} of ${stay.room?.name}`);
   return yes("The room is free again.");
 }
 

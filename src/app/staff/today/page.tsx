@@ -16,9 +16,10 @@ import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Cleaning, State } from "@/components/staff/state";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
+import { releaseHolds } from "@/lib/bookings";
 import { runClock } from "@/lib/clock";
 import { updateRate } from "@/lib/exchange-rate";
-import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
+import { addDays, formatDay, momentInSriLanka, timeInSriLanka, todayInSriLanka, type Day, leavesOn } from "@/lib/dates";
 import {
   countNightsSold,
   findBookings,
@@ -27,6 +28,7 @@ import {
   type StayInRoom,
 } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
+import { holdsEnding } from "@/lib/holds";
 import { readJobs } from "@/lib/jobs";
 import { readRoomsToday, type RoomToday } from "@/lib/housekeeping";
 import { money, stayLength } from "@/lib/rates";
@@ -60,7 +62,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
   const url = await siteUrl();
   after(() => runClock(db, url).catch(() => console.error("The timer’s work failed")));
   after(() => updateRate(db).catch(() => console.error("The exchange rate failed")));
-  const [found, rooms, sold, latest, { rupees: rate }, lateGroups, { open: jobs }] = await Promise.all([
+  await releaseHolds(db);
+  const [found, rooms, sold, latest, { rupees: rate }, lateGroups, { open: jobs }, holds] = await Promise.all([
     readDay(db, day),
     readRoomsToday(db, today),
     countNightsSold(db, { start: day, end: addDays(day, NIGHTS) }),
@@ -68,6 +71,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
     readSettings(db),
     readLateGroups(db, today),
     readJobs(db, today),
+    holdsEnding(db, momentInSriLanka(addDays(today, 1), "00:00")),
   ]);
   const { arriving, missing, leaving, overdue, staying, owing } = found;
   const asked = jobs.filter(({ job }) => job.bookingId);
@@ -186,6 +190,17 @@ export default async function TodayPage({ searchParams }: PageProps<"/staff/toda
           )}
         />
         <Alert title="Has not arrived yet" stays={missing} />
+        {isToday && holds.length > 0 && (
+          <div className="bad">
+            <b>Holds that end today:</b>{" "}
+            {holds.map((b, i) => (
+              <span key={b.id}>
+                {i > 0 && ", "}
+                <Link href={`/staff/bookings/${b.id}`}>{b.name}</Link> (at {timeInSriLanka(b.heldUntil)})
+              </span>
+            ))}
+          </div>
+        )}
         {lateGroups.length > 0 && (
           <div className="bad">
             <b>Rooms to give back:</b>{" "}
