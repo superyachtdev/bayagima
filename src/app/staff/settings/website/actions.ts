@@ -4,6 +4,7 @@ import { z } from "zod";
 import { no, yes, type Result } from "../../forms";
 import { requireStaff } from "../../session";
 import { getDb } from "@/db";
+import { readGoogleTag } from "@/lib/ad-tags";
 import { translateAll } from "@/lib/ai-text";
 import { saveSettings } from "@/lib/hotel-settings";
 import { log } from "@/lib/staff";
@@ -68,12 +69,19 @@ export async function saveTags(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("settings");
   const input = z
     .object({
-      googleTag: z.string().trim().toUpperCase().regex(/^((G|AW)-[A-Z0-9]{4,20})?$/),
+      googleTag: z.string().max(2000),
+      adsLabel: z.string().max(2000),
       metaPixel: z.string().trim().regex(/^(\d{8,20})?$/),
     })
     .safeParse(Object.fromEntries(form));
-  if (!input.success) return no("Google’s id starts with G- or AW-, and Meta’s is only numbers.");
-  await saveSettings(getDb(), input.data);
+  if (!input.success) return no("Meta’s id is only numbers.");
+  const google = readGoogleTag(input.data.googleTag, input.data.adsLabel);
+  if (typeof google === "string") return no(google);
+  await saveSettings(getDb(), { ...google, metaPixel: input.data.metaPixel });
   await log(getDb(), who, "Changed the tags for ads");
-  return yes("Saved. It counts within ten minutes, for visitors who say yes.");
+  return yes(
+    google.googleTag.startsWith("AW-") && !google.adsLabel
+      ? "Saved. Google Ads counts bookings once you add the label too."
+      : "Saved. It counts within ten minutes, for visitors who say yes.",
+  );
 }

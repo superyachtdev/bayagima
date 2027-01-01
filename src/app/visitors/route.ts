@@ -5,9 +5,9 @@ export const dynamic = "force-dynamic";
 
 /** What the website needs to know that is not in its pages: languages, and tags for ads. */
 export async function GET() {
-  const { languages, googleTag, metaPixel } = await readSettings(getDb());
+  const { languages, googleTag, adsLabel, metaPixel } = await readSettings(getDb());
   return Response.json(
-    { languages, googleTag, metaPixel },
+    { languages, googleTag, adsLabel, metaPixel },
     // Browsers ask again after ten minutes, not on every page.
     { headers: { "Cache-Control": "public, max-age=600" } },
   );

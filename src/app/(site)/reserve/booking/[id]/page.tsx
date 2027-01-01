@@ -8,6 +8,7 @@ import { CancelButton } from "@/components/cancel-button";
 import { GuestCheckIn } from "@/components/guest-check-in";
 import { GuestStay } from "@/components/guest-stay";
 import { GuestMessages } from "@/components/guest-messages";
+import { Sale } from "@/components/for-visitors";
 import { GuestReview } from "@/components/guest-review";
 import { PayForm } from "@/components/pay-form";
 import { site } from "@/content/site";
@@ -46,6 +47,9 @@ const PROBLEMS: Record<string, string> = {
   changed: "The refund has changed, so nothing was cancelled yet. Please check it below.",
   failed: "The refund didn’t go through, so your booking still stands. Please try again, or email or call us.",
 };
+
+/** Someone who comes back to an older booking through an ad was not brought by that ad. */
+const isNew = (bookedAt: Date) => Date.now() - bookedAt.getTime() < 2 * 24 * 3600_000;
 
 /** Where a guest pays, and then sees that the stay is booked. */
 export default async function BookingPage({
@@ -237,9 +241,10 @@ export default async function BookingPage({
     <main className="res in booked">
       {booking.status === "confirmed" && (
         <>
-          {booking.source === "website" && (
-            // For counting which ads bring bookings, if the guest said yes to that.
-            <data hidden data-sale={booking.reference} value={price / 100} data-currency={booking.currency.toUpperCase()} />
+          {booking.source === "website" && isNew(booking.createdAt) && !checksIn && (
+            // For counting which ads bring bookings, if the guest said yes to that. Never next to the
+            // form that asks for passports.
+            <Sale email={booking.email} reference={booking.reference} value={price / 100} currency={booking.currency.toUpperCase()} />
           )}
           <h1>
             {hasLeft
