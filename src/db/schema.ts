@@ -12,6 +12,7 @@ import {
   unique,
 } from "drizzle-orm/sqlite-core";
 
+import type { AdMonth } from "@/lib/ads";
 import type { ChosenExtra, PriceLine } from "@/lib/rates";
 
 const time = () => integer({ mode: "timestamp_ms" });
@@ -1377,3 +1378,11 @@ export const translations = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.language, t.source] })],
 );
+
+/** What the Google ads cost and brought in a month. Totals only, see `src/lib/ads.ts`. */
+export const adMonths = sqliteTable("ad_months", {
+  /** As 2027-01. */
+  month: text().primaryKey(),
+  value: text({ mode: "json" }).$type<AdMonth>().notNull(),
+  at: time().notNull(),
+});

@@ -173,6 +173,14 @@ The backend can stand on a phone's home screen (Help and phone app in the menu).
 
 Under Settings, Languages and ads. The AI translates the texts of the public pages, and staff correct them. Texts that only appear after pressing something can stay in English. The tags of Google and Meta load only after a visitor says yes. To count bookings in Google Ads, make a Purchase conversion with an event snippet there, and copy the id (AW-) and the label from its `send_to`. With each booking we send the price, the reference and the hashed email, for enhanced conversions. Google's script never runs on the page of a booking, because it reads the private address there. After a payment the guest passes through `/reserve/booked` for a moment, which tells Google and goes back. Keep "Automatic detection" off in the settings of the Google tag, so that Google does not look for details on the page by itself. The privacy policy lists exactly what we send. With Google Analytics instead (G-), leave the label empty and turn off "Page changes based on browser history events", because we count pages ourselves and leave out the private address of a booking.
 
+### Google Ads in the backend
+
+Marketing, Google Ads shows what the ads cost, the clicks, the searches that led to them, and the bookings that Google counts. It needs the permission `ads`, which migration 0040 gives to directors.
+
+A script inside the Google Ads account brings the numbers (`src/lib/ads-script.ts`), so we need no access to the account and no approval for Google's API. The page shows the script, with a key in it, and the steps to put it in. Every run sends the last four months to `/google-ads`, because Google can add a booking to a click up to 90 days later, and each month replaces what we had of it (`src/lib/ads.ts`). The script only reads. If you change it, the one in Google Ads has to be replaced by hand, so `/google-ads` must go on accepting what the old one sends.
+
+We keep only totals, never who clicked. Bookings there are Google's own count, for visitors who said yes to cookies.
+
 ### Hotel emails around a stay, offers and news
 
 Managers find these under Emails in the backend.
@@ -260,6 +268,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Rates | Peak, off-peak and own prices, longer stays, terms |
 | Close the day | The day's income and payments, compared with the cash and with Stripe |
 | Reports | Rooms sold, average price, income, taxes and payments by month, with a download. Also a CSV of all income by category between two dates, hotel and villa (`src/lib/income.ts`) |
+| Google Ads | What the ads cost and bring, by month. For the owner and directors |
 | Guest register | Everyone written down at check-in, with a download for the authorities |
 | Staff roster | The week, one row for each person. Tap a day to plan a shift, or to give it to someone else when a person is sick. Hours worked adds up clocking in and out, and managers correct it there (`src/lib/roster.ts`) |
 | Staff register | Full names, positions and salaries |

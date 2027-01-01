@@ -86,6 +86,8 @@ const LIST = {
   reports: { area: "Money", name: "See reports and income, hotel and villa" },
   register: { area: "Money", name: "See and download the guest register, with passport details" },
 
+  ads: { area: "Marketing", name: "See what the Google ads cost and bring, and connect Google Ads" },
+
   "villa-bookings": { area: "The Villa", name: "See villa bookings" },
   "villa-refunds": {
     area: "The Villa",
@@ -127,6 +129,7 @@ const ONLY_AT_FIRST: Permission[] = [
   "messages",
   "emails",
   "discounts",
+  "ads",
   "properties",
 ];
 const existsHere = (p: Permission) => isFirst() || !ONLY_AT_FIRST.includes(p);
