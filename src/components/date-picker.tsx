@@ -114,6 +114,7 @@ export function DatePicker({ today, availability, offer, children }: Props) {
               room="villa"
               arrive={arrive}
               leave={leave}
+              today={today}
               offer={offer}
               price={price}
               code={code?.code}
