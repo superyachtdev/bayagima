@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "53ecd0f0-47c6-4c34-a8e5-193017914024",
+  "id": "3fea0229-20de-43c7-856f-73aea81bf9ab",
   "prevId": "7b930f19-1874-4d56-a9ca-fb2575c03a90",
   "tables": {
     "bill_accepts": {
@@ -10,9 +10,17 @@
         "booking_id": {
           "name": "booking_id",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "bill": {
+          "name": "bill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         },
         "last_line": {
           "name": "last_line",
@@ -73,7 +81,15 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "bill_accepts_booking_id_bill_pk": {
+          "columns": [
+            "booking_id",
+            "bill"
+          ],
+          "name": "bill_accepts_booking_id_bill_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -949,6 +965,20 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "part_of_id": {
+          "name": "part_of_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "split_id": {
+          "name": "split_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -1278,6 +1308,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "bill": {
+          "name": "bill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         },
         "shown_at": {
           "name": "shown_at",
@@ -5582,13 +5620,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": true
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "active": {
           "name": "active",

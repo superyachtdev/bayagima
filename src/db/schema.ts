@@ -618,6 +618,10 @@ export const charges = sqliteTable(
     orderLine: text().unique(),
     /** Its price in rupees, in cents, when it came from the menu. The rest is worked out. */
     lkr: integer(),
+    /** For a `share` of something that was ordered, such as one of two beers: the line it is part of. */
+    partOfId: integer(),
+    /** The same on both lines of a `share` made in `src/lib/split.ts`, so that it can be undone. */
+    splitId: text(),
   },
   (t) => [index("charges_booking").on(t.bookingId), index("charges_day").on(t.day)],
 );
@@ -677,25 +681,31 @@ export const customerScreen = sqliteTable("customer_screen", {
   key: text().notNull(),
   at: time().notNull(),
   who: text().notNull(),
-  /** The table on it now. */
+  /** The table on it now, and which of its bills. */
   bookingId: text().references(() => bookings.id),
+  bill: integer().notNull().default(1),
   shownAt: time(),
 });
 
-/** Who has agreed to the bill of a table. Only then can staff take the money. */
-export const billAccepts = sqliteTable("bill_accepts", {
-  bookingId: text()
-    .primaryKey()
-    .references(() => bookings.id),
-  /** The last line on the bill they agreed to. With another line on it, both are asked again. */
-  lastLine: integer().notNull(),
-  guestAt: time(),
-  staffAt: time(),
-  staffWho: text(),
-  /** Set when staff went on without the iPad. */
-  skippedAt: time(),
-  skippedWho: text(),
-});
+/** Who has agreed to a bill of a table. Only then can staff take the money. */
+export const billAccepts = sqliteTable(
+  "bill_accepts",
+  {
+    bookingId: text()
+      .notNull()
+      .references(() => bookings.id),
+    bill: integer().notNull().default(1),
+    /** A number that stands for the lines they agreed to. With other lines, both are asked again. */
+    lastLine: integer().notNull(),
+    guestAt: time(),
+    staffAt: time(),
+    staffWho: text(),
+    /** Set when staff went on without the iPad. */
+    skippedAt: time(),
+    skippedWho: text(),
+  },
+  (t) => [primaryKey({ columns: [t.bookingId, t.bill] })],
+);
 
 /** Who a bill is for, when it is not simply the guest. */
 export const billNames = sqliteTable(

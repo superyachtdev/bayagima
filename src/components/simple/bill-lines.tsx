@@ -2,6 +2,7 @@ import type { Bill, Charge } from "@/lib/bills";
 import { money } from "@/lib/rates";
 import { inRupees, rupees, toRupees } from "@/lib/rupees";
 import { LineTimes, PaidTimes, TakenOff, type Steps } from "../staff/times";
+import { shownLines } from "@/lib/shown-lines";
 import { W } from "./words";
 
 type Props = {
@@ -43,14 +44,9 @@ export function BillLines({ bills, steps, currency, rate, room, action }: Props)
         </li>
       )}
       {all.flatMap(({ bill, lkr }) =>
-        bill.charges
-          // A line that was taken off, and moving money between bills, would only confuse.
-          .filter(
-            (line) =>
-              line.kind !== "share" &&
-              line.takesOffId === null &&
-              !bill.charges.some((c) => c.takesOffId === line.id),
-          )
+        shownLines(bill.charges)
+          // With all bills in one list, moving money between them would only confuse.
+          .filter((line) => line.kind !== "share" || bills.length === 1)
           .map((line) => (
             <li key={line.id}>
               <span>

@@ -57,6 +57,8 @@ type Props = {
   start?: "outside" | "villa";
   /** Start with the menu, for the table or the villa with this bill. */
   tab?: string;
+  /** Which of its bills, if it is split. */
+  bill?: string;
   /** Start with where it goes, for the guest with this booking. */
   room?: string;
   /** Go on to the simple screens after sending. */
@@ -75,7 +77,7 @@ const villaPayer = (tabs: VillaTab[]): Payer | null =>
 
 /** An order: who pays, where it goes, and then the menu with the order beside it. */
 export function OrderSteps(props: Props) {
-  const { stays, tables, villa: villaTabs, menus, rate, plan, number, start, tab, room, simple } = props;
+  const { stays, tables, villa: villaTabs, menus, rate, plan, number, start, tab, bill, room, simple } = props;
   const more = tables.find((t) => t.id === tab);
   const guest = stays.find((s) => s.id === room);
   const [payer, setPayer] = useState<Payer | null>(() => {
@@ -346,6 +348,7 @@ export function OrderSteps(props: Props) {
       ) : (
         <input type="hidden" name="table" value={"table" in payer ? payer.table : ""} />
       )}
+      {bill && "tab" in payer && payer.tab === tab && <input type="hidden" name="bill" value={bill} />}
       {simple && <input type="hidden" name="simple" value="on" />}
       <div
         className={isChecking ? "pos is-checking" : "pos"}

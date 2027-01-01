@@ -103,7 +103,7 @@ export async function placeOrder(
       .select(
         sql`select null, ${bookingId}, ${bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
           ${who}, kind, name || case when count > 1 then ' × ' || count else '' end,
-          cents * count, null, order_id || ':' || line, nullif(lkr * count, 0)
+          cents * count, null, order_id || ':' || line, nullif(lkr * count, 0), null, null
           from ${orderItems} where ${orderItems.orderId} = ${id} and ${isMine}`,
       )
       .onConflictDoNothing(),

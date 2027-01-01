@@ -5,10 +5,11 @@ import type { Accepts } from "@/lib/customer-screen";
 import { W } from "./words";
 
 /** Before the money: the customer accepts the bill on the iPad, and the staff member here. */
-export function AcceptBill({ id, accepts: a }: { id: string; accepts: Accepts }) {
+export function AcceptBill({ id, bill, accepts: a }: { id: string; bill: number; accepts: Accepts }) {
   const step = (name: "show" | "staff" | "skip", text: string, plain = false) => (
     <ResultForm action={acceptTable}>
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="bill" value={bill} />
       <input type="hidden" name="step" value={name} />
       <input type="hidden" name="seen" value={a.seen} />
       <button className={plain ? "plain" : undefined}>{text}</button>

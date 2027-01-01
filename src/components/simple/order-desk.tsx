@@ -11,7 +11,7 @@ import { readPortions, type Place } from "@/lib/stock";
 import { hasEnded, openVillaTabs, readOpenBills, readOwed, titleOf } from "@/lib/tables";
 
 type Props = {
-  /** Who it is for, if that is known: `for`, `room` or `tab`. */
+  /** Who it is for, if that is known: `for`, `room` or `tab`, with `bill` after a split. */
   query: Record<string, string | string[] | undefined>;
   simple: boolean;
 };
@@ -76,6 +76,7 @@ export async function OrderDesk({ query, simple }: Props) {
           start={query.for === "outside" || query.for === "villa" ? query.for : undefined}
           room={typeof query.room === "string" ? query.room : undefined}
           tab={typeof query.tab === "string" ? query.tab : undefined}
+          bill={typeof query.bill === "string" ? query.bill : undefined}
           simple={simple}
         />
   );

@@ -274,6 +274,24 @@ export const ANSWERS: Record<string, { si: string; ta: string }> = {
     si: "දැන් අපේ වෙබ් අඩවියේ රාත්‍රියක මිල {}. Airbnb එකේ මිල වෙනස් වුණේ නැහැ.",
     ta: "இப்போது எங்கள் இணையதளத்தில் ஒரு இரவுக்கு {}. Airbnb விலை மாறவில்லை.",
   },
+  "Please say how many people pay.": {
+    si: "කී දෙනෙක් ගෙවනවද කියලා දාන්න.",
+    ta: "எத்தனை பேர் செலுத்துகிறார்கள் என்று குறிப்பிடுங்கள்.",
+  },
+  "Please tap what they pay for.": { si: "ගෙවන දේවල් ඔබන්න.", ta: "செலுத்துபவற்றைத் தொடுங்கள்." },
+  "Something has to stay on this bill.": {
+    si: "මේ බිලේ මොනවා හරි ඉතිරි වෙන්න ඕනේ.",
+    ta: "இந்த பில்லில் ஏதாவது இருக்க வேண்டும்.",
+  },
+  "Please choose the table.": { si: "මේසය තෝරන්න.", ta: "மேசையைத் தேர்ந்தெடுங்கள்." },
+  "They sit at that table already.": {
+    si: "එයාලා දැනටමත් ඒ මේසයේ ඉන්නවා.",
+    ta: "அவர்கள் ஏற்கனவே அந்த மேசையில் இருக்கிறார்கள்.",
+  },
+  "That table has just changed. Please choose it again.": {
+    si: "ඒ මේසය දැන් වෙනස් වුණා. ආයෙත් තෝරන්න.",
+    ta: "அந்த மேசை இப்போது மாறிவிட்டது. மீண்டும் தேர்ந்தெடுங்கள்.",
+  },
 };
 
 /** Those with a gap, the most exact first. */
