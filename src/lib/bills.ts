@@ -77,7 +77,7 @@ export type NewCharge = Pick<Charge, "bookingId" | "bill" | "kind" | "what" | "c
 export const chargeRow = (db: Db, c: NewCharge, when: SQL, now: Date) =>
   db.insert(charges).select(
     sql`select null, ${c.bookingId}, ${c.bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-      ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null, null, null where ${when}`,
+      ${c.who}, ${c.kind}, ${c.what}, ${c.cents}, null, null, null, null, null where ${when}`,
   );
 
 // ---------------------------------------------------------------- writing
@@ -97,7 +97,7 @@ export async function addCharge(db: Db, c: NewCharge, now = new Date()): Promise
   return added.length > 0;
 }
 
-/** Takes a line off again, once. Both lines stay visible to staff. */
+/** Takes a line off again, once, also the parts of it on other bills. Both lines stay visible to staff. */
 export async function takeOff(
   db: Db,
   line: Pick<Charge, "id" | "bookingId" | "bill">,
@@ -109,9 +109,9 @@ export async function takeOff(
       .insert(charges)
       .select(
         sql`select null, booking_id, bill, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-          ${who}, kind, what, -cents, id, null, -lkr from ${charges} as o
-          where o.id = ${line.id} and o.booking_id = ${line.bookingId} and o.bill = ${line.bill}
-          and o.takes_off_id is null and o.kind <> 'share'
+          ${who}, kind, what, -cents, id, null, -lkr, part_of_id, null from ${charges} as o
+          where o.booking_id = ${line.bookingId} and o.takes_off_id is null
+          and ((o.id = ${line.id} and o.bill = ${line.bill} and o.kind <> 'share') or o.part_of_id = ${line.id})
           and ${running(line.bookingId)} and ${isUnlocked(line.bookingId, line.bill)}`,
       )
       .onConflictDoNothing()
@@ -130,7 +130,7 @@ export async function shareBill(
   if (s.from === s.to || s.cents <= 0) return false;
   const line = (bill: number, cents: number) => sql`
     select null, ${s.bookingId}, ${bill}, ${businessDay(todayInSriLanka(now))}, ${now.getTime()},
-      ${s.who}, 'share', ${s.what}, ${cents}, null, null, null
+      ${s.who}, 'share', ${s.what}, ${cents}, null, null, null, null, null
     where ${running(s.bookingId)} and ${isUnlocked(s.bookingId, s.from)}
       and ${isUnlocked(s.bookingId, s.to)} and ${billTotal(s.bookingId, s.from)} >= ${s.cents}`;
   const added = await db

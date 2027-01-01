@@ -29,6 +29,7 @@ import { rupees } from "@/lib/rupees";
 import { billName } from "@/lib/table-plan";
 import { log } from "@/lib/staff";
 import {
+  billToAdd,
   hasEnded,
   isVilla,
   openTable,
@@ -36,6 +37,7 @@ import {
   openTables,
   openVillaTabs,
   readTable,
+  readTableBills,
   titleOf,
 } from "@/lib/tables";
 import { isFirst, place as propertyNow } from "@/lib/place";
@@ -46,7 +48,7 @@ const text = (max: number) => z.string().trim().max(max).default("");
 
 /**
  * For a guest in the house (`id`), for a new table (`table`), for the villa (`villa`), or for a
- * table or villa guests with a bill (`tab`). `villa` is "new" for guests who don't share the open one.
+ * table or villa guests with a bill (`tab`), and after a split on the one with the number `bill`. `villa` is "new" for guests who don't share the open one.
  */
 export async function sendOrder(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("orders");
@@ -55,6 +57,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
       order: z.uuid(),
       id: z.uuid().optional(),
       tab: z.uuid().optional(),
+      bill: Id.optional(),
       table: text(20).transform((name) => name.replace(/^table\s*/i, "")),
       villa: z.enum(["on", "new"]).optional(),
       place: text(80),
@@ -63,7 +66,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please choose the room or the table.");
-  const { order, id, tab, table, villa, place, note, late } = input.data;
+  const { order, id, tab, bill: split, table, villa, place, note, late } = input.data;
   if (villa && !isFirst()) return no("Only the first property has a villa.");
   if (!id && !tab && !table && !villa) return no("Please enter the table number.");
   const db = getDb();
@@ -96,7 +99,7 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
     const name = `Table ${table}`.toLowerCase();
     const same =
       late && table ? (await openTables(db)).findLast((t) => t.name.toLowerCase() === name) : null;
-    const found = await tablePayer(db, { order, tab: tab ?? same?.id, table, villa, place });
+    const found = await tablePayer(db, { order, tab: tab ?? same?.id, split, table, villa, place });
     if (typeof found === "string") return no(found);
     payer = found;
   }
@@ -118,11 +121,11 @@ export async function sendOrder(_: Result, form: FormData): Promise<Result> {
 }
 
 type Payer = { id: string; name: string; room: string; place: string; bill: number };
-type ForTable = { order: string; tab?: string; table: string; villa?: "on" | "new"; place: string };
+type ForTable = { order: string; tab?: string; split?: number; table: string; villa?: "on" | "new"; place: string };
 
 /** The bill of a table or of the villa, a new one if there is no `tab`. A string says what is wrong. */
 async function tablePayer(db: Db, to: ForTable): Promise<Payer | string> {
-  const { order, tab, table, villa, place } = to;
+  const { order, tab, split, table, villa, place } = to;
   // A new bill has the number of its first order, so sending that twice makes one bill.
   let bill = tab ?? order;
   if (!tab && villa) {
@@ -138,9 +141,10 @@ async function tablePayer(db: Db, to: ForTable): Promise<Payer | string> {
   if (tab && owedOf(found) === 0) {
     return "That bill is paid already. Please go back and start a new one.";
   }
+  const { number } = billToAdd(await readTableBills(db, found), split);
   return isVilla(found)
-    ? { id: found.id, name: titleOf(found), room: "The Villa", place: place && `Villa: ${place}`, bill: 1 }
-    : { id: found.id, name: found.name, room: "Outside guest", place: found.name, bill: 1 };
+    ? { id: found.id, name: titleOf(found), room: "The Villa", place: place && `Villa: ${place}`, bill: number }
+    : { id: found.id, name: found.name, room: "Outside guest", place: found.name, bill: number };
 }
 
 /** What guests sent from their phone: `do` is the bill it goes on, "new" for a new one, or "no". */

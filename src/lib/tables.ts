@@ -3,7 +3,7 @@ import { and, asc, desc, eq, getTableColumns, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookings, payments, roomTypes } from "@/db/schema";
 import { VILLA } from "./availability";
-import { isOwing, readBills } from "./bills";
+import { isOwing, owedOf, readBills, type Bill } from "./bills";
 import { newReference, readBooking, type Booking } from "./bookings";
 import { addDays, todayInSriLanka, type Day } from "./dates";
 import { HOTEL } from "./hotel";
@@ -135,16 +135,31 @@ export const paidTables = (db: Db, place: "hotel" | "villa" = "hotel") =>
     .orderBy(desc(bookings.createdAt))
     .limit(15);
 
-/** A table has one bill. */
-export const readTableBill = async (db: Db, table: Booking) => (await readBills(db, table)).bills[0];
+/** A table has one bill, until its guests want to split it, see `split.ts`. */
+export async function readTableBills(db: Db, table: Booking) {
+  const { bills } = await readBills(db, table);
+  // One is empty when everything on it was cancelled, or went to other bills.
+  const used = bills.filter((b) => b.totalCents !== 0 || b.payments.length > 0);
+  return used.length > 0 ? used : bills.slice(0, 1);
+}
+/** Bill 1 is always there. */
+export async function readTableBill(db: Db, table: Booking, number?: 1): Promise<Bill>;
+export async function readTableBill(db: Db, table: Booking, number: number): Promise<Bill | undefined>;
+export async function readTableBill(db: Db, table: Booking, number = 1) {
+  return (await readBills(db, table)).bills.find((b) => b.number === number);
+}
+
+/** The bill that a new order goes on: the one they asked for, or the first that is not paid. */
+export const billToAdd = (bills: Bill[], asked?: number) =>
+  bills.find((b) => b.number === asked && b.owedCents > 0) ?? bills.find((b) => b.owedCents > 0) ?? bills[0];
 
 /** What these owe, to the rupee, in words. */
 export const readOwed = (db: Db, tables: Booking[], rate: number) =>
   Promise.all(
     tables.map(async (table) => {
-      const bill = await readTableBill(db, table);
-      const owed = Math.abs(inRupees(bill, rate)?.owed ?? 0);
-      return { table, owed: rate ? rupees(owed) : money(Math.abs(bill.owedCents), table.currency) };
+      const bills = await readTableBills(db, table);
+      const owed = bills.reduce((sum, bill) => sum + (inRupees(bill, rate)?.owed ?? 0), 0);
+      return { table, owed: rate ? rupees(Math.abs(owed)) : money(Math.abs(owedOf(table)), table.currency) };
     }),
   );
 

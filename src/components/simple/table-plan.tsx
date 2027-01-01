@@ -8,10 +8,12 @@ type Props = {
   open: { id: string; name: string; owed: string }[];
   /** For taking an order. Without it a tap opens the bill, or a new order. */
   onPick?: (name: string) => void;
+  /** The table that was picked. */
+  chosen?: string;
 };
 
 /** The restaurant from above. Tables with an open bill are filled in. */
-export function TablePlan({ tables, open, onPick }: Props) {
+export function TablePlan({ tables, open, onPick, chosen }: Props) {
   // Only the part with tables in it, so that they are as big as they can be.
   const [left, top] = [Math.min(...tables.map((t) => t.x)), Math.min(...tables.map((t) => t.y))];
   const across = Math.min(Math.max(...tables.map((t) => t.x)) - left + 1, PLAN.across);
@@ -28,9 +30,17 @@ export function TablePlan({ tables, open, onPick }: Props) {
               <small>{bill ? bill.owed : W.seats(t.seats)}</small>
             </>
           );
-          const look = bill ? "plan__table is-open" : "plan__table";
+          const isChosen = chosen !== undefined && chosen.toLowerCase() === t.name.toLowerCase();
+          const look = `plan__table${bill ? " is-open" : ""}${isChosen ? " is-chosen" : ""}`;
           return onPick ? (
-            <button key={t.name} type="button" style={place} className={look} onClick={() => onPick(t.name)}>
+            <button
+              key={t.name}
+              type="button"
+              style={place}
+              className={look}
+              aria-pressed={chosen === undefined ? undefined : isChosen}
+              onClick={() => onPick(t.name)}
+            >
               {inside}
             </button>
           ) : (
