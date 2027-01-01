@@ -73,6 +73,15 @@ export default async function GroupsPage({ searchParams }: PageProps<"/staff/gro
                 </p>
               )}
               <GroupChoices start={group ?? { can: [], simple: false }} />
+              <label className="tick">
+                <input type="checkbox" name="twoStep" defaultChecked={group?.twoStep} />
+                <span>
+                  <b>Authenticator app</b>
+                  <br />
+                  They also type a code from an app on their own phone when they sign in. For
+                  managers and directors, not for logins that people share.
+                </span>
+              </label>
               <label>
                 Largest discount code they can make, in percent. Leave it empty for no limit.
                 <input

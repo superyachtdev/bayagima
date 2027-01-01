@@ -42,12 +42,14 @@ import {
   readGroups,
   readStaffMember,
   moveToGroup,
+  OWNER_ID,
   resetPassword,
   SESSION_SECONDS,
   SHORTEST_PASSWORD,
   writeGroup,
   type StaffMember,
 } from "@/lib/staff";
+import { forgetApp } from "@/lib/two-step";
 import { isSoldOnAirbnb, setOwnNights } from "@/lib/villa";
 
 // ---------------------------------------------------------------- signing in
@@ -74,7 +76,9 @@ export async function enter(_: Result, form: FormData): Promise<Result> {
     path: "/staff",
     maxAge: SESSION_SECONDS,
   });
-  redirect(form.get("for") === "screen" ? "/staff/clock-in?for=screen" : "/staff/today");
+  const forScreen = form.get("for") === "screen";
+  if (found.needsCode) redirect(`/staff/two-step${forScreen ? "?for=screen" : ""}`);
+  redirect(forScreen ? "/staff/clock-in?for=screen" : "/staff/today");
 }
 
 export async function leave(): Promise<void> {
@@ -476,6 +480,19 @@ export async function newPassword(_: LoginResult, form: FormData): Promise<Login
   return { ok: true, message: "The old password no longer works.", username, password };
 }
 
+/** For someone who lost their phone and their backup codes. The owner does it in Cloudflare. */
+export async function resetApp(_: Result, form: FormData): Promise<Result> {
+  const who = await requireStaff("logins");
+  const db = getDb();
+  const person = await personFor(who, form);
+  if (!person || person.id === OWNER_ID) return no(TOO_MUCH);
+  // With only a stolen password or an open browser, nobody gets around their own app like this.
+  if (person.id === who.id) return no("You can change your own app under Authenticator app.");
+  await forgetApp(db, person.id);
+  await log(db, who, `Reset the authenticator app of ${person.name} (${person.username})`);
+  return yes(`Done. ${person.name} sets up a new app the next time they sign in.`);
+}
+
 export async function removeLogin(form: FormData): Promise<void> {
   const who = await requireStaff("logins");
   const db = getDb();
@@ -524,10 +541,11 @@ export async function saveGroup(_: Result, form: FormData): Promise<Result> {
     return no(`Please leave at least one ${simple ? "button on their first screen" : "page in their menu"}.`);
   }
   const tucked = own ? choices.filter((href) => !shown.includes(href)) : null;
-  const group = { name: name.data, can, simple, codeLimit, tucked };
+  const twoStep = form.get("twoStep") === "on";
+  const group = { name: name.data, can, simple, codeLimit, tucked, twoStep };
   const saved = await writeGroup(db, id.success ? id.data : null, group);
   if (!saved) return no("There is another group with that name.");
-  await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}${simple ? ", in simple mode" : ""}${codeLimit ? `, codes up to ${codeLimit}%` : ""}: ${can.join(", ")}`);
+  await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}${simple ? ", in simple mode" : ""}${twoStep ? ", with an authenticator app" : ""}${codeLimit ? `, codes up to ${codeLimit}%` : ""}: ${can.join(", ")}`);
   if (!id.success) redirect(`/staff/groups?group=${saved}`);
   return yes("Saved. It counts from the next page they open.");
 }

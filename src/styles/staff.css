@@ -1753,6 +1753,24 @@
   min-height: 44px;
   margin-top: 8px;
 }
+.adm .door .as-button {
+  width: 100%;
+  margin-top: 8px;
+}
+.adm .door .square svg {
+  display: block;
+  width: 200px;
+  margin: 0 auto;
+}
+.adm .backup {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
 .adm main > .paper {
   max-width: 860px;
   margin-top: 16px;

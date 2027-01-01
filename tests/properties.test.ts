@@ -15,7 +15,9 @@ import { addPlace, isUsernameTaken, readPlaces, removePlace, signInAnywhere, vis
 import { envFor, otherPlaces } from "@/lib/property.mjs";
 import { rupees } from "@/lib/rupees";
 import { addStaff, readGroups, signIn, whoIs, writeGroup } from "@/lib/staff";
+import { letIn } from "@/lib/two-step";
 import { dayStart } from "@/lib/team";
+import { signInFully } from "./past-the-code";
 
 const BANGKOK = { name: "Baan Test", town: "Phuket", country: "TH", timeZone: "Asia/Bangkok", currency: "THB" };
 const PASSWORD = "a-long-enough-password";
@@ -86,11 +88,11 @@ it("lets directors in everywhere, and everyone else only where they work", async
   await addStaff(other, { name: "Nok", username: "nok", groupId: await group(other, "Managers") }, PASSWORD);
   const place = (await readPlaces(main))[1];
 
-  const max = (await signIn(main, "max", PASSWORD))!;
+  const max = (await signInFully(main, "max", PASSWORD))!;
   expect((await whoIs(main, max))!.director).toBe(false);
   expect(await whoIs(other, max)).toBeNull();
 
-  const token = (await signIn(main, "dana", PASSWORD))!;
+  const token = (await signInFully(main, "dana", PASSWORD))!;
   const dana = (await whoIs(main, token))!;
   expect(dana.director).toBe(true);
   expect(await visit(other, dana, token)).toBe(true);
@@ -103,7 +105,7 @@ it("lets directors in everywhere, and everyone else only where they work", async
   expect((await signInAnywhere(main, spares, "nok", PASSWORD))!.place.slot).toBe("2");
   expect((await signInAnywhere(main, spares, "owner", PASSWORD))!.place.slot).toBe("1");
   expect(await signInAnywhere(main, spares, "nok", "wrong-password")).toBeNull();
-  const nok = (await signIn(other, "nok", PASSWORD))!;
+  const nok = (await signInFully(other, "nok", PASSWORD))!;
   expect(await whoIs(main, nok)).toBeNull();
   expect((await whoIs(other, nok))!.director).toBe(false);
 
@@ -113,6 +115,20 @@ it("lets directors in everywhere, and everyone else only where they work", async
   // Someone who works there keeps their name, whoever comes to visit.
   expect(await visit(other, { ...dana, username: "nok" }, token)).toBe(false);
   expect((await other.select().from(staff).where(eq(staff.username, "nok")))[0].visits).toBe(false);
+});
+
+it("asks the owner for a code from their app everywhere, and in no property without it", async () => {
+  const token = (await signInAnywhere(main, spares, "owner", PASSWORD))!;
+  expect(token.needsCode).toBe(true);
+  const place = (await readPlaces(main))[1];
+  goTo(place);
+  // `whoIs` at the first property is what lets someone visit, also while they are at another one.
+  expect(await whoIs(main, token.token)).toBeNull();
+  await letIn(main, token.token);
+  const owner = (await whoIs(main, token.token))!;
+  expect(owner.director).toBe(true);
+  expect(await visit(other, owner, token.token)).toBe(true);
+  expect(await whoIs(other, token.token)).toMatchObject({ group: "Owner", visits: true });
 });
 
 it("opens the database of the property in the cookie, and only for staff pages", async () => {

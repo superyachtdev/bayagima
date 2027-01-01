@@ -3,11 +3,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { readMenu } from "@/components/staff/menu";
-import { getDb, getMainDb } from "@/db";
+import { getDb, getMainDb, type Db } from "@/db";
 import { LANGUAGE_COOKIE, type Language } from "@/lib/language";
 import type { Permission } from "@/lib/permissions";
 import { FIRST, isFirst, PLACE_COOKIE, toCookie, type Place } from "@/lib/place";
-import { OWNER_ID, SESSION_SECONDS, signOut, whoIs, type StaffMember } from "@/lib/staff";
+import { OWNER_ID, SESSION_SECONDS, signOut, whoIs, whoWaits, type StaffMember } from "@/lib/staff";
 import { hasTeam } from "@/lib/team";
 
 export const SESSION_COOKIE = "staff";
@@ -29,6 +29,31 @@ export const currentDirector = cache(async (): Promise<StaffMember | null> => {
   const person = await whoIs(getMainDb(), token);
   return person?.director ? person : null;
 });
+
+export type OwnLogin = { who: StaffMember; db: Db; token: string };
+
+/**
+ * Who gave the right password in this browser and still has to type a code from their app, with
+ * the database that their login is in. Visitors sign in at the first property.
+ */
+export async function currentWaiting(): Promise<OwnLogin | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  for (const db of isFirst() ? [getDb()] : [getDb(), getMainDb()]) {
+    const who = await whoWaits(db, token);
+    if (who) return { who, db, token };
+  }
+  return null;
+}
+
+/** The login of whoever is here, where they sign in with it. Null if it needs no app. */
+export async function ownLogin(): Promise<OwnLogin | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const here = await requireOwnLogin();
+  const visits = here.visits && !isFirst();
+  const who = visits ? await currentDirector() : here;
+  return token && who?.twoStep ? { who, db: visits ? getMainDb() : getDb(), token } : null;
+}
 
 /** Makes this browser work at a property. It lasts as long as a login, or longer for an iPad that shows bills. */
 export async function rememberPlace(at: Place, seconds = SESSION_SECONDS): Promise<void> {

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import qrcode from "qrcode-generator";
 import { requireStaff } from "../../../session";
 import { Bar } from "@/components/staff/bar";
 import { Head } from "@/components/staff/head";
 import { PrintButton } from "@/components/staff/print-button";
+import { SquareCode } from "@/components/staff/square-code";
 import { getDb } from "@/db";
 import { readSettings } from "@/lib/hotel-settings";
 import { siteUrl } from "@/lib/site-url";
@@ -13,23 +13,7 @@ import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Menu codes" };
 
-/** One path for all dark squares, so that it prints sharp in any size. */
-function Code({ text }: { text: string }) {
-  const code = qrcode(0, "M");
-  code.addData(text);
-  code.make();
-  const size = code.getModuleCount();
-  let path = "";
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) if (code.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
-  }
-  return (
-    // The empty edge is part of the code, or phones don't find it.
-    <svg viewBox={`-4 -4 ${size + 8} ${size + 8}`} role="img" aria-label={`Code for ${text}`}>
-      <path d={path} shapeRendering="crispEdges" />
-    </svg>
-  );
-}
+const Code = ({ text }: { text: string }) => <SquareCode text={text} label={`Code for ${text}`} />;
 
 /** The codes to cut out and put on the tables. */
 export default async function CodesPage() {
