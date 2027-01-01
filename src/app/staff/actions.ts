@@ -26,6 +26,7 @@ import { getServices } from "@/lib/offer";
 import { FIRST, place } from "@/lib/place";
 import { isUsernameTaken, readSpares, signInAnywhere } from "@/lib/properties";
 import { siteUrl } from "@/lib/site-url";
+import { choicesFor } from "@/components/staff/menu";
 import { complete } from "@/lib/permissions";
 import { markNights, priceNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
 import { money } from "@/lib/rates";
@@ -515,7 +516,14 @@ export async function saveGroup(_: Result, form: FormData): Promise<Result> {
     .safeParse(form.get("codeLimit") ?? "");
   if (!limit.success) return no(`The largest discount code is 1% to ${LARGEST_CODE}%, or empty.`);
   const codeLimit = limit.data === "" ? null : limit.data;
-  const group = { name: name.data, can, simple, codeLimit };
+  const choices = choicesFor(can, simple).map((page) => page.href);
+  const shown = form.getAll("shown").map(String);
+  const own = form.get("menu") === "own";
+  if (own && !choices.some((href) => shown.includes(href))) {
+    return no(`Please leave at least one ${simple ? "button on their first screen" : "page in their menu"}.`);
+  }
+  const tucked = own ? choices.filter((href) => !shown.includes(href)) : null;
+  const group = { name: name.data, can, simple, codeLimit, tucked };
   const saved = await writeGroup(db, id.success ? id.data : null, group);
   if (!saved) return no("There is another group with that name.");
   await log(db, who, `${id.success ? "Changed" : "Made"} the group ${name.data}${simple ? ", in simple mode" : ""}${codeLimit ? `, codes up to ${codeLimit}%` : ""}: ${can.join(", ")}`);

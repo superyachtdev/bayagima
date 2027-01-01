@@ -198,6 +198,7 @@ Everyone but the owner is in a group, and the group decides what they can see an
 - The kitchen's page rings for new orders until someone taps "Got it". Browsers only allow sound after a tap, so it has to be turned on each time the page is opened, and the page has to stay open.
 - The permissions are listed in `src/lib/permissions.ts`, with how to add one.
 - Every page and action asks for its permission with `requireStaff` (`src/app/staff/session.ts`). Hiding a button is only for looks.
+- Each group has its own **menu**. Where it is long, pages that are opened now and then (`rare` in `src/components/staff/menu.ts`) sit under More at the bottom. The owner can choose for each group which pages stay in front, or which buttons in simple mode, where the rest is under Other jobs. This hides nothing for good and changes no permission.
 - Someone who may make logins can only hand out groups, and change people, that can do no more than they can. Only the owner changes groups.
 - A group can have a **largest discount code**. Managers start at 10%. People in it can’t make, change or bring back a code above that, but they can stop one. The owner has no limit.
 

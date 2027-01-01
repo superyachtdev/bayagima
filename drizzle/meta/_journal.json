@@ -253,6 +253,13 @@
       "when": 1798763355259,
       "tag": "0035_guest_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798765049507,
+      "tag": "0036_menus",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,8 @@ import { leave } from "@/app/staff/actions";
 import { EasyBar } from "@/components/simple/easy";
 import { Brand, Places } from "./brand";
 import { Icon } from "./icon";
-import { MENU } from "./menu";
+import { readMenu } from "./menu";
+import { MoreMenu } from "./more-menu";
 import { SamePlace } from "./same-place";
 import { SaveDeskList } from "./save-desk-list";
 import { OWNER_ID, type StaffMember } from "@/lib/staff";
@@ -13,13 +14,9 @@ import { place } from "@/lib/place";
 export function Bar({ who, here }: { who: StaffMember; here: string }) {
   if (who.simple) return <EasyBar who={who} />;
   const seesDesk = who.can.includes("bookings");
-  const groups = MENU.map((group) => ({
-    ...group,
-    pages: group.pages.filter(({ needs }) =>
-      needs === "own login" || (needs === "owner" ? who.id === OWNER_ID : who.can.includes(needs)),
-    ),
-  })).filter((group) => group.pages.length > 0);
-  const all = groups.flatMap((group) => group.pages);
+  const { main, more } = readMenu({ can: who.can, owner: who.id === OWNER_ID, tucked: who.tucked });
+  const all = main.flatMap((group) => group.pages);
+  const isLong = all.length > 5 || more.length > 0;
   const link = (page: (typeof all)[number]) => (
     <Link
       key={page.href}
@@ -41,7 +38,7 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
         <div className="side__name">
           <Brand who={who} />
         </div>
-        {groups.map((group) => (
+        {main.map((group) => (
           <div key={group.name}>
             <small>{group.name}</small>
             {group.pages.map(link)}
@@ -57,6 +54,15 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
             <span>Help and phone app</span>
           </Link>
         </div>
+        {more.length > 0 && (
+          <MoreMenu open={more.some((page) => page.href === here)}>
+            <summary>
+              <Icon name="down" />
+              More
+            </summary>
+            {more.map(link)}
+          </MoreMenu>
+        )}
       </nav>
 
       <header className="topline">
@@ -98,8 +104,8 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
       <Places who={who} />
 
       <nav className="thumb" aria-label="Main pages">
-        {all.slice(0, all.length > 5 ? 4 : 5).map(link)}
-        {all.length > 5 && (
+        {all.slice(0, isLong ? 4 : 5).map(link)}
+        {isLong && (
           <button type="button" popoverTarget="menu">
             <Icon name="menu" />
             <span>Menu</span>

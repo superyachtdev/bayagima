@@ -416,6 +416,8 @@ export const staffGroups = sqliteTable("staff_groups", {
   simple: integer({ mode: "boolean" }).notNull().default(false),
   /** The largest discount code they can make, in percent. Null means no limit of their own. */
   codeLimit: integer(),
+  /** Addresses of pages kept under More in their menu, or under Other jobs in simple mode. Null means as we suggest. */
+  tucked: text({ mode: "json" }).$type<string[]>(),
 });
 
 /**
