@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adCode, readGoogleTag, saleEvent, scrambled, shownAddress } from "@/lib/ad-tags";
+import { adCode, mayCountAds, readGoogleTag, saleEvent, scrambled, shownAddress } from "@/lib/ad-tags";
 
 const sold = { reference: "ABC234", value: 2285.8, currency: "USD", email: "a@x.example" };
 
@@ -10,6 +10,11 @@ describe("tags for ads", () => {
     expect(shownAddress("https://x.example", "/villa", code)).toBe(`https://x.example/villa?${code}`);
     expect(shownAddress("https://x.example", "/reserve/booking/secret", code)).toBe("https://x.example/reserve/booking");
     expect(shownAddress("https://x.example", "/news/secret/go/1")).toBe("https://x.example/news");
+  });
+
+  it("stays off where a yes is needed, and where the country is unknown", () => {
+    expect(["AU", "NZ", "US", "LK", "SG"].filter((c) => !mayCountAds(c))).toEqual([]);
+    expect(["GB", "DE", "FR", "RE", "NO", "CH", "JE", "XX", "T1", "", null, undefined].filter(mayCountAds)).toEqual([]);
   });
 
   it("tells Google Ads about a booking with the label, and Analytics without", () => {

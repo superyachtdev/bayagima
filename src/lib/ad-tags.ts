@@ -1,5 +1,22 @@
 /** What we tell Google about visits that come from ads. Used in the browser and by the settings page. */
 
+/**
+ * Where the law, and Google's own rules, want a yes before cookies that count ads: the EU with its
+ * far-away parts, Iceland, Liechtenstein and Norway, the UK with its islands, and Switzerland. We
+ * don't ask anyone, so there it all stays off. See
+ * https://www.google.com/about/company/user-consent-policy-help/
+ */
+const MUST_ASK = new Set(
+  (
+    "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE " +
+    "AX GF GP MQ YT RE MF IS LI NO GB UK GI GG JE IM CH"
+  ).split(" "),
+);
+
+/** False too when Cloudflare doesn't know the country ("XX"), or someone hides it with Tor ("T1"). */
+export const mayCountAds = (country: string | null | undefined) =>
+  /^[A-Z]{2}$/.test(country ?? "") && country !== "XX" && !MUST_ASK.has(country!);
+
 /** The address of a booking opens it, so it never leaves the page. */
 export const isPrivate = (path: string) => /^\/(reserve\/booking|news)\//.test(path);
 

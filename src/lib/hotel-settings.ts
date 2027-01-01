@@ -150,7 +150,7 @@ export const HotelSettings = z.object({
     .prefault({}),
   /** Languages that guests can read the website in, besides English. */
   languages: z.array(z.string().max(5)).max(12).default([]),
-  /** Counts visits and bookings that come from ads. Nothing loads before a visitor says yes. */
+  /** Counts visits and bookings that come from ads. Off in some countries, see `src/lib/ad-tags.ts`. */
   googleTag: z.string().max(30).default(""),
   /** Google Ads counts bookings only with this, next to an id that starts with AW-. */
   adsLabel: z.string().max(60).default(""),

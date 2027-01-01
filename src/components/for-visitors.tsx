@@ -34,7 +34,7 @@ const kept = {
   },
 };
 
-/** The ad someone came from. Only in memory, so nothing is kept before they say yes. */
+/** The ad someone came from. */
 let cameFrom = "";
 
 /** The booking on the page, once it is paid. A payment can finish without loading the page again. */
@@ -189,6 +189,10 @@ function Languages({ offered }: { offered: string[] }) {
 
 type Tag = ((...what: unknown[]) => void) & { queue?: unknown[]; callMethod?: Tag; loaded?: boolean; version?: string; push?: unknown };
 declare global {
+  interface Navigator {
+    /** Set by browsers that ask websites not to share anything for ads. */
+    globalPrivacyControl?: boolean;
+  }
   interface Window {
     dataLayer?: unknown[];
     gtag?: Tag;
@@ -212,12 +216,13 @@ const load = (src: string) => {
 
 function Counting({ googleTag, adsLabel, metaPixel }: Settings) {
   const pathname = usePathname();
-  const [answer, setAnswer] = useState(() => kept.read(COUNTING));
+  // Someone turned it off in the privacy policy, or said no when we still asked. Some browsers say it for them.
+  const [isOff] = useState(() => kept.read(COUNTING) === "no" || !!navigator.globalPrivacyControl);
   const last = useRef("");
   const sale = useSyncExternalStore(watchSold, () => sold, () => null);
 
   useEffect(() => {
-    if (answer !== "yes") return;
+    if (isOff) return;
     if (isPrivate(pathname)) {
       // The scripts stay when someone comes here from another page, until the page loads again.
       if (window.gtag || window.fbq) location.reload();
@@ -225,7 +230,7 @@ function Counting({ googleTag, adsLabel, metaPixel }: Settings) {
       return;
     }
     if (last.current === pathname) return;
-    // The ad belongs to the first page we count, also if they only said yes a few pages later.
+    // The ad belongs to the first page we count, also if they were quick to open another one.
     // Google's script looks for it in the address bar too.
     const code = last.current ? "" : cameFrom;
     if (code && !adCode(location.search)) {
@@ -240,11 +245,14 @@ function Counting({ googleTag, adsLabel, metaPixel }: Settings) {
         // eslint-disable-next-line prefer-rest-params
         window.dataLayer!.push(arguments);
       };
-      // Nothing gets this far without a yes. We asked about counting, not about showing ads to
-      // the same people again, so that stays off.
-      const off = { ad_storage: "denied", analytics_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
-      window.gtag("consent", "default", off);
-      window.gtag("consent", "update", { ...off, ad_storage: "granted", analytics_storage: "granted", ad_user_data: "granted" });
+      // This only runs where nobody has to be asked, see `mayCountAds`. We count what ads bring,
+      // and don't show ads to the same people again, so that stays off.
+      window.gtag("consent", "default", {
+        ad_storage: "granted",
+        analytics_storage: "granted",
+        ad_user_data: "granted",
+        ad_personalization: "denied",
+      });
       window.gtag("js", new Date());
       window.gtag("set", { page_location: here });
       window.gtag("config", googleTag, {
@@ -289,29 +297,62 @@ function Counting({ googleTag, adsLabel, metaPixel }: Settings) {
     void scrambled(paid.sale.email)
       .then((code) => window.gtag?.("set", "user_data", { sha256_email_address: code }), () => {})
       .then(tell);
-  }, [answer, pathname, sale, googleTag, adsLabel, metaPixel]);
+  }, [isOff, pathname, sale, googleTag, adsLabel, metaPixel]);
 
-  // Never while someone is paying or looking at their booking.
-  if (answer !== null || isPrivate(pathname)) return null;
+  return null;
+}
+
+/** Google's and Meta's own cookies, which can sit on bayagima.com or on www.bayagima.com. */
+function dropAdCookies() {
+  const { hostname } = location;
+  for (const cookie of document.cookie.split("; ")) {
+    const name = cookie.split("=")[0];
+    if (!/^_(gcl|ga|gid|gat|fbp|fbc)/.test(name)) continue;
+    for (const place of ["", `; domain=${hostname}`, `; domain=.${hostname.split(".").slice(-2).join(".")}`]) {
+      document.cookie = `${name}=; max-age=0; path=/${place}`;
+    }
+  }
+}
+
+/** The switch in the privacy policy. */
+export function AdCookies() {
+  const [state, setState] = useState<"on" | "off" | "never" | "stuck" | null>(null);
+  useEffect(() => {
+    void fetch("/visitors")
+      .then((answer) => answer.json() as Promise<Settings>)
+      .then(
+        ({ googleTag, metaPixel }) => {
+          if ((!googleTag && !metaPixel) || navigator.globalPrivacyControl) setState("never");
+          else setState(kept.read(COUNTING) === "no" ? "off" : "on");
+        },
+        () => {},
+      );
+  }, []);
+  if (!state) return null;
   const choose = (said: "yes" | "no") => {
     kept.write(COUNTING, said);
-    setAnswer(said);
+    if (kept.read(COUNTING) !== said) return setState("stuck");
+    if (said === "no") dropAdCookies();
+    // A script that is running only stops when the page loads again.
+    location.reload();
   };
   return (
-    <aside className="consent" aria-label="Counting visits">
-      <p>
-        May we use cookies to see which of our ads bring people here? The website works the same
-        either way. If you book, Google also gets a scrambled form of your email, to match the
-        booking to the ad. <a href="/privacy">Privacy</a>
-      </p>
-      <div>
-        <button type="button" onClick={() => choose("no")}>
-          No, thanks
+    <p role="status">
+      {state === "never" && "Ad cookies are off for you."}
+      {state === "stuck" && "Your browser can’t remember this. Please block cookies in its settings instead."}
+      {state === "on" && (
+        <button type="button" className="go" onClick={() => choose("no")}>
+          Turn ad cookies off
         </button>
-        <button type="button" onClick={() => choose("yes")}>
-          Yes
-        </button>
-      </div>
-    </aside>
+      )}
+      {state === "off" && (
+        <>
+          Ad cookies are off in this browser.{" "}
+          <button type="button" className="ln" onClick={() => choose("yes")}>
+            Turn them on
+          </button>
+        </>
+      )}
+    </p>
   );
 }

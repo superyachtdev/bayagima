@@ -82,6 +82,6 @@ export async function saveTags(_: Result, form: FormData): Promise<Result> {
   return yes(
     google.googleTag.startsWith("AW-") && !google.adsLabel
       ? "Saved. Google Ads counts bookings once you add the label too."
-      : "Saved. It counts within ten minutes, for visitors who say yes.",
+      : "Saved. It counts within ten minutes.",
   );
 }

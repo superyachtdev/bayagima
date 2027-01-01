@@ -171,7 +171,7 @@ The backend can stand on a phone's home screen (Help and phone app in the menu).
 
 ### Other languages and ads
 
-Under Settings, Languages and ads. The AI translates the texts of the public pages, and staff correct them. Texts that only appear after pressing something can stay in English. The tags of Google and Meta load only after a visitor says yes. To count bookings in Google Ads, make a Purchase conversion with an event snippet there, and copy the id (AW-) and the label from its `send_to`. With each booking we send the price, the reference and the hashed email, for enhanced conversions. Google's script never runs on the page of a booking, because it reads the private address there. After a payment the guest passes through `/reserve/booked` for a moment, which tells Google and goes back. Keep "Automatic detection" off in the settings of the Google tag, so that Google does not look for details on the page by itself. The privacy policy lists exactly what we send. With Google Analytics instead (G-), leave the label empty and turn off "Page changes based on browser history events", because we count pages ourselves and leave out the private address of a booking.
+Under Settings, Languages and ads. The AI translates the texts of the public pages, and staff correct them. Texts that only appear after pressing something can stay in English. There is no cookie question. The tags of Google and Meta load without asking, except for visitors from the UK, the EU, the rest of the EEA, Switzerland, or an unknown country, where a yes would be needed: `/visitors` leaves the tags out for them. Anyone can turn ad cookies off in the privacy policy, and browsers that send Global Privacy Control have them off. To count bookings in Google Ads, make a Purchase conversion with an event snippet there, and copy the id (AW-) and the label from its `send_to`. With each booking we send the price, the reference and the hashed email, for enhanced conversions. Google's script never runs on the page of a booking, because it reads the private address there. After a payment the guest passes through `/reserve/booked` for a moment, which tells Google and goes back. Keep "Automatic detection" off in the settings of the Google tag, so that Google does not look for details on the page by itself. The privacy policy lists exactly what we send. With Google Analytics instead (G-), leave the label empty and turn off "Page changes based on browser history events", because we count pages ourselves and leave out the private address of a booking.
 
 ### Google Ads in the backend
 
@@ -179,7 +179,7 @@ Marketing, Google Ads shows what the ads cost, the clicks, the searches that led
 
 A script inside the Google Ads account brings the numbers (`src/lib/ads-script.ts`), so we need no access to the account and no approval for Google's API. The page shows the script, with a key in it, and the steps to put it in. Every run sends the last four months to `/google-ads`, because Google can add a booking to a click up to 90 days later, and each month replaces what we had of it (`src/lib/ads.ts`). The script only reads. If you change it, the one in Google Ads has to be replaced by hand, so `/google-ads` must go on accepting what the old one sends.
 
-We keep only totals, never who clicked. Bookings there are Google's own count, for visitors who said yes to cookies.
+We keep only totals, never who clicked. Bookings there are Google's own count. Visitors from the UK and Europe are never in it.
 
 ### Hotel emails around a stay, offers and news
 

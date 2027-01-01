@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AdCookies } from "@/components/for-visitors";
 import { Email, WhoWeAre } from "@/components/legal";
 
 export const metadata: Metadata = {
@@ -11,11 +12,11 @@ export default function PrivacyPage() {
   return (
     <main className="res in legal">
       <h1>Privacy policy</h1>
-      <p>Last updated 1 January 2027.</p>
+      <p>Last updated 2 January 2027.</p>
       <p>
         This is what we know about you when you use this website, book with us or stay with us, and
-        what we do with it. We don’t sell your details. We only count visits that come from our ads if
-        you say yes to that.
+        what we do with it. We don’t sell your details. We count which visits and bookings come from our
+        ads, and you can turn that off under Cookies.
       </p>
       <WhoWeAre />
 
@@ -69,15 +70,19 @@ export default function PrivacyPage() {
       </ul>
       <p>
         In legal terms, we use your details to carry out your booking, to follow the law (such as
-        for tax and guest records), with your consent (for news, for measuring our ads, and for allergies or other health
-        details), and for our legitimate interest in running the place well and keeping it safe.
+        for tax and guest records), with your consent (for news, and for allergies or other health
+        details), and for our legitimate interest in running the place well, keeping it safe and
+        knowing which of our ads work.
       </p>
 
       <h2>Cookies</h2>
       <p>
-        The site itself only uses cookies that it needs. If we run ads, we ask you once if we may
-        also use cookies that count visits, and nothing of that loads unless you say yes.
+        The site itself only uses cookies that it needs. We also use ad cookies, to see which of our
+        ads bring people here. They are always off for visitors from the UK, the EU, Norway, Iceland,
+        Liechtenstein and Switzerland, and when your browser asks sites not to share your data (Global
+        Privacy Control). Everyone else can turn them off here, and the website works the same.
       </p>
+      <AdCookies />
       <ul>
         <li>When you start a booking, one cookie remembers it for an hour.</li>
         <li>When you open the chat about your booking, one cookie keeps it open for a day.</li>
@@ -89,11 +94,11 @@ export default function PrivacyPage() {
           .
         </li>
         <li>
-          Your browser remembers your answer about counting visits, and the language you chose. To
-          change your mind, delete this website’s data in your browser.
+          Your browser remembers if you turned ad cookies off, which bookings were counted, and the
+          language you chose.
         </li>
         <li>
-          If you said yes, Google and Meta set their own cookies and see which pages you visit, but
+          When ad cookies are on, Google and Meta can set their own cookies and see which pages you visit, but
           never the address of your booking page. If you came from an ad, Google sees which one. When
           you book on this website, it also gets the price, the booking reference and your email in
           scrambled (hashed) form. Google compares that with its own accounts, to tell us
@@ -125,7 +130,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           Google supplies the lettering in the card form, and sees your IP address when it loads. If
-          you said yes to counting visits, it also gets what is listed under Cookies.
+          ad cookies are on, it also gets what is listed under Cookies.
         </li>
         <li>
           Airbnb and Host Tools get the dates when the villa is taken, without your name or any

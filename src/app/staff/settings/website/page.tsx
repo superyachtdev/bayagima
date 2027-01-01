@@ -99,8 +99,8 @@ export default async function WebsitePage({ searchParams }: PageProps<"/staff/se
         <section className="card">
           <h2>What ads bring</h2>
           <p>
-            Counts visits, and which ones end in a booking. Visitors are asked first, and nothing
-            loads until they say yes.
+            Counts visits, and which ones end in a booking. It stays off for visitors from the UK, the
+            EU, Norway, Iceland, Liechtenstein and Switzerland, where we would have to ask first.
           </p>
           <ResultForm action={saveTags} className="row">
             <label>
