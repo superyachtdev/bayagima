@@ -1023,6 +1023,38 @@
   right: 0;
   translate: 0;
 }
+/* A whole month, where the numbers that open need more room at both ends. */
+.outlook--month {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.outlook--month .bar-of i {
+  width: calc(100% - 2px);
+}
+.outlook--month .bar-of em {
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+.outlook--month .bar-of:nth-child(-n + 10) em {
+  left: 0;
+  translate: 0;
+}
+.outlook--month .bar-of:nth-child(n + 22) em {
+  right: 0;
+  left: auto;
+  translate: 0;
+}
+.adm .script {
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--page);
+  font-size: 12.5px;
+}
 .bar-of:hover em,
 .bar-of:focus-visible em {
   display: block;

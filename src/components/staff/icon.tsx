@@ -22,6 +22,7 @@ const SHAPES = {
   emails: "M3 5h18v14H3zM3.5 6l8.5 7 8.5-7",
   close: "M20.5 14A8.5 8.5 0 1 1 10 3.5 7 7 0 0 0 20.5 14",
   reports: "M4 4v16h16M8.5 16v-4M12.5 16V8M16.5 16v-6",
+  ads: "M4 9.5v5h4l9 4.5V5L8 9.5zM8 14.5V20h3v-4M20 10v4",
   register:
     "M4 4h16v16H4zM9 11.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M6 16c0-1.7 1.3-2.8 3-2.8s3 1.1 3 2.8M15 9h2.5M15 13h2.5",
   settings:
