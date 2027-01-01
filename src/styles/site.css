@@ -1682,8 +1682,18 @@ figcaption {
   font-size: 15px;
 }
 .refund p + p,
-.booked .refund p + p {
+.booked .refund p + p,
+.refund details {
   margin-top: 6px;
+}
+.refund summary {
+  font-size: 15px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.refund .refund__terms {
+  white-space: pre-line;
 }
 .booked__tell .buy__agree,
 .buy .buy__agree {
@@ -1813,10 +1823,6 @@ figcaption {
 .booked .pay__stay .pay__total {
   border-top: 1px solid var(--line);
   font-weight: 600;
-}
-.pay__terms {
-  font-size: 15px;
-  white-space: pre-line;
 }
 .booked .pay__form {
   display: block;

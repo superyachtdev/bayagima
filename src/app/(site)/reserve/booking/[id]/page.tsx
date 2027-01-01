@@ -18,7 +18,7 @@ import { VILLA } from "@/lib/availability";
 import { sendBookingEmails } from "@/lib/booking-emails";
 import { readBills } from "@/lib/bills";
 import { describeStay, firstPayment, nameOf, readBooking, readClientSecret, readGroup, settle } from "@/lib/bookings";
-import { cancelUntil, lastDayToCancel, longDay } from "@/lib/cancel-days";
+import { lastDayToCancel, longDay } from "@/lib/cancel-days";
 import { leavesOn, nightsBetween, todayInSriLanka } from "@/lib/dates";
 import { readPeople } from "@/lib/front-desk";
 import { canCancelAll, readRefund } from "@/lib/guest-cancel";
@@ -182,8 +182,6 @@ export default async function BookingPage({
           })),
       )
     : [];
-  const lastDay = lastDayToCancel(booking);
-  const cancelTooLate = lastDay !== null && todayInSriLanka() > lastDay;
   const cancelling = booking.status === "confirmed" ? canCancelAll(group) : "no";
   const wantsToCancel = cancelling === "yes" && typeof cancel === "string";
   // Opening the page only shows the refund. Mail programs open links too.
@@ -357,7 +355,7 @@ export default async function BookingPage({
                 <>
                   <p>
                     You can cancel here until {longDay(lastDayToCancel(booking)!)}. We refund what you
-                    paid, less the card payment fee. You see the exact amount first.
+                    paid, less Stripe’s processing fee. You see the exact amount first.
                   </p>
                   <Link href="?cancel=ask#cancel" className="go" scroll={false} prefetch={false}>
                     Cancel my booking
@@ -371,7 +369,7 @@ export default async function BookingPage({
                     <>
                       <dl>
                         <Fact name="You paid">{say(paid)}</Fact>
-                        <Fact name="Card payment fee">
+                        <Fact name="Processing fee">
                           {money(refund.feeCents, booking.currency)}, which Stripe charged us and does
                           not give back
                         </Fact>
@@ -437,6 +435,7 @@ export default async function BookingPage({
               <RefundNote
                 startsOn={booking.startsOn}
                 cancelDays={booking.cancelDays}
+                terms={booking.terms}
                 today={todayInSriLanka()}
               />
               {card ? (
@@ -494,11 +493,6 @@ export default async function BookingPage({
                   </div>
                 )}
               </dl>
-              {booking.terms && <p className="pay__terms">{booking.terms}</p>}
-              {/* While they can still cancel, the note above the card says it. */}
-              {cancelTooLate && (
-                <p className="pay__terms">{cancelUntil(booking, todayInSriLanka())}</p>
-              )}
               <p className="note">
                 We’re keeping these dates for you until{" "}
                 {booking.heldUntil.toLocaleString("en-GB", {
