@@ -173,13 +173,13 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
       longStayPercent: z.coerce.number().int().min(0).max(90).default(0),
       lastMinuteDays: z.coerce.number().int().min(0).max(30).optional(),
       lastMinutePercent: z.coerce.number().int().min(0).max(90).optional(),
-      service: z.coerce.number().int().min(0).max(30).optional(),
+      feeIncluded: z.literal("on").optional(),
     })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return no("Please check the numbers.");
   const { offPeak, peak, cleaning, minNights, noticeDays, longStayNights, longStayPercent } =
     input.data;
-  const { lastMinuteDays, lastMinutePercent, service } = input.data;
+  const { lastMinuteDays, lastMinutePercent, feeIncluded } = input.data;
   const db = getDb();
   const { room } = found;
   await saveRoomType(db, room.id, {
@@ -193,14 +193,14 @@ export async function saveRates(_: Result, form: FormData): Promise<Result> {
     lastMinuteDays,
     lastMinutePercent,
   });
-  // The hotel's service charge is in its settings, next to the taxes.
-  const fee = room.id === VILLA ? service : undefined;
-  if (fee !== undefined) await savePlace(db, room.propertyId, { servicePercent: fee });
+  // The villa's prices include the staff's share. Its old fee on top ends when someone says they do.
+  const endsFee = room.id === VILLA && feeIncluded === "on";
+  if (endsFee) await savePlace(db, room.propertyId, { servicePercent: 0 });
   const say = (cents: number) => money(cents, room.currency);
   await log(
     db,
     who,
-    `Set the rates of ${room.name}: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead${longStayPercent > 0 ? `, ${longStayPercent}% off from ${longStayNights} nights` : ""}${lastMinutePercent ? `, ${lastMinutePercent}% off up to ${lastMinuteDays} days before arrival` : ""}${fee === undefined ? "" : `, service fee ${fee}%`}`,
+    `Set the rates of ${room.name}: off-peak ${say(offPeak)}, peak ${say(peak)}, cleaning ${say(cleaning)}, at least ${minNights} nights, ${noticeDays} days ahead${longStayPercent > 0 ? `, ${longStayPercent}% off from ${longStayNights} nights` : ""}${lastMinutePercent ? `, ${lastMinutePercent}% off up to ${lastMinuteDays} days before arrival` : ""}${endsFee ? ", with the staff’s share in the price and no service fee on top" : ""}`,
   );
   return yes("Saved. The website shows the new prices.");
 }

@@ -16,7 +16,7 @@ export type Rates = {
   peakCents: number;
   offPeak: OffPeak;
   cleaningCents: number;
-  /** The staff service fee, on top of the price of the nights. */
+  /** The staff service fee, on top of the price of the nights. 0 when the price includes it. */
   servicePercent: number;
   minNights: number;
   noticeDays: number;

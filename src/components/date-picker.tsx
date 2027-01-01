@@ -34,6 +34,7 @@ function describeRates(rates: Rates): string {
       : `${say(rates.offPeakCents)} a night from ${dayOf(from)} to ${dayOf(until)}, and ${say(rates.peakCents)} the rest of the year`;
   return [
     nightly,
+    // Only until the villa's prices include it, see the villa's Rates page.
     rates.servicePercent > 0 ? `, plus a ${rates.servicePercent}% staff service fee` : "",
     rates.periods.some((p) => p.rate === "own") ? ". Some dates have a different price" : "",
     ".",
