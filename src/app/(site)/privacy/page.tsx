@@ -27,7 +27,8 @@ export default function PrivacyPage() {
           you write in the note. For the hotel, also how many guests are coming and when you expect
           to arrive, and any extras you add. We need these for your booking, and can’t take one without your name, email
           and phone number. If a travel agent, your company or a booking site books for you, they
-          give us these details, and we note who it was.
+          give us these details, and we note who it was. If you leave before you pay, we can see that
+          too. If you came from one of our ads, we note that you did.
         </li>
         <li>
           <strong>When you pay:</strong> your card details go straight to Stripe, our payment
@@ -65,7 +66,9 @@ export default function PrivacyPage() {
           <strong>When you visit this website:</strong> your IP address and basic details of your
           browser, which are needed to show the site, keep it safe and find faults. When someone tries to open
           the chat about a booking, we keep a code made from their IP address for about half an hour,
-          so that nobody can guess their way in.
+          so that nobody can guess their way in. We also count how many visits get to each step of a
+          booking, and how many of those began with one of our ads. These are only totals for each
+          day, made without cookies, and nobody can tell from them who you are.
         </li>
       </ul>
       <p>

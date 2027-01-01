@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { CountVisit } from "@/components/count-visit";
 import { DatePicker } from "@/components/date-picker";
 import { StaySwitch } from "@/components/stay-switch";
 import { getVillaAvailability } from "@/lib/availability";
@@ -19,6 +20,7 @@ export default function ReservePage() {
   return (
     <main className="res in">
       <StaySwitch title="Choose your dates" here="villa" />
+      <CountVisit stay="villa" step="opened" />
       <Suspense
         fallback={
           <p className="desk--wait" role="status">

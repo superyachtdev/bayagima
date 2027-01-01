@@ -32,6 +32,10 @@ export function adCode(search: string): string {
   return new URLSearchParams(kept).toString();
 }
 
+/** Whether an address is the one that a click on a Google ad opens. */
+export const isAdClick = (search: string) =>
+  [...new URLSearchParams(search).keys()].some((name) => /^(gclid|gbraid|wbraid|gad_source)$/.test(name));
+
 /** A page as Google may see it. */
 export const shownAddress = (origin: string, path: string, code = "") =>
   origin + shownPath(path) + (code && !isPrivate(path) ? `?${code}` : "");

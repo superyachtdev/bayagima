@@ -175,11 +175,20 @@ Under Settings, Languages and ads. The AI translates the texts of the public pag
 
 ### Google Ads in the backend
 
-Marketing, Google Ads shows what the ads cost, the clicks, the searches that led to them, and the bookings that Google counts. It needs the permission `ads`, which migration 0040 gives to directors.
+Marketing, Ads and checkout shows what the ads cost, the clicks, the searches that led to them, and the bookings that Google counts. It needs the permission `ads`, which migration 0040 gives to directors.
 
 A script inside the Google Ads account brings the numbers (`src/lib/ads-script.ts`), so we need no access to the account and no approval for Google's API. The page shows the script, with a key in it, and the steps to put it in. Every run sends the last four months to `/google-ads`, because Google can add a booking to a click up to 90 days later, and each month replaces what we had of it (`src/lib/ads.ts`). The script only reads. If you change it, the one in Google Ads has to be replaced by hand, so `/google-ads` must go on accepting what the old one sends.
 
 We keep only totals, never who clicked. Bookings there are Google's own count. Visitors from the UK and Europe are never in it.
+
+### Who leaves before paying
+
+The second tab, Checkout, shows how many visits got to each step: opened the booking page, chose dates, filled in the form, went on to payment, paid. Under it is who went on to payment and left, with the dates and the price.
+
+- The first three steps are daily totals in `checkout_counts`, without cookies, ids or addresses, so nobody has to be asked (`src/components/count-visit.tsx`, `src/lib/checkout.ts`). Each page load counts once for each step. Someone who comes back counts again.
+- The browser reports them to `/staff/count`. The cookie of a staff login only goes to addresses under `/staff`, so this is how visits of our own people stay out. Programs that say they are robots stay out too.
+- Payments come from the bookings themselves, so they go back to the first booking. One person counts once a month.
+- "From Google ads" means that the address had Google's ad code when the visit began. It is lost when someone reloads or opens a new tab, so the real number can be a little higher.
 
 ### Hotel emails around a stay, offers and news
 

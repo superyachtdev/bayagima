@@ -1094,6 +1094,23 @@
   left: auto;
   translate: 0;
 }
+/* How far people got: a bar under the name of each step. */
+@media (min-width: 901px) {
+  .adm .funnel td:first-child {
+    width: 55%;
+  }
+  .adm .leavers td:first-child {
+    white-space: nowrap;
+  }
+}
+.funnel i {
+  display: block;
+  height: 8px;
+  min-width: 2px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--booked);
+}
 .adm .script {
   max-height: 320px;
   overflow: auto;

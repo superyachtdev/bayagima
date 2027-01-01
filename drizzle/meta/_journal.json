@@ -288,6 +288,13 @@
       "when": 1798804705914,
       "tag": "0040_google_ads",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798840825369,
+      "tag": "0041_checkout_visits",
+      "breakpoints": true
     }
   ]
 }

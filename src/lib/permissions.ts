@@ -86,7 +86,7 @@ const LIST = {
   reports: { area: "Money", name: "See reports and income, hotel and villa" },
   register: { area: "Money", name: "See and download the guest register, with passport details" },
 
-  ads: { area: "Marketing", name: "See what the Google ads cost and bring, and connect Google Ads" },
+  ads: { area: "Marketing", name: "See what the Google ads cost and bring, and who leaves before paying" },
 
   "villa-bookings": { area: "The Villa", name: "See villa bookings" },
   "villa-refunds": {

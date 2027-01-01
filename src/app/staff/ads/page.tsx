@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connectAds } from "./actions";
 import { Month } from "../forms";
 import { requireStaff } from "../session";
 import { Bar } from "@/components/staff/bar";
 import { CopyButton } from "@/components/staff/copy-button";
+import { AdTabs } from "@/components/staff/ad-tabs";
 import { Head } from "@/components/staff/head";
-import { Icon } from "@/components/staff/icon";
+import { MonthSteps } from "@/components/staff/month-steps";
 import { Tile } from "@/components/staff/tile";
 import { getDb } from "@/db";
 import { countWebsiteBookings, isLate, lastAds, readAds, sum, type AdLine } from "@/lib/ads";
@@ -38,27 +38,15 @@ export default async function AdsPage({ searchParams }: PageProps<"/staff/ads">)
     countWebsiteBookings(db, month),
   ]);
   const { name, days } = monthAt(`${month}-01`, 0);
-  const beside = (offset: number) => monthAt(`${month}-01`, offset).days[0].slice(0, 7);
 
   return (
     <>
       <Bar who={who} here="/staff/ads" />
       <main>
         <Head title="Google Ads" about={last ? name : "What your ads cost, and what they bring."}>
-          {last && (
-            <span className="seg">
-              <Link href={`/staff/ads?month=${beside(-1)}`} aria-label="Month before">
-                <Icon name="back" />
-              </Link>
-              <Link href="/staff/ads">This month</Link>
-              {month < today.slice(0, 7) && (
-                <Link href={`/staff/ads?month=${beside(1)}`} aria-label="Month after">
-                  <Icon name="next" />
-                </Link>
-              )}
-            </span>
-          )}
+          {last && <MonthSteps page="/staff/ads" month={month} today={today} />}
         </Head>
+        <AdTabs here="ads" />
         {last && isLate(last) && (
           <p className="bad">
             Nothing has come from Google since {formatTime(last)}. In Google Ads, open Tools, Bulk
