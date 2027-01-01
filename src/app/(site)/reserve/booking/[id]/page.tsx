@@ -242,7 +242,7 @@ export default async function BookingPage({
       {booking.status === "confirmed" && (
         <>
           {booking.source === "website" && isNew(booking.createdAt) && (
-            // For counting which ads bring bookings, if the guest said yes to that.
+            // For counting which ads bring bookings.
             <Sale email={booking.email} reference={booking.reference} value={price / 100} currency={booking.currency.toUpperCase()} />
           )}
           <h1>
