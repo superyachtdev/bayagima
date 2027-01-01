@@ -6,8 +6,9 @@ import { Board, type BoardStay } from "@/components/staff/board";
 import { lookOf } from "@/components/staff/state";
 import { getDb } from "@/db";
 import { owedOf } from "@/lib/bills";
-import { releaseOldHolds } from "@/lib/bookings";
-import { addDays, todayInSriLanka, leavesOn } from "@/lib/dates";
+import { readFilter } from "@/lib/board-filter";
+import { releaseHolds, releaseOldHolds } from "@/lib/bookings";
+import { addDays, timeInSriLanka, todayInSriLanka, leavesOn } from "@/lib/dates";
 import { staysBetween } from "@/lib/front-desk";
 import { HOTEL, readHotel } from "@/lib/hotel";
 import { readSettings } from "@/lib/hotel-settings";
@@ -23,10 +24,11 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
   const who = await requireStaff("bookings");
   const db = getDb();
   const services = getServices(db);
-  if (services) await releaseOldHolds(services);
+  await (services ? releaseOldHolds(services) : releaseHolds(db));
 
   const today = todayInSriLanka();
   const query = await searchParams;
+  const opened = z.uuid().catch("").parse(query.open);
   const from = z.iso.date().catch(addDays(today, -1)).parse(query.from);
   const length = Number(z.enum(["7", "14", "30"]).catch("14").parse(query.days));
   const [{ types }, rates, clean, { rupees }, found] = await Promise.all([
@@ -57,6 +59,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
       totalCents: b.totalCents + b.extrasCents,
       owedCents: owedOf(b),
       currency: b.currency,
+      until: { day: todayInSriLanka(b.heldUntil), time: timeInSriLanka(b.heldUntil) },
     }),
   );
 
@@ -67,7 +70,9 @@ export default async function CalendarPage({ searchParams }: PageProps<"/staff/c
         <Board
           can={who.can}
           rate={rupees}
-          key={`${from}${length}`}
+          key={`${from}${length}${opened}`}
+          filter={readFilter(query)}
+          opened={opened}
           today={today}
           days={days}
           stays={stays}

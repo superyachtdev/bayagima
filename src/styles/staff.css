@@ -706,6 +706,12 @@
 .tag--in::before {
   background: var(--in);
 }
+.tag--on-hold {
+  background: #efe8f6;
+}
+.tag--on-hold::before {
+  background: #7d5ba6;
+}
 .tag--held,
 .tag--clean {
   background: var(--warn-bg);
@@ -1162,6 +1168,116 @@
   background: var(--bad);
   color: #fff;
 }
+/* The search of the calendar, and its filters. */
+.finds,
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.adm .filters {
+  gap: 8px 14px;
+}
+.adm .filters label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+.adm .filters select,
+.adm .find input {
+  width: auto;
+  margin: 0;
+}
+.adm .finds button,
+.adm .filters button {
+  margin: 0;
+}
+.find {
+  position: relative;
+  flex: 1 1 200px;
+  max-width: 340px;
+}
+.adm .find label {
+  display: block;
+  margin: 0;
+}
+.find label .icon {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  width: 17px;
+  height: 17px;
+  translate: 0 -50%;
+  color: var(--muted);
+  pointer-events: none;
+}
+.adm .find input {
+  width: 100%;
+  padding-left: 36px;
+}
+.find__list {
+  position: absolute;
+  inset: calc(100% + 5px) auto auto 0;
+  z-index: 20;
+  width: max(100%, min(420px, calc(100vw - 28px)));
+  max-height: 60dvh;
+  padding: 5px;
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(20, 40, 33, 0.16);
+}
+.adm main .find__list p {
+  margin: 0;
+  padding: 9px 10px;
+  color: var(--muted);
+}
+.adm .find__list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+}
+.find__list button > span:first-child {
+  min-width: 0;
+}
+.adm .find__list button:hover,
+.adm .find__list button:focus-visible {
+  background: var(--mist-2);
+}
+.find__list small {
+  display: block;
+  font-weight: 400;
+}
+.adm .panel .fold > form {
+  padding-bottom: 16px;
+}
+@media (max-width: 600px) {
+  .adm .filters label {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .adm .filters select {
+    width: 62%;
+  }
+}
+.adm .panel .pair {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 0 10px;
+}
 .board-hint {
   margin: 0 0 10px;
   color: var(--muted);
@@ -1230,6 +1346,15 @@
   border: 1.5px dashed #b27a0f;
   background: var(--warn-bg);
   color: var(--ink);
+}
+.adm main .stay--on-hold {
+  border: 1.5px dashed #7d5ba6;
+  background: #efe8f6;
+  color: var(--ink);
+}
+/* Not what the filter asks for. It stays in sight, so that the room doesn't look free. */
+.adm main .stay.is-other:not(.is-open) {
+  opacity: 0.22;
 }
 .adm main .stay--closed {
   background: repeating-linear-gradient(-45deg, #d5dad7 0 6px, #e6e9e7 6px 12px);

@@ -23,7 +23,7 @@ export default async function CommsPage({ params }: PageProps<"/staff/bookings/[
   const db = getDb();
   const { id } = await params;
   const b = await readBooking(db, id);
-  if (!b || ["closed", "walk-in"].includes(b.status)) notFound();
+  if (!b || ["closed", "walk-in", "on-hold", "released"].includes(b.status)) notFound();
   const isVilla = b.roomTypeId === VILLA;
   if (!who.can.includes(isVilla ? "villa-bookings" : "bookings")) notFound();
   const { list, conversation } = await readComms(db, b);

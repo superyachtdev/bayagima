@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookingNights, bookings, properties, rooms, roomTypes } from "@/db/schema";
 import { addDays, nightsBetween, type Block, type Day } from "./dates";
@@ -42,15 +42,18 @@ export async function freeUnits(
   roomTypeId: string,
   arrive: Day,
   leave: Day,
+  hold?: string,
 ): Promise<number[]> {
-  return (await freeUnitsByType(db, [roomTypeId], arrive, leave)).get(roomTypeId) ?? [];
+  return (await freeUnitsByType(db, [roomTypeId], arrive, leave, hold)).get(roomTypeId) ?? [];
 }
 
+/** The same for several types. The nights of `hold` count as free, for whoever it is kept for. */
 export async function freeUnitsByType(
   db: Db,
   roomTypeIds: string[],
   arrive: Day,
   leave: Day,
+  hold?: string,
 ): Promise<Map<string, number[]>> {
   const [inUse, sold] = await db.batch([
     db
@@ -66,6 +69,7 @@ export async function freeUnitsByType(
           inArray(bookingNights.roomTypeId, roomTypeIds),
           gte(bookingNights.night, addDays(arrive, -LOOK_AROUND)),
           lt(bookingNights.night, addDays(leave, LOOK_AROUND)),
+          hold ? ne(bookingNights.bookingId, hold) : undefined,
         ),
       ),
   ]);
@@ -124,7 +128,7 @@ export function sellNights(
   unit: number,
   stay: Block,
   when: SQL = sql`exists (select 1 from ${bookings} where ${bookings.id} = ${id}
-    and ${bookings.status} in ('held', 'confirmed', 'closed'))`,
+    and ${bookings.status} in ('held', 'confirmed', 'closed', 'on-hold'))`,
 ) {
   const nights = Array.from({ length: nightsBetween(stay.start, stay.end) }, (_, i) =>
     addDays(stay.start, i),

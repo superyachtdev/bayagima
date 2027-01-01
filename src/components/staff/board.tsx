@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { closeRoomFor, moveBooking } from "@/app/staff/hotel-actions";
 import { Icon } from "./icon";
 import { ResultForm } from "./result-form";
-import { State, type Look } from "./state";
+import { LookTag, type Look } from "./state";
+import { BoardFind, type Found } from "./board-find";
+import { HoldCard, NewHold } from "./hold";
+import { boardAddress, fits, NO_FILTER, type BoardFilter } from "@/lib/board-filter";
 import { addDays, formatDay, nightsBetween, type Day } from "@/lib/dates";
 import type { Permission } from "@/lib/permissions";
 import { countNights } from "@/lib/rates";
@@ -32,6 +35,8 @@ export type BoardStay = {
   totalCents: number;
   owedCents: number;
   currency: string;
+  /** When a hold ends, as a day and a time there. */
+  until: { day: Day; time: string };
 };
 type BoardRoom = { key: string; name: string; cleaning: "dirty" | "clean" | "checked" };
 type Type = { id: string; name: string; free: number[]; prices: number[]; rooms: BoardRoom[] };
@@ -43,6 +48,9 @@ type Props = {
   stays: BoardStay[];
   /** Rupees for one dollar. */
   rate: number;
+  filter: BoardFilter;
+  /** The booking that someone looked for. Its card is open from the start. */
+  opened: string;
 };
 
 /** Nights that someone marks in an empty row, by their number in the calendar. */
@@ -79,7 +87,7 @@ const short = (day: Day) => formatDay(day, { weekday: "short", day: "numeric", m
 const canMove = (s: BoardStay, can: Permission[]) =>
   s.look === "closed"
     ? can.includes("close-rooms")
-    : (s.look === "confirmed" || s.look === "in") && can.includes("book");
+    : (s.look === "confirmed" || s.look === "in" || s.look === "on-hold") && can.includes("book");
 
 /** Why a drag changed nothing. Without this, the calendar looks broken. */
 const whyStuck = (s: BoardStay, can: Permission[]) =>
@@ -141,9 +149,10 @@ const isInTheWay = ({ stay: s, room, head, tail }: Move, stays: BoardStay[]) =>
     (o) => o.id !== s.id && o.room === room && o.start < addDays(s.end, tail) && addDays(s.start, head) < o.end,
   );
 
-export function Board({ can, today, days, types, stays, rate }: Props) {
+export function Board({ can, today, days, types, stays, rate, filter: asked, opened }: Props) {
   const router = useRouter();
-  const [side, setSide] = useState<Side | null>(null);
+  const [side, setSide] = useState<Side | null>(opened ? { show: "stay", id: opened } : null);
+  const [filter, setFilter] = useState(asked);
   const [pick, setPick] = useState<Pick | null>(null);
   const [move, setMove] = useState<Move | null>(null);
   /** The click that ends a drag must not open the booking. */
@@ -164,7 +173,20 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
 
   const count = days.length;
   const from = days[0];
-  const at = (start: Day, length = count) => `/staff/calendar?from=${start}&days=${length}`;
+  const at = (start: Day, length = count) => boardAddress(start, length, filter);
+  const changeFilter = (next: BoardFilter) => {
+    setFilter(next);
+    window.history.replaceState(null, "", boardAddress(from, count, next));
+  };
+  const shown = types
+    .filter((type) => !filter.type || type.id === filter.type)
+    .map((type) => ({
+      ...type,
+      rooms: type.rooms.filter((r) => !filter.clean || r.cleaning === filter.clean),
+    }))
+    .filter((type) => type.rooms.length > 0);
+  const inSight = new Set(shown.flatMap((type) => type.rooms.map((r) => r.key)));
+  const fitting = new Set(stays.filter((s) => inSight.has(s.room) && fits(s, filter)).map((s) => s.id));
   const rooms = types.flatMap((type) => type.rooms);
   const nameOf = (key: string) => rooms.find((r) => r.key === key)?.name ?? "";
   const taken = (room: string, day: Day) =>
@@ -184,6 +206,21 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
     setMove(next.show === "move" ? next.move : null);
     setSide(next);
   };
+
+  /** Opens what the search found, on other dates if it has to. */
+  const choose = (found: Found) => {
+    const here = stays.find((s) => s.id === found.id);
+    if (!here) return router.push(boardAddress(addDays(found.arrive, -1), count, undefined, found.id));
+    if (!fitting.has(here.id)) changeFilter(NO_FILTER);
+    open({ show: "stay", id: here.id });
+  };
+  const openId = side?.show === "stay" ? side.id : "";
+  useEffect(() => {
+    if (!openId) return;
+    board.current!
+      .querySelector(`[data-stay="${openId}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [openId]);
 
   const nightAt = (row: HTMLElement, x: number) => {
     const box = row.getBoundingClientRect();
@@ -411,6 +448,13 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
         </div>
       </div>
 
+      <BoardFind
+        types={types}
+        filter={filter}
+        change={changeFilter}
+        choose={choose}
+        count={fitting.size}
+      />
       {(mayBook || mayClose) && (
         <p className="board-hint">
           <span className="by-mouse">
@@ -449,7 +493,8 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
               ))}
             </div>
           </div>
-          {types.map((type) => (
+          {shown.length === 0 && <p className="none">No room fits this filter.</p>}
+          {shown.map((type) => (
             <section key={type.id} aria-label={type.name}>
               <div className="board__row board__type">
                 <div className="board__name">
@@ -497,7 +542,8 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
                               key={s.id}
                               role="button"
                               tabIndex={0}
-                              className={`stay stay--${s.look} ${canMove(s, can) ? "can-move" : ""} ${bar.look} ${stay?.id === s.id || isMoving ? "is-open" : ""} ${isMoving ? "is-from" : ""}`}
+                              data-stay={s.id}
+                              className={`${fitting.has(s.id) ? "" : "is-other"} stay stay--${s.look} ${canMove(s, can) ? "can-move" : ""} ${bar.look} ${stay?.id === s.id || isMoving ? "is-open" : ""} ${isMoving ? "is-from" : ""}`}
                               style={bar.style}
                               title={`${s.name}, ${short(s.arrive)} to ${short(s.leave)}`}
                               onPointerDown={(event) => startMove(event, s)}
@@ -517,7 +563,7 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
                               }}
                             >
                               <span>{s.name}</span>
-                              {s.look !== "closed" && s.look !== "held" && s.owedCents > 0 && (
+                              {s.look !== "closed" && s.look !== "held" && s.look !== "on-hold" && s.owedCents > 0 && (
                                 <b title="Something to pay">$</b>
                               )}
                               {ends.head && !bar.look.includes("from-earlier") && (
@@ -573,6 +619,9 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
           <i className="stay stay--held" /> Waiting for payment
         </span>
         <span>
+          <i className="stay stay--on-hold" /> On hold
+        </span>
+        <span>
           <i className="stay stay--closed" /> Closed
         </span>
         <span>$ Something to pay</span>
@@ -596,6 +645,7 @@ export function Board({ can, today, days, types, stays, rate }: Props) {
               can={can}
               room={side.pick.room}
               name={nameOf(side.pick.room)}
+              today={today}
               arrive={days[side.pick.first]}
               leave={addDays(days[side.pick.last], 1)}
             />
@@ -661,10 +711,11 @@ type StayProps = {
 function StayCard({ can, stay: s, room, today, rate, stuck }: StayProps) {
   const href = `/staff/bookings/${s.id}`;
   const isClosed = s.look === "closed";
+  const isHold = s.look === "on-hold";
   const say = (cents: number) => both(cents, s.currency, rate);
   return (
     <>
-      <StateOf look={s.look} />
+      <LookTag look={s.look} />
       <h2>{isClosed ? `${room} is closed` : s.name}</h2>
       {stuck && <p className="bad">{whyStuck(s, can)}</p>}
       {s.allergies && <p className="bad">Allergies: {s.allergies}</p>}
@@ -678,25 +729,43 @@ function StayCard({ can, stay: s, room, today, rate, stuck }: StayProps) {
         {isClosed && s.name !== "Closed" && <Line name="Why">{s.name}</Line>}
         {!isClosed && (
           <>
-            <Line name="Guests">{s.guests}</Line>
+            {isHold ? (
+              <Line name="Held until">
+                {short(s.until.day)}, {s.until.time}
+              </Line>
+            ) : (
+              <Line name="Guests">{s.guests}</Line>
+            )}
             {s.phone && (
               <Line name="Phone">
                 <a href={`tel:${s.phone.replace(/[^+\d]/g, "")}`}>{s.phone}</a>
               </Line>
             )}
             {s.note && <Line name="Note">{s.note}</Line>}
-            <Line name="Total">{say(s.totalCents)}</Line>
-            <Line name="To pay">
-              {s.owedCents > 0
-                ? say(s.owedCents)
-                : s.owedCents < 0
-                  ? `We owe ${say(-s.owedCents)}`
-                  : "Paid"}
-            </Line>
+            {!isHold && (
+              <>
+                <Line name="Total">{say(s.totalCents)}</Line>
+                <Line name="To pay">
+                  {s.owedCents > 0
+                    ? say(s.owedCents)
+                    : s.owedCents < 0
+                      ? `We owe ${say(-s.owedCents)}`
+                      : "Paid"}
+                </Line>
+              </>
+            )}
             <Line name="Reference">{s.reference}</Line>
           </>
         )}
       </dl>
+      {isHold && can.includes("book") && (
+        <HoldCard
+          id={s.id}
+          kept={{ name: s.name, phone: s.phone, note: s.note, ...s.until }}
+          today={today}
+          arrive={s.arrive}
+        />
+      )}
       <div className="turns">
         {can.includes("check-in") &&
           s.look === "confirmed" &&
@@ -712,9 +781,9 @@ function StayCard({ can, stay: s, room, today, rate, stuck }: StayProps) {
           </Link>
         )}
         <Link href={href} className="as-button plain">
-          {isClosed && can.includes("close-rooms") ? "Change or open again" : "Open the booking"}
+          {isClosed && can.includes("close-rooms") ? "Change or open again" : isHold ? "Open the hold" : "Open the booking"}
         </Link>
-        {!isClosed && can.includes("messages") && (
+        {!isClosed && !isHold && can.includes("messages") && (
           <Link href={`${href}/comms`} className="as-button plain">
             Guest comms
           </Link>
@@ -730,17 +799,6 @@ function StayCard({ can, stay: s, room, today, rate, stuck }: StayProps) {
   );
 }
 
-const StateOf = ({ look }: { look: Look }) => (
-  <State
-    of={{
-      status: look === "in" || look === "out" ? "confirmed" : look === "no-show" ? "cancelled" : look,
-      arrivedAt: look === "in" ? new Date(0) : null,
-      leftAt: look === "out" ? new Date(0) : null,
-      noShowAt: look === "no-show" ? new Date(0) : null,
-    }}
-  />
-);
-
 const Line = ({ name, children }: { name: string; children: React.ReactNode }) => (
   <div>
     <dt>{name}</dt>
@@ -748,9 +806,9 @@ const Line = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 );
 
-type PickProps = { can: Permission[]; room: string; name: string; arrive: Day; leave: Day };
+type PickProps = { can: Permission[]; room: string; name: string; today: Day; arrive: Day; leave: Day };
 
-function PickCard({ can, room, name, arrive, leave }: PickProps) {
+function PickCard({ can, room, name, today, arrive, leave }: PickProps) {
   return (
     <>
       <h2>{name}</h2>
@@ -767,9 +825,16 @@ function PickCard({ can, room, name, arrive, leave }: PickProps) {
           </Link>
         </div>
       )}
+      {can.includes("book") && (
+        <details className="fold">
+          <summary>Hold it without payment</summary>
+          <p>Nobody else can book it until the time you choose. Then it is free again by itself.</p>
+          <NewHold room={room} arrive={arrive} leave={leave} today={today} />
+        </details>
+      )}
       {can.includes("close-rooms") && (
-        <>
-          <h3>Close the room</h3>
+        <details className="fold" open={!can.includes("book")}>
+          <summary>Close the room</summary>
           <p>For repairs or our own use. Nobody can book it on these nights.</p>
           <ResultForm action={closeRoomFor}>
             <input type="hidden" name="room" value={room} />
@@ -781,7 +846,7 @@ function PickCard({ can, room, name, arrive, leave }: PickProps) {
             </label>
             <button className="plain">Close the room</button>
           </ResultForm>
-        </>
+        </details>
       )}
     </>
   );
@@ -836,7 +901,7 @@ function MoveCard({ move, name, stays, cancel }: MoveProps) {
         <input type="hidden" name="leave" value={leave} />
         {!isDone && (
           <>
-            {s.look !== "closed" && (
+            {s.look !== "closed" && s.look !== "on-hold" && (
               <label>
                 Price
                 <select name="price" required defaultValue={isLonger ? "" : "keep"}>
