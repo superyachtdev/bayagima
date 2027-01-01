@@ -241,9 +241,8 @@ export default async function BookingPage({
     <main className="res in booked">
       {booking.status === "confirmed" && (
         <>
-          {booking.source === "website" && isNew(booking.createdAt) && !checksIn && (
-            // For counting which ads bring bookings, if the guest said yes to that. Never next to the
-            // form that asks for passports.
+          {booking.source === "website" && isNew(booking.createdAt) && (
+            // For counting which ads bring bookings, if the guest said yes to that.
             <Sale email={booking.email} reference={booking.reference} value={price / 100} currency={booking.currency.toUpperCase()} />
           )}
           <h1>

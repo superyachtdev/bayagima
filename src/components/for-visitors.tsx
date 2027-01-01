@@ -49,7 +49,7 @@ const watchSold = (tell: () => void) => {
   return () => void watchers.delete(tell);
 };
 
-/** Tells the counting below that this booking was paid. Shows nothing. */
+/** Tells the counting below that this booking is paid. Shows nothing. */
 export function Sale({ reference, value, currency, email }: Sold) {
   useEffect(() => {
     putSold({ reference, value, currency, email });
@@ -58,12 +58,37 @@ export function Sale({ reference, value, currency, email }: Sold) {
   return null;
 }
 
-/** True the first time, so that opening the booking again does not count it again. */
-function isFirstTime(reference: string): boolean {
+/** The page that tells Google about a booking, see `countSale`. */
+const COUNTED_AT = "/reserve/booked";
+const TO_COUNT = "booking-to-count";
+
+/**
+ * Google's script reads the address of the page by itself, whatever we tell it, and the address of
+ * a booking opens it. So it never runs there. Once a booking is paid, this goes to a page that
+ * anyone may see, tells Google from there, and comes straight back.
+ */
+function countSale(sale: Sold) {
   const counted = (kept.read(SOLD) ?? "").split(",").filter(Boolean);
-  if (counted.includes(reference)) return false;
-  kept.write(SOLD, [...counted, reference].slice(-20).join());
-  return true;
+  if (counted.includes(sale.reference)) return;
+  try {
+    sessionStorage.setItem(TO_COUNT, JSON.stringify({ sale, back: location.pathname }));
+    localStorage.setItem(SOLD, [...counted, sale.reference].slice(-20).join());
+  } catch {
+    // Without a note of it, this would go back and forth forever.
+    return;
+  }
+  location.replace(COUNTED_AT);
+}
+
+/** The booking to tell Google about, once, and the page to go back to. */
+function takeSale(): { sale: Sold; back: string } | null {
+  try {
+    const found = JSON.parse(sessionStorage.getItem(TO_COUNT) ?? "null");
+    sessionStorage.removeItem(TO_COUNT);
+    return found && isPrivate(found.back) ? found : null;
+  } catch {
+    return null;
+  }
 }
 
 export function ForVisitors() {
@@ -192,17 +217,23 @@ function Counting({ googleTag, adsLabel, metaPixel }: Settings) {
   const sale = useSyncExternalStore(watchSold, () => sold, () => null);
 
   useEffect(() => {
-    if (answer !== "yes" || (last.current === pathname && !(sale && !window.gtag))) return;
+    if (answer !== "yes") return;
+    if (isPrivate(pathname)) {
+      // The scripts stay when someone comes here from another page, until the page loads again.
+      if (window.gtag || window.fbq) location.reload();
+      else if (sale && googleTag) countSale(sale);
+      return;
+    }
+    if (last.current === pathname) return;
     // The ad belongs to the first page we count, also if they only said yes a few pages later.
     // Google's script looks for it in the address bar too.
-    const code = last.current || isPrivate(pathname) ? "" : cameFrom;
+    const code = last.current ? "" : cameFrom;
     if (code && !adCode(location.search)) {
       const { search, hash } = location;
       history.replaceState(history.state, "", `${pathname}${search ? `${search}&` : "?"}${code}${hash}`);
     }
     const here = shownAddress(location.origin, pathname, code);
-    // On a booking's page it is only there for a booking that was just paid.
-    if (googleTag && !window.gtag && (sale || !isPrivate(pathname))) {
+    if (googleTag && !window.gtag) {
       window.dataLayer = [];
       // Google reads the arguments object itself, not an array.
       window.gtag = function () {
@@ -225,9 +256,8 @@ function Counting({ googleTag, adsLabel, metaPixel }: Settings) {
     }
     const before = last.current ? shownAddress(location.origin, last.current) : hidden(document.referrer);
     window.gtag?.("set", { page_location: here, page_referrer: before });
-    if (!isPrivate(pathname)) window.gtag?.("event", "page_view", { page_location: here });
-    // Meta always takes the whole address of a page, so it is left out of the private ones.
-    if (metaPixel && !isPrivate(pathname)) {
+    window.gtag?.("event", "page_view", { page_location: here });
+    if (metaPixel) {
       if (!window.fbq) {
         const tag: Tag = (...what) => (tag.callMethod ? tag.callMethod(...what) : tag.queue!.push(what));
         tag.queue = [];
@@ -244,18 +274,22 @@ function Counting({ googleTag, adsLabel, metaPixel }: Settings) {
       window.fbq("track", "PageView");
     }
     last.current = pathname;
-  }, [answer, pathname, sale, googleTag, metaPixel]);
 
-  // After the effect above, which gets Google's tag ready.
-  useEffect(() => {
-    if (answer !== "yes" || !sale || !window.gtag || !isFirstTime(sale.reference)) return;
-    const tell = () => window.gtag!("event", ...saleEvent(googleTag, adsLabel, sale));
-    if (!googleTag.startsWith("AW-") || !sale.email) return tell();
+    const paid = pathname === COUNTED_AT ? takeSale() : null;
+    if (!paid) return;
+    const goBack = () => location.replace(paid.back);
+    const tell = () => {
+      const [name, what] = saleEvent(googleTag, adsLabel, paid.sale);
+      window.gtag?.("event", name, { ...what, event_callback: goBack });
+    };
+    // Some browsers block Google, and then it never answers.
+    setTimeout(goBack, 2500);
+    if (!googleTag.startsWith("AW-") || !paid.sale.email) return tell();
     // Google Ads compares this with the accounts of people who clicked the ad.
-    void scrambled(sale.email)
-      .then((code) => window.gtag!("set", "user_data", { sha256_email_address: code }), () => {})
+    void scrambled(paid.sale.email)
+      .then((code) => window.gtag?.("set", "user_data", { sha256_email_address: code }), () => {})
       .then(tell);
-  }, [answer, sale, googleTag, adsLabel]);
+  }, [answer, pathname, sale, googleTag, adsLabel, metaPixel]);
 
   // Never while someone is paying or looking at their booking.
   if (answer !== null || isPrivate(pathname)) return null;
