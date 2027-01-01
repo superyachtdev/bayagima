@@ -7,7 +7,6 @@ import { Done, EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
-import { formatTime } from "@/lib/dates";
 import { readOrders } from "@/lib/orders";
 import { readTable, titleOf } from "@/lib/tables";
 
@@ -27,9 +26,9 @@ export default async function SentPage({ searchParams }: PageProps<"/staff/simpl
       {left.length > 0 ? (
         <Done title={W.sent}>
           <p>
-            {order.place || order.room}: {left.map((l) => `${l.count} ${l.name}`).join(", ")}
+            {W.spot(order.place || order.room)}: {left.map((l) => `${l.count} ${l.name}`).join(", ")}
           </p>
-          <p>{W.orderedAt(formatTime(order.at), order.who)}</p>
+          <p>{W.orderedAt(W.moment(order.at), order.who)}</p>
           <p>{W.sentHelp}</p>
         </Done>
       ) : (
@@ -38,7 +37,7 @@ export default async function SentPage({ searchParams }: PageProps<"/staff/simpl
       <div className="easy__turns">
         {table && (
           <Link href={`/staff/simple/tables/${table.id}`} className="as-button plain">
-            {W.tableBill(titleOf(table))}
+            {W.tableBill(W.spot(titleOf(table)))}
           </Link>
         )}
         <Link href="/staff/simple/order" className="as-button">

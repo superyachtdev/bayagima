@@ -6,12 +6,16 @@ import { W } from "@/components/simple/words";
 import { VillaNights } from "@/components/staff/villa-nights";
 import { getDb } from "@/db";
 import { syncVillaCalendar, VILLA } from "@/lib/availability";
-import { describeStay, readClashes } from "@/lib/bookings";
-import { todayInSriLanka } from "@/lib/dates";
+import { readClashes } from "@/lib/bookings";
+import { nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { readRoomType } from "@/lib/rate-store";
 import { readVillaNights } from "@/lib/villa";
 
 export const metadata: Metadata = { title: "The Villa" };
+
+/** "1 Jan 2027 to 4 Jan 2027 (3 nights)" */
+const stayText = ({ startsOn, endsOn }: { startsOn: Day; endsOn: Day }) =>
+  `${W.fromTo(W.shortDay(startsOn), W.shortDay(endsOn))} (${W.nights(nightsBetween(startsOn, endsOn))})`;
 
 /** The villa's calendar, its next guests, and the nights nobody can book. */
 export default async function SimpleVillaPage() {
@@ -41,7 +45,7 @@ export default async function SimpleVillaPage() {
           {guests.map((b) => (
             <article key={b.id}>
               <h3>{b.name}</h3>
-              <p>{describeStay(b)}</p>
+              <p>{stayText(b)}</p>
               {b.startsOn <= today && (
                 <p>
                   <b>{W.hereNow}</b>
@@ -67,7 +71,7 @@ export default async function SimpleVillaPage() {
               {taken.map((t) => (
                 <li key={t.key}>
                   <span>
-                    <b>{describeStay(t)}</b>
+                    <b>{stayText(t)}</b>
                     <br />
                     {t.booking
                       ? W.onWebsite

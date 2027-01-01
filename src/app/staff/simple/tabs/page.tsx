@@ -5,7 +5,6 @@ import { EasyPage } from "@/components/simple/easy";
 import { TabList } from "@/components/simple/tab-list";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
-import { formatTime } from "@/lib/dates";
 import { readSettings } from "@/lib/hotel-settings";
 import { money } from "@/lib/rates";
 import { rupees } from "@/lib/rupees";
@@ -27,14 +26,14 @@ export default async function TabsPage() {
   const tabs = [
     ...villa.map(({ table: t, owed }) => ({
       href: `/staff/simple/tables/${t.id}`,
-      name: t.name,
-      about: `${owed}. ${W.since(formatTime(t.createdAt))}`,
+      name: W.spot(t.name),
+      about: `${owed}. ${W.since(W.moment(t.createdAt))}`,
       label: W.villaLabel,
     })),
     ...rooms.map(({ booking, room, lines, cents, lkr }) => ({
       href: `/staff/simple/tabs/${booking.id}`,
       name: room.name,
-      about: `${booking.name}. ${rate ? rupees(lkr) : money(cents, booking.currency)}. ${W.lastOrder(formatTime(lines.at(-1)!.at))}`,
+      about: `${booking.name}. ${rate ? rupees(lkr) : money(cents, booking.currency)}. ${W.lastOrder(W.moment(lines.at(-1)!.at))}`,
     })),
   ];
   return (
@@ -51,7 +50,7 @@ export default async function TabsPage() {
             {paid.map((t) => (
               <li key={t.id}>
                 <Link href={`/staff/simple/tables/${t.id}`} prefetch={false}>
-                  {t.name}, {W.paidAt(formatTime(t.paidAt))}
+                  {W.spot(t.name)}, {W.paidAt(W.moment(t.paidAt))}
                 </Link>
               </li>
             ))}

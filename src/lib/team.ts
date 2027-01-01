@@ -3,6 +3,7 @@ import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { roster, shifts, team } from "@/db/schema";
 import { momentInSriLanka, todayInSriLanka } from "@/lib/dates";
+import type { Language } from "@/lib/language";
 import { payAgain, stopPay } from "@/lib/salaries";
 
 /** The people who work here, and when they clocked in and out. Logins are in `staff.ts`. */
@@ -126,4 +127,14 @@ export async function endShift(db: Db, id: number, now = new Date()): Promise<vo
     .update(shifts)
     .set({ endedAt: now })
     .where(and(eq(shifts.id, id), isNull(shifts.endedAt)));
+}
+
+/** The language someone chose for simple mode. Null if they never did. */
+export async function languageOf(db: Db, id: number): Promise<Language | null> {
+  const [person] = await db.select({ language: team.language }).from(team).where(eq(team.id, id));
+  return person?.language ?? null;
+}
+
+export async function setLanguageOf(db: Db, id: number, language: Language): Promise<void> {
+  await db.update(team).set({ language }).where(eq(team.id, id));
 }

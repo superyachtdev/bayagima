@@ -1,13 +1,10 @@
-import { formatDay, nightsBetween, type Day } from "@/lib/dates";
+import { nightsBetween } from "@/lib/dates";
 import type { StayInRoom } from "@/lib/front-desk";
 import { Big } from "./easy";
 import { W } from "./words";
 
-export const longDay = (day: Day) =>
-  formatDay(day, { weekday: "long", day: "numeric", month: "long" });
-
 export const about = ({ booking: b }: Pick<StayInRoom, "booking">) =>
-  `${W.guests(b.adults + b.children)}, ${b.sameDay ? W.sameDay : `${W.nights(nightsBetween(b.startsOn, b.endsOn))}, ${W.untilDay(longDay(b.endsOn))}`}`;
+  `${W.guests(b.adults + b.children)}, ${b.sameDay ? W.sameDay : `${W.nights(nightsBetween(b.startsOn, b.endsOn))}, ${W.untilDay(W.longDay(b.endsOn))}`}`;
 
 /** Guests to choose from, each a big button. */
 export const Stays = ({

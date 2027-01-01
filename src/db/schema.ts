@@ -463,6 +463,8 @@ export const team = sqliteTable("team", {
   position: text().notNull(),
   /** They use an iPad, so they are in the list there. For others the roster counts as their hours. */
   clocksIn: integer({ mode: "boolean" }).notNull().default(true),
+  /** The one they chose for simple mode, see `src/lib/language.ts`. */
+  language: text({ enum: ["en", "si", "ta"] }),
   active: integer({ mode: "boolean" }).notNull().default(true),
 });
 

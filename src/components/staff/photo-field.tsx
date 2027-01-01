@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { W } from "@/components/simple/words";
 
 /** As text, a little under what the server takes. */
 const MOST_CHARACTERS = 850_000;
@@ -26,7 +27,7 @@ type Props = {
   longestSide?: number;
 };
 
-export function PhotoField({ label = "Photo, if it helps", longestSide = 1280 }: Props) {
+export function PhotoField({ label = W.photoHelps, longestSide = 1280 }: Props) {
   const [photo, setPhoto] = useState("");
   const [failed, setFailed] = useState(false);
   return (
@@ -52,12 +53,12 @@ export function PhotoField({ label = "Photo, if it helps", longestSide = 1280 }:
       <input type="hidden" name="photo" value={photo} />
       {failed && (
         <p role="alert" className="bad">
-          This photo can’t be used. Please try another.
+          {W.photoBad}
         </p>
       )}
       {/* The photo is already in the page, so there is nothing for next/image to do. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {photo && <img src={photo} alt="The photo you chose" className="photo" />}
+      {photo && <img src={photo} alt={W.photoChosen} className="photo" />}
     </>
   );
 }

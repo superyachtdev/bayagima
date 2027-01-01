@@ -78,9 +78,7 @@ export default async function GroupsPage({ searchParams }: PageProps<"/staff/gro
                   <b>Simple mode</b>
                   <br />
                   Big buttons and one step at a time, for the front desk, service and the villa.{" "}
-                  <Link href="/staff/simple" prefetch={false}>
-                    See how it looks
-                  </Link>
+                  <a href="/staff/simple">See how it looks</a>
                 </span>
               </label>
               <PermissionList start={group?.can ?? []} />

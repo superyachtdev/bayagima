@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { W } from "@/components/simple/words";
 
 const SEEN = "seen-orders";
 /** The alert repeats until someone says they saw it. */
@@ -83,7 +84,7 @@ export function OrderBell({ waiting }: { waiting: string[] }) {
   if (!on) {
     return (
       <div className="bell">
-        <p>The sound is off, so new orders come in silently.</p>
+        <p>{W.soundIsOff}</p>
         <button
           type="button"
           onClick={() => {
@@ -94,17 +95,17 @@ export function OrderBell({ waiting }: { waiting: string[] }) {
             setOn(true);
           }}
         >
-          Turn the sound on
+          {W.soundTurnOn}
         </button>
       </div>
     );
   }
-  if (!rings) return <p className="bell bell--quiet">The sound is on. Keep this page open.</p>;
+  if (!rings) return <p className="bell bell--quiet">{W.soundIsOn}</p>;
   // One order can wait at the kitchen and at the bar.
   const orders = new Set(fresh.map((key) => key.split(":")[0])).size;
   return (
     <div className="bell bell--rings" role="alert">
-      <b>{orders === 1 ? "New order" : `${orders} new orders`}</b>
+      <b>{W.newOrders(orders)}</b>
       <button
         type="button"
         onClick={() => {
@@ -117,7 +118,7 @@ export function OrderBell({ waiting }: { waiting: string[] }) {
           }
         }}
       >
-        Got it
+        {W.gotIt}
       </button>
     </div>
   );

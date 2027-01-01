@@ -37,7 +37,7 @@ export default async function TablePage({ params }: PageProps<"/staff/simple/tab
   const isBack = bill.owedCents < 0;
 
   return (
-    <EasyPage who={who} title={titleOf(table)} back={villa ? "/staff/simple/tabs" : "/staff/simple/tables"}>
+    <EasyPage who={who} title={W.spot(titleOf(table))} back={villa ? "/staff/simple/tabs" : "/staff/simple/tables"}>
       <BillLines
         bills={[bill]}
         steps={steps}

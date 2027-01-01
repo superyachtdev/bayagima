@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireStaff } from "../../session";
 import { EasyPage } from "@/components/simple/easy";
-import { longDay, Stays } from "@/components/simple/stays";
+import { Stays } from "@/components/simple/stays";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
 import { todayInSriLanka, leavesOn } from "@/lib/dates";
@@ -25,7 +25,7 @@ export default async function LeavingPage() {
       <Stays
         stays={due}
         at="/staff/simple/leaving"
-        late={(s) => leavesOn(s.booking) < today && W.shouldHaveLeft(longDay(leavesOn(s.booking)))}
+        late={(s) => leavesOn(s.booking) < today && W.shouldHaveLeft(W.longDay(leavesOn(s.booking)))}
       />
       {others.length > 0 && (
         <details className="easy__more">

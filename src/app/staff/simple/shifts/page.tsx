@@ -4,8 +4,7 @@ import { requireAnyone } from "../../session";
 import { EasyPage } from "@/components/simple/easy";
 import { W } from "@/components/simple/words";
 import { getDb } from "@/db";
-import { addDays, formatDay, todayInSriLanka } from "@/lib/dates";
-import { hoursText } from "@/lib/hours-text";
+import { addDays, todayInSriLanka } from "@/lib/dates";
 import { readRoster, readWorked } from "@/lib/roster";
 
 export const metadata: Metadata = { title: "My shifts" };
@@ -28,9 +27,7 @@ export default async function MyShiftsPage() {
         {own.map((s) => (
           <li key={s.day}>
             <b>
-              {s.day === today
-                ? W.todayWord
-                : formatDay(s.day, { weekday: "long", day: "numeric", month: "long" })}
+              {s.day === today ? W.todayWord : W.longDay(s.day)}
             </b>
             <span>
               {s.from} – {s.until}
@@ -40,7 +37,7 @@ export default async function MyShiftsPage() {
       </ul>
       <h2>{W.hoursThisMonth}</h2>
       <p>
-        <b>{hoursText(worked.reduce((sum, w) => sum + w.minutes, 0))}</b>
+        <b>{W.hours(worked.reduce((sum, w) => sum + w.minutes, 0))}</b>
       </p>
       {worked.some((w) => !w.endedAt && !w.isNow) && <p className="bad">{W.forgotOut}</p>}
     </EasyPage>

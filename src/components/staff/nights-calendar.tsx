@@ -2,8 +2,9 @@
 
 import { useRef, useState } from "react";
 import { Icon } from "./icon";
-import { addDays, formatDay, monthAt, nightsBetween, type Day } from "@/lib/dates";
-import { countNights, money, rateOf, type Rates } from "@/lib/rates";
+import { W } from "@/components/simple/words";
+import { addDays, monthAt, nightsBetween, type Day } from "@/lib/dates";
+import { money, rateOf, type Rates } from "@/lib/rates";
 
 const MONTHS_SHOWN = 6;
 /** Airbnb takes dates up to two years ahead. */
@@ -101,8 +102,6 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
       currency: rates.currency,
       maximumFractionDigits: 0,
     }).format(cents / 100);
-  const label = (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
-
   const months = Array.from({ length: swipes ? loaded : MONTHS_SHOWN }, (_, i) =>
     monthAt(today, swipes ? i : offset + i),
   );
@@ -118,7 +117,7 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
       >
         {months.map((month) => (
           <div key={month.name}>
-            <h3>{month.name}</h3>
+            <h3>{W.month(month.days[0])}</h3>
             <div className="cal__grid">
               {Array.from({ length: month.blanks }, (_, i) => (
                 <i key={i} />
@@ -129,7 +128,7 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
                 const { rate, nightlyCents } = rateOf(rates, day);
                 // A guest's booking has its own price, so the price of today would mislead.
                 const sells = day >= today && !guest;
-                const price = `${money(nightlyCents, rates.currency)}, ${rate === "own" ? "own price" : rate}`;
+                const price = `${money(nightlyCents, rates.currency)}, ${W.priceKinds[rate]}`;
                 const look = [
                   day < today && "is-past",
                   day === today && "is-today",
@@ -141,7 +140,7 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
                     type="button"
                     disabled={day < today || !!guest}
                     aria-pressed={nights.includes(day)}
-                    aria-label={`${label(day)}, ${by ? by.why : "free"}${sells ? `, ${price}` : ""}`}
+                    aria-label={`${W.shortDay(day)}, ${by ? by.why : W.free}${sells ? `, ${price}` : ""}`}
                     title={[by?.why, sells && price].filter(Boolean).join(", ") || undefined}
                     className={look.join(" ") || undefined}
                     onClick={() => choose(day)}
@@ -164,7 +163,7 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
           <button
             type="button"
             className="plain"
-            aria-label="Earlier month"
+            aria-label={W.earlierMonth}
             disabled={at === 0}
             onClick={() => turn(-1)}
           >
@@ -173,7 +172,7 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
           <button
             type="button"
             className="plain"
-            aria-label="Later month"
+            aria-label={W.laterMonth}
             disabled={atEnd}
             onClick={() => turn(1)}
           >
@@ -205,13 +204,13 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
           <input type="hidden" name="first" value={first} />
           <input type="hidden" name="last" value={until} />
           <b>
-            {first === until ? label(first) : `${label(first)} to ${label(until)}`}
-            {`, ${countNights(nights.length)}`}
+            {first === until ? W.shortDay(first) : W.fromTo(W.shortDay(first), W.shortDay(until))}
+            {`, ${W.nights(nights.length)}`}
           </b>
           {pricing ? (
             <>
               <label>
-                Price a night, {rates.currency.toUpperCase()}
+                {W.priceOfNight(rates.currency.toUpperCase())}
                 <input
                   name="price"
                   inputMode="decimal"
@@ -221,27 +220,27 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
                 />
               </label>
               <button name="do" value="price">
-                Save price
+                {W.savePrice}
               </button>
               {marked && (
                 <button name="do" value="usual" className="plain">
-                  Usual price
+                  {W.usualPrice}
                 </button>
               )}
               <button type="button" className="plain" onClick={() => setPricing(false)}>
-                Back
+                {W.back}
               </button>
             </>
           ) : (
             <>
               {canPrice && (
                 <button type="button" className="plain" onClick={() => setPricing(true)}>
-                  Edit
+                  {W.edit}
                 </button>
               )}
               {ours < nights.length && (
                 <button name="do" value="block">
-                  Block
+                  {W.block}
                 </button>
               )}
               {ours > 0 && (
@@ -250,11 +249,11 @@ export function NightsCalendar({ today, taken, rates, canPrice, swipes }: Props)
                   value="open"
                   className={ours < nights.length ? "plain" : undefined}
                 >
-                  Unblock
+                  {W.openAgain}
                 </button>
               )}
               <button type="button" className="plain" onClick={clear}>
-                Clear
+                {W.clear}
               </button>
             </>
           )}

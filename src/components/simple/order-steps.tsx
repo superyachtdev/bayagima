@@ -131,7 +131,7 @@ export function OrderSteps(props: Props) {
       unstable_rethrow(problem);
       if (navigator.onLine && !(problem instanceof TypeError)) throw problem;
     }
-    const whose = stay ? stay.room : payer && "table" in payer ? payer.table : W.villa;
+    const whose = stay ? stay.room : payer && "table" in payer ? W.spot(payer.table) : W.villa;
     const what = `${whose}: ${lines.map((l) => `${l.count} ${l.name}`).join(", ")}`;
     try {
       keepForLater(form, what);
@@ -217,7 +217,7 @@ export function OrderSteps(props: Props) {
               type="button"
               onClick={() => pick({ villa: "on", name: t.name, tab: t.id })}
             >
-              {t.name}. {W.sameGuests}, {t.owed}
+              {W.spot(t.name)}. {W.sameGuests}, {t.owed}
             </button>
           ))}
           <button
@@ -360,10 +360,10 @@ export function OrderSteps(props: Props) {
         <section className="pos__order" aria-label={W.theOrder}>
           <header>
             <div>
-              <h2>{stay ? stay.room : "table" in payer ? payer.table : villa?.name}</h2>
+              <h2>{stay ? stay.room : W.spot("table" in payer ? payer.table : (villa?.name ?? ""))}</h2>
               <p>
                 {stay && `${stay.name}. `}
-                {W.bringTo} {where || (stay ? W.theirRoom : villa ? W.theVilla : W.theirTable)}
+                {W.bringTo} {W.spot(where) || (stay ? W.theirRoom : villa ? W.theVilla : W.theirTable)}
               </p>
             </div>
             <button type="button" className="plain" onClick={() => go("room")}>

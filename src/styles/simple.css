@@ -1073,3 +1073,51 @@
   margin: 8px 0 0;
   padding-left: 18px;
 }
+
+/* ---------- the language, each by its own name */
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 4px;
+}
+.adm .languages button {
+  flex: 0 1 auto;
+  width: auto;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 18px;
+  font-size: 17px;
+}
+.adm .languages button[aria-pressed="true"],
+.adm .languages button[aria-pressed="true"]:hover {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.adm .door .languages {
+  margin: 0 0 22px;
+}
+.adm .door .languages button {
+  flex: 1;
+  padding: 8px;
+  font-size: 16px;
+}
+/* Letters above and below the line need more room, and some words are long. */
+.adm :is(:lang(si), :lang(ta)) :is(h1, h2, h3, b, small, button, .as-button) {
+  letter-spacing: normal;
+  line-height: 1.45;
+}
+.adm :is(:lang(si), :lang(ta)) {
+  overflow-wrap: break-word;
+}
+.adm .door:is(:lang(si), :lang(ta)) h1 {
+  font-size: 28px;
+}
+/* The arrows of the calendar stand on this line. */
+.adm :is(:lang(si), :lang(ta)) .nights--swipe h3 {
+  line-height: 56px;
+}
+.adm :is(:lang(si), :lang(ta)) .pos__do {
+  flex-wrap: wrap;
+}

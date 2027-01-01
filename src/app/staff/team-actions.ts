@@ -4,12 +4,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Id, no, yes, type Result } from "./forms";
-import { currentStaff, requireStaff, SESSION_COOKIE } from "./session";
+import { currentStaff, rememberLanguage, requireStaff, SESSION_COOKIE } from "./session";
 import { getDb } from "@/db";
 import { clockIn, log } from "@/lib/staff";
+import { isLanguage, language } from "@/lib/language";
 import { todayInSriLanka } from "@/lib/dates";
 import { setSalary } from "@/lib/salaries";
-import { bringBack, endShift, readTeam, removePerson, savePerson } from "@/lib/team";
+import { bringBack, endShift, languageOf, readTeam, removePerson, savePerson, setLanguageOf } from "@/lib/team";
 
 /** Someone picks their name on a shared device. The only action open before that. */
 export async function chooseName(form: FormData): Promise<void> {
@@ -21,13 +22,29 @@ export async function chooseName(form: FormData): Promise<void> {
     // They were just taken off the list, so show it again.
     redirect("/staff/clock-in");
   }
+  if (who.simple && id.success) {
+    // What they just chose on that screen wins over what they chose before.
+    if (form.get("chosen")) await setLanguageOf(getDb(), id.data, language());
+    else await rememberLanguage((await languageOf(getDb(), id.data)) ?? "en", true);
+  }
   redirect(form.get("for") === "screen" ? "/staff/simple/screen" : "/staff/simple");
 }
 
 export async function clockOut(): Promise<void> {
   const who = await currentStaff();
   if (who?.shiftId) await endShift(getDb(), who.shiftId);
+  // Whoever comes next may not read the language of the one who leaves.
+  if (who) await rememberLanguage("en", who.simple);
   redirect("/staff/clock-in");
+}
+
+/** `forMe` is false on the screen that asks who is there, because that isn't known yet. */
+export async function pickLanguage(to: string, forMe: boolean): Promise<void> {
+  const who = await currentStaff();
+  if (!who) redirect("/staff/sign-in");
+  if (!isLanguage(to)) return;
+  await rememberLanguage(to, who.simple);
+  if (forMe && who.personId) await setLanguageOf(getDb(), who.personId, to);
 }
 
 const PersonFields = z.object({

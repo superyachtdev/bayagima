@@ -6,7 +6,7 @@ import { requireStaff } from "../../../session";
 import { BillLines } from "@/components/simple/bill-lines";
 import { Done, EasyPage } from "@/components/simple/easy";
 import { Pay } from "@/components/simple/pay";
-import { about, longDay } from "@/components/simple/stays";
+import { about } from "@/components/simple/stays";
 import { W } from "@/components/simple/words";
 import { PrintButton } from "@/components/staff/print-button";
 import { ResultForm } from "@/components/staff/result-form";
@@ -183,7 +183,7 @@ export default async function LeavePage({
         <p>{room.name}</p>
         <p>{about(stay)}</p>
       </div>
-      {today < leavesOn(b) && <p className="bad">{W.earlyWarning(longDay(leavesOn(b)))}</p>}
+      {today < leavesOn(b) && <p className="bad">{W.earlyWarning(W.longDay(leavesOn(b)))}</p>}
       <Link href={`${here}?step=bill`} className="as-button">
         {W.yesRight}
       </Link>
