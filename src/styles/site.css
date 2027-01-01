@@ -1199,8 +1199,13 @@ figcaption {
   color: #9aa19d;
 }
 .day.taken {
-  color: #7d8681;
+  color: var(--muted);
   text-decoration: line-through;
+}
+/* A booked night that is still a good morning to leave can be pressed, so it stays white. */
+.day.taken:disabled {
+  background: rgba(20, 26, 23, 0.13);
+  border-radius: 0;
 }
 .day.held {
   background: var(--mist);
