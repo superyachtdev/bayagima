@@ -14,7 +14,7 @@ export type Comm = {
   isOurs: boolean;
   /** Who wrote it. Empty when the system sent it by itself. */
   who: string;
-  /** "Email", "WhatsApp" or "Booking page". */
+  /** "Email", "WhatsApp" or "Website chat". */
   how: string;
   /** For an email. */
   subject: string;

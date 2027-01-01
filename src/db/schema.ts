@@ -1229,6 +1229,24 @@ export const messages = sqliteTable(
   (t) => [index("messages_conversation").on(t.conversationId, t.at)],
 );
 
+/** Browsers in which a guest opened the chat of their booking with "Message us" on the website. */
+export const chatVisits = sqliteTable("chat_visits", {
+  /** A hash of what the browser keeps. */
+  id: text().primaryKey(),
+  bookingId: text()
+    .notNull()
+    .references(() => bookings.id, { onDelete: "cascade" }),
+  expiresAt: time().notNull(),
+});
+
+/** Wrong tries to open such a chat. */
+export const chatTries = sqliteTable("chat_tries", {
+  /** A hash of the visitor's network address. */
+  visitor: text().primaryKey(),
+  tries: integer().notNull(),
+  at: time().notNull(),
+});
+
 // ---------------------------------------------------------------- outside companies
 
 /**

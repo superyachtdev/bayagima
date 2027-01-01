@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import { requireStaff } from "./session";
 import { Bar } from "@/components/staff/bar";
 import { Fact } from "@/components/staff/fact";
 import { Head } from "@/components/staff/head";
+import { Icon } from "@/components/staff/icon";
 import { State } from "@/components/staff/state";
 import { Disputes } from "@/components/staff/news-alerts";
 import { StuckRefunds } from "@/components/staff/stuck-refunds";
@@ -84,6 +86,7 @@ export default async function BookingsPage() {
   const next = upcoming.find((b) => b.startsOn >= today);
   const nights = upcoming.reduce((sum, b) => sum + nightsBetween(b.startsOn, b.endsOn), 0);
   const paid = upcoming.reduce((sum, b) => sum + b.paidCents - b.refundedCents, 0);
+  const comms = who.can.includes("messages");
   const short = (day: Day) => formatDay(day, { day: "numeric", month: "short" });
 
   return (
@@ -142,7 +145,7 @@ export default async function BookingsPage() {
         <h2>Coming up</h2>
         {upcoming.length === 0 && <p className="card none">No bookings from the website yet.</p>}
         {upcoming.map((b) => (
-          <Card key={b.id} booking={b} clash={clashing.has(b.id)}>
+          <Card key={b.id} booking={b} clash={clashing.has(b.id)} comms={comms}>
             {who.can.includes("villa-refunds") && <Cancel booking={b} today={today} />}
           </Card>
         ))}
@@ -161,7 +164,7 @@ export default async function BookingsPage() {
           <>
             <h2>Past and cancelled</h2>
             {past.map((b) => (
-              <Card key={b.id} booking={b} clash={false} />
+              <Card key={b.id} booking={b} clash={false} comms={comms} />
             ))}
           </>
         )}
@@ -170,9 +173,9 @@ export default async function BookingsPage() {
   );
 }
 
-type CardProps = { booking: Booking; clash: boolean; children?: React.ReactNode };
+type CardProps = { booking: Booking; clash: boolean; comms?: boolean; children?: React.ReactNode };
 
-function Card({ booking: b, clash, children }: CardProps) {
+function Card({ booking: b, clash, comms, children }: CardProps) {
   return (
     <article>
       <div className="article__top">
@@ -200,6 +203,13 @@ function Card({ booking: b, clash, children }: CardProps) {
         <Fact name="Reference">{b.reference}</Fact>
         {b.note && <Fact name="Note">{b.note}</Fact>}
       </dl>
+      {comms && (
+        <p>
+          <Link href={`/staff/bookings/${b.id}/comms`} className="as-button plain">
+            <Icon name="emails" /> Guest comms
+          </Link>
+        </p>
+      )}
       {children}
     </article>
   );

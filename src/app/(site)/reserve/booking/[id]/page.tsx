@@ -143,7 +143,9 @@ export default async function BookingPage({
       b.startsOn <= todayInSriLanka() &&
       (b.arrivedAt || owed <= 0),
   );
-  const talk = settings?.guestChat ? await readFromPage(db, booking.id) : null;
+  const written = booking.status === "confirmed" ? await readFromPage(db, booking.id) : [];
+  // Those who wrote with "Message us" find our answer here too, also for the villa.
+  const talk = (settings?.guestChat && !isVilla) || written.length > 0 ? written : null;
   const review =
     hasLeft && !isVilla && settings?.askReview ? await readReviewOf(db, booking) : null;
   const during = settings

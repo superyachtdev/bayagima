@@ -57,7 +57,7 @@ describe("guest comms", () => {
     expect(list.map((c) => [c.how, c.isOurs, c.isLetter ? c.subject.split(",")[0] : c.text])).toEqual([
       ["Email", false, "Is there a pool?"],
       ["Email", true, expect.any(String)],
-      ["Booking page", false, "We land at 9"],
+      ["Website chat", false, "We land at 9"],
       ["WhatsApp", false, "Hello"],
       ["Email", true, "Your invoice 7"],
     ]);
