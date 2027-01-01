@@ -57,7 +57,7 @@ export default async function BookingPage({
   const db = getDb();
   let booking = await readBooking(db, id);
   // A room we closed ourselves is not a booking.
-  if (!booking || ["closed", "walk-in"].includes(booking.status)) notFound();
+  if (!booking || ["closed", "walk-in", "on-hold", "released"].includes(booking.status)) notFound();
   // Rooms that were booked together share the page of the first one.
   if (booking.groupId && booking.groupId !== id) redirect(`/reserve/booking/${booking.groupId}`);
   if (booking.groupId && booking.status === "cancelled") {

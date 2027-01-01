@@ -9,6 +9,8 @@ import { linkGuests } from "./guests";
 import { readSettings, saveSettings } from "./hotel-settings";
 import { settleOldLater } from "./later-payments";
 import { dropOldChats } from "./guest-chat";
+import { releaseHolds } from "./bookings";
+import { dropOldHolds } from "./holds";
 import { dropOldPhoneOrders } from "./phone-orders";
 import { makeJobs } from "./jobs";
 import { planOwnMailings, sendNews } from "./news";
@@ -38,6 +40,8 @@ export async function runClock(db: Db, openAt: string | null, now = new Date()):
   const steps: [string, () => Promise<unknown>][] = [
     ["link guests", () => linkGuests(db)],
     ["settle later payments", async () => stripe && settleOldLater({ db, stripe }, now)],
+    ["free rooms on hold", () => releaseHolds(db, now)],
+    ["drop old holds", () => dropOldHolds(db, now)],
     ["make repeating jobs", () => makeJobs(db, todayInSriLanka(now), now)],
     ["drop old phone orders", () => dropOldPhoneOrders(db, now)],
     ["drop old chats", () => dropOldChats(db, now)],

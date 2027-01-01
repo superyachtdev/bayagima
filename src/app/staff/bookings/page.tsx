@@ -23,6 +23,7 @@ const NAMES: Record<Show, string> = {
   in: "In the house",
   out: "Checked out",
   held: "Waiting for payment",
+  "on-hold": "On hold",
   cancelled: "Cancelled",
 };
 
@@ -137,7 +138,8 @@ export default async function BookingsListPage({ searchParams }: PageProps<"/sta
                         {date(todayInSriLanka(b.createdAt))}
                       </td>
                       <td className="num" data-name="Total">
-                        {money(b.totalCents + b.extrasCents, b.currency)}
+                        {b.status !== "on-hold" && b.status !== "released" &&
+                          money(b.totalCents + b.extrasCents, b.currency)}
                       </td>
                       <td className="num" data-name="To pay">
                         {b.status !== "confirmed"

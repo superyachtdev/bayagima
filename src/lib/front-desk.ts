@@ -41,6 +41,8 @@ export type NewStay = {
   commissionPercent?: number;
   /** The number that a booking site gave it. */
   siteRef?: string;
+  /** The room was kept for them, and this booking takes the place of that hold. */
+  hold?: string;
 };
 
 /** How many days back staff can still enter a stay, after a time without internet. */
@@ -84,6 +86,7 @@ export async function addStay(db: Db, s: NewStay, now = new Date()): Promise<str
       createdAt: now,
     },
     s.unit === undefined ? undefined : [s.unit],
+    s.hold,
   );
   if (!saved) {
     if (newGuest) await db.delete(guests).where(eq(guests.id, newGuest));
@@ -170,7 +173,7 @@ export async function moveStay(
         .where(
           and(
             eq(bookings.id, id),
-            inArray(bookings.status, ["confirmed", "closed"]),
+            inArray(bookings.status, ["confirmed", "closed", "on-hold"]),
             before.arrivedAt ? isNotNull(bookings.arrivedAt) : isNull(bookings.arrivedAt),
             isNull(bookings.leftAt),
             isHotel(bookings.roomTypeId),
@@ -665,7 +668,7 @@ export async function readStay(db: Db, id: string) {
 /** True once the booking has the dates and room type of the move. */
 function hasMoved(id: string, to: { room: Pick<Room, "roomTypeId" | "unit">; stay: Block }) {
   return sql`${inUse(to.room)} and exists (select 1 from ${bookings} where ${bookings.id} = ${id}
-    and ${bookings.status} in ('confirmed', 'closed')
+    and ${bookings.status} in ('confirmed', 'closed', 'on-hold')
     and ${bookings.roomTypeId} = ${to.room.roomTypeId}
     and ${bookings.startsOn} = ${to.stay.start} and ${bookings.endsOn} = ${to.stay.end})`;
 }
@@ -673,9 +676,39 @@ function hasMoved(id: string, to: { room: Pick<Room, "roomTypeId" | "unit">; sta
 // ---------------------------------------------------------------- lists
 
 /** Ways to look at the list of bookings. */
-export const SHOWS = ["all", "coming", "in", "out", "held", "cancelled"] as const;
+export const SHOWS = ["all", "coming", "in", "out", "held", "on-hold", "cancelled"] as const;
 export type Show = (typeof SHOWS)[number];
 export const PER_PAGE = 50;
+
+/** Empty once a booking has ended without a stay. */
+const roomNames = sql<string>`coalesce((select group_concat(distinct r.name) from rooms as r
+  inner join booking_nights as n on n.room_type_id = r.room_type_id and n.unit = r.unit
+  where n.booking_id = ${bookings.id}), '')`;
+
+/** Bookings with these letters in the name, email, phone number or reference. */
+function matches(search: string) {
+  const wanted = search.trim().toLowerCase();
+  if (!wanted) return undefined;
+  return or(
+    ...[bookings.name, bookings.email, bookings.phone, bookings.reference].map(
+      (column) => sql`instr(lower(${column}), ${wanted}) > 0`,
+    ),
+  );
+}
+
+/** What the calendar can show for a search: stays from today on first, then the nearest past ones. */
+export const findOnCalendar = (db: Db, search: string, today: Day, limit = 8) =>
+  db
+    .select({ booking: bookings, room: roomNames })
+    .from(bookings)
+    .innerJoin(roomTypes, and(eq(roomTypes.id, bookings.roomTypeId), eq(roomTypes.propertyId, HOTEL)))
+    .where(and(inArray(bookings.status, ["confirmed", "held", "on-hold"]), matches(search)))
+    .orderBy(
+      sql`${bookings.endsOn} < ${today}`,
+      sql`abs(julianday(${bookings.startsOn}) - julianday(${today}))`,
+      asc(bookings.id),
+    )
+    .limit(limit);
 
 /** Hotel bookings, the latest first, or the next to arrive first. One more than fits on a page. */
 export function findBookings(
@@ -687,10 +720,6 @@ export function findBookings(
     limit = PER_PAGE + 1,
   }: { search?: string; show?: Show; page?: number; limit?: number },
 ) {
-  const wanted = search.trim().toLowerCase();
-  const has = (
-    column: typeof bookings.name | typeof bookings.email | typeof bookings.phone | typeof bookings.reference,
-  ) => sql`instr(lower(${column}), ${wanted}) > 0`;
   const confirmed = eq(bookings.status, "confirmed");
   const shown = {
     all: notInArray(bookings.status, ["closed", "walk-in"]),
@@ -698,25 +727,21 @@ export function findBookings(
     in: and(confirmed, isNotNull(bookings.arrivedAt), isNull(bookings.leftAt)),
     out: and(confirmed, isNotNull(bookings.leftAt)),
     held: eq(bookings.status, "held"),
+    "on-hold": eq(bookings.status, "on-hold"),
     cancelled: eq(bookings.status, "cancelled"),
   }[show];
   return db
     .select({
       booking: bookings,
       type: roomTypes.name,
-      /** Empty once a booking has ended without a stay. */
-      room: sql<string>`coalesce((select group_concat(distinct r.name) from rooms as r
-        inner join booking_nights as n on n.room_type_id = r.room_type_id and n.unit = r.unit
-        where n.booking_id = ${bookings.id}), '')`,
+      room: roomNames,
     })
     .from(bookings)
     .innerJoin(roomTypes, and(eq(roomTypes.id, bookings.roomTypeId), eq(roomTypes.propertyId, HOTEL)))
     .where(
       and(
         shown,
-        wanted
-          ? or(has(bookings.name), has(bookings.email), has(bookings.phone), has(bookings.reference))
-          : undefined,
+        matches(search),
       ),
     )
     .orderBy(show === "coming" ? asc(bookings.startsOn) : desc(bookings.createdAt), asc(bookings.id))
