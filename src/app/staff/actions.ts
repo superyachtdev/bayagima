@@ -7,8 +7,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Id, Money, Nights, no, Period, Price, yes, type Result } from "./forms";
-import { requireOwner, requireStaff, SESSION_COOKIE } from "./session";
-import { getDb } from "@/db";
+import { rememberPlace, requireOwner, requireStaff, SESSION_COOKIE, signOutAnywhere } from "./session";
+import { getDb, getMainDb } from "@/db";
 import { bookings, calendarBlocks } from "@/db/schema";
 import { OWN_FEED, syncVillaCalendar, VILLA } from "@/lib/availability";
 import { cancelBooking, describeStay, nameOf, readBooking } from "@/lib/bookings";
@@ -23,6 +23,8 @@ import {
 } from "@/lib/host-tools";
 import { withinLimit } from "@/lib/limits";
 import { getServices } from "@/lib/offer";
+import { FIRST, place } from "@/lib/place";
+import { isUsernameTaken, readSpares, signInAnywhere } from "@/lib/properties";
 import { siteUrl } from "@/lib/site-url";
 import { complete } from "@/lib/permissions";
 import { markNights, priceNights, readRoomType, savePlace, saveRoomType, typesLike } from "@/lib/rate-store";
@@ -42,8 +44,6 @@ import {
   resetPassword,
   SESSION_SECONDS,
   SHORTEST_PASSWORD,
-  signIn,
-  signOut,
   writeGroup,
   type StaffMember,
 } from "@/lib/staff";
@@ -56,12 +56,15 @@ export async function enter(_: Result, form: FormData): Promise<Result> {
   if (!(await withinLimit(SIGN_IN_LIMIT))) {
     return no("That was a lot of tries. Please wait a minute.");
   }
-  const token = await signIn(
-    getDb(),
+  const found = await signInAnywhere(
+    getMainDb(),
+    readSpares(),
     String(form.get("username") ?? ""),
     String(form.get("password") ?? "").trim(),
   );
-  if (!token) return no("That username or password is not right.");
+  if (!found) return no("That username or password is not right.");
+  const { token } = found;
+  await rememberPlace(found.place);
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -75,8 +78,9 @@ export async function enter(_: Result, form: FormData): Promise<Result> {
 export async function leave(): Promise<void> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) await signOut(getDb(), token);
+  if (token) await signOutAnywhere(token);
   jar.delete({ name: SESSION_COOKIE, path: "/staff" });
+  await rememberPlace(FIRST);
   redirect("/staff/sign-in");
 }
 
@@ -423,7 +427,7 @@ async function groupFor(who: StaffMember, id: number) {
 async function personFor(who: StaffMember, form: FormData) {
   const id = Id.safeParse(form.get("id"));
   const person = id.success ? await readStaffMember(getDb(), id.data) : null;
-  return person && mayManage(who, person) ? person : null;
+  return person && !person.visits && mayManage(who, person) ? person : null;
 }
 
 export async function newLogin(_: LoginResult, form: FormData): Promise<LoginResult> {
@@ -445,6 +449,9 @@ export async function newLogin(_: LoginResult, form: FormData): Promise<LoginRes
   const db = getDb();
   const group = await groupFor(who, input.data.groupId);
   if (!group) return no(TOO_MUCH);
+  if (await isUsernameTaken(getMainDb(), readSpares(), input.data.username, place().slot)) {
+    return no("That username is already in use at another property.");
+  }
   const password = await addStaff(db, input.data, typed.data);
   if (!password) return no("That username is already in use.");
   const { name, username } = input.data;

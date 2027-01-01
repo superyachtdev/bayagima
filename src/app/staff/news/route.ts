@@ -7,6 +7,7 @@ import { countWaiting } from "@/lib/inbox";
 import { readJobs } from "@/lib/jobs";
 import { readFromPhones } from "@/lib/phone-orders";
 import { findBookings } from "@/lib/front-desk";
+import { place } from "@/lib/place";
 
 /** What a note on a staff phone says. The phone asks for it after our knock, see `public/staff/sw.js`. */
 export async function GET() {
@@ -40,7 +41,7 @@ export async function GET() {
   ].filter((l) => l.text.length > 0);
   return Response.json(
     {
-      title: "Bayagima",
+      title: place().name,
       body: lines.flatMap((l) => l.text).join(", ") || "Something new is waiting.",
       url: lines[0]?.url ?? "/staff",
     },

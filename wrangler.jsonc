@@ -10,7 +10,16 @@
   // Makes photos for the menu. The first 10,000 neurons of each day are free, about 95 photos.
   "ai": { "binding": "AI" },
   // Cloudflare creates this database, named bayagima-db, at the first deploy.
-  "d1_databases": [{ "binding": "DB", "migrations_dir": "drizzle" }],
+  // The others wait, empty, for properties that directors add in the backend (src/lib/place.ts).
+  // Cloudflare's free plan has room for ten in the whole account. For one more, add a line here and
+  // the same number to scripts/migrate.mjs.
+  "d1_databases": [
+    { "binding": "DB", "migrations_dir": "drizzle" },
+    { "binding": "DB_2", "migrations_dir": "drizzle" },
+    { "binding": "DB_3", "migrations_dir": "drizzle" },
+    { "binding": "DB_4", "migrations_dir": "drizzle" },
+    { "binding": "DB_5", "migrations_dir": "drizzle" },
+  ],
   // Every five minutes to read Airbnb's calendar, and every quarter of an hour for emails that wait.
   // worker.mjs tells them apart by these exact words.
   "triggers": { "crons": ["*/5 * * * *", "*/15 * * * *"] },

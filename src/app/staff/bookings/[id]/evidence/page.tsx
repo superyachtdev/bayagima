@@ -15,11 +15,12 @@ import { readPeople } from "@/lib/front-desk";
 import { readMessagesOf } from "@/lib/inbox";
 import { readRoomType } from "@/lib/rate-store";
 import { money, sumOf } from "@/lib/rates";
+import { place, zoneName } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Proof for the bank" };
 
 const at = (moment: Date) =>
-  `${moment.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "long", timeStyle: "short" })}, Sri Lanka time`;
+  `${moment.toLocaleString("en-GB", { timeZone: place().timeZone, dateStyle: "long", timeStyle: "short" })}, ${zoneName()}`;
 const EMAILS: Record<string, string> = {
   guest: "Confirmation with the dates, the price and the cancellation terms",
   before: "Email before arrival",
@@ -134,7 +135,7 @@ export default async function EvidencePage({ params }: PageProps<"/staff/booking
                 <li key={i} className={m.who ? "talk__us" : undefined}>
                   <p>{m.text}</p>
                   <small>
-                    {m.who ? "Bayagima" : b.name}, {at(m.at)}
+                    {m.who ? place().name : b.name}, {at(m.at)}
                   </small>
                 </li>
               ))}

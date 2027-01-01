@@ -13,6 +13,7 @@ import { getDb } from "@/db";
 import { describePrice, describeStay } from "@/lib/bookings";
 import { findTwins, readGuest, readOtherEmails } from "@/lib/guests";
 import { readNews } from "@/lib/news";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Guest" };
 
@@ -30,7 +31,7 @@ export default async function GuestPage({ params }: PageProps<"/staff/guests/[id
   const mayEdit = who.can.includes("guest-edit");
   const wantsNews = !!news?.agreedAt && !news.stoppedAt;
   const date = (at: Date) =>
-    at.toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "long" });
+    at.toLocaleDateString("en-GB", { timeZone: place().timeZone, dateStyle: "long" });
 
   return (
     <>

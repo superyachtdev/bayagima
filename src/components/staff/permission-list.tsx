@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AREAS, complete, PERMISSIONS, type Permission } from "@/lib/permissions";
+import { complete, PERMISSIONS, readAreas, type Permission } from "@/lib/permissions";
 
 /**
  * One tick for each thing a group can do. Ticking one also ticks what it is no use without, and
@@ -17,7 +17,7 @@ export function PermissionList({ start }: { start: Permission[] }) {
     );
   return (
     <div className="areas">
-      {AREAS.map((area) => {
+      {readAreas().map((area) => {
         const isFull = area.permissions.every((p) => can.includes(p));
         return (
           <fieldset key={area.name}>

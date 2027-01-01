@@ -9,11 +9,12 @@ import { KeepFresh } from "@/components/staff/keep-fresh";
 import { getDb } from "@/db";
 import { readComms } from "@/lib/comms";
 import { readStay } from "@/lib/front-desk";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Guest comms" };
 
 const when = (at: Date) =>
-  at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" });
+  at.toLocaleString("en-GB", { timeZone: place().timeZone, dateStyle: "medium", timeStyle: "short" });
 
 /** All we wrote to a guest and they wrote to us. Someone's own mailbox is never shown here. */
 export default async function CommsPage({ params }: PageProps<"/staff/bookings/[id]/comms">) {

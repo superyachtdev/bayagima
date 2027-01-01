@@ -2,6 +2,7 @@ import { formatDay, type Day } from "@/lib/dates";
 import { money } from "@/lib/rates";
 import { fromRupees, rupees } from "@/lib/rupees";
 import type { Person } from "@/lib/team";
+import { isFirst, place } from "@/lib/place";
 
 type Props = {
   team: Person[];
@@ -61,7 +62,7 @@ export function SalaryCard({ team, month, soFar, today, income, currency, rate }
       </table>
       {rate > 0 && (
         <p>
-          <small>In dollars at today’s rate, LKR {rate} for one dollar. The villa’s income is not in here.</small>
+          <small>In dollars at today’s rate, {place().currency} {rate} for one dollar.{isFirst() && " The villa’s income is not in here."}</small>
         </p>
       )}
     </section>

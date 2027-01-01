@@ -9,12 +9,13 @@ import { KeepFresh } from "@/components/staff/keep-fresh";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { BOXES, isBox, listMail, readOwnMailbox, whatWentWrong } from "@/lib/own-mail";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "My email" };
 
 const when = (at: Date | null) =>
   at?.toLocaleString("en-GB", {
-    timeZone: "Asia/Colombo",
+    timeZone: place().timeZone,
     day: "numeric",
     month: "short",
     year: at.getFullYear() === new Date().getFullYear() ? undefined : "numeric",

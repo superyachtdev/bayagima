@@ -3,6 +3,7 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { bookings, guests } from "@/db/schema";
+import { aheadOfUtc } from "./dates";
 
 /** Some of the guests, for the list and for writing to them. From the address of a page. */
 const optional = <T extends z.ZodType>(of: T) => of.optional().catch(undefined);
@@ -27,7 +28,7 @@ export function matches(f: GuestFilter): SQL | undefined {
     f.country && sql`lower(${guests.country}) = ${f.country.toLowerCase()}`,
     f.stays && sql`(select count(*) from ${bookings} where ${stayed}) >= ${f.stays}`,
     f.away &&
-      sql`(select max(${bookings.endsOn}) from ${bookings} where ${stayed}) <= date('now', '+330 minutes', ${`-${f.away} months`})
+      sql`(select max(${bookings.endsOn}) from ${bookings} where ${stayed}) <= date('now', ${`${aheadOfUtc(new Date()) / 60_000} minutes`}, ${`-${f.away} months`})
         and not exists (select 1 from ${bookings} where ${bookings.guestId} = "guests"."id"
           and ${eq(bookings.status, "confirmed")} and ${bookings.leftAt} is null)`,
     f.born && sql`substr(${guests.birthday}, 1, 2) = ${String(f.born).padStart(2, "0")}`,

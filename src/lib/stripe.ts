@@ -1,10 +1,12 @@
 import "server-only";
 import Stripe from "stripe";
+import { isFirst } from "./place";
 
 let client: Stripe | undefined;
 
 /** Stripe, or null until its two secrets are set. Without the webhook secret we would miss payments. */
 export function getStripe(): Stripe | null {
+  if (!isFirst()) return null;
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key || !process.env.STRIPE_WEBHOOK_SECRET) return null;
   // Cloudflare has fetch, but not the Node networking that Stripe uses by default.

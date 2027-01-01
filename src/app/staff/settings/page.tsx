@@ -12,6 +12,7 @@ import { readExtras } from "@/lib/bills";
 import { addDays, formatDay, todayInSriLanka } from "@/lib/dates";
 import { readSettings } from "@/lib/hotel-settings";
 import { OWNER_ID } from "@/lib/staff";
+import { isFirst, localMoney } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -27,9 +28,11 @@ export default async function SettingsPage() {
       <Bar who={who} here="/staff/settings" />
       <main>
         <Head title="Settings" about="Extras, taxes, invoices and guest details of the hotel.">
-          <Link href="/staff/settings/website" className="as-button plain">
-            Languages and ads
-          </Link>
+          {isFirst() && (
+            <Link href="/staff/settings/website" className="as-button plain">
+              Languages and ads
+            </Link>
+          )}
           {who.id === OWNER_ID && (
             <Link href="/staff/groups" className="as-button plain">
               Staff groups and permissions
@@ -42,7 +45,7 @@ export default async function SettingsPage() {
           <p>
             {s.rupees > 0 ? (
               <>
-                One US dollar is <b>{s.rupees.toFixed(2)} rupees</b>
+                One US dollar is <b>{s.rupees.toFixed(2)} {localMoney()}</b>
                 {s.rateDay && `, from ${formatDay(s.rateDay, { day: "numeric", month: "long" })}`}.
               </>
             ) : (

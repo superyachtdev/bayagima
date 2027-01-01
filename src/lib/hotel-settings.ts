@@ -30,8 +30,8 @@ export const HotelSettings = z.object({
     .string()
     .regex(/^[A-Z0-9]{1,15}$/)
     .default("HOTEL"),
-  /** Rupees for one dollar, see `src/lib/rupees.ts`. 0 until we have one. */
-  rupees: z.number().min(0).max(10_000).default(0),
+  /** Rupees, or other local money, for one dollar, see `src/lib/rupees.ts`. 0 until we have one. */
+  rupees: z.number().min(0).max(1_000_000).default(0),
   /** The day that rate is for. Empty for a rate from before we got it online. */
   rateDay: z.string().max(10).default(""),
   /** When we last asked for it, in milliseconds. */

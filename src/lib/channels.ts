@@ -14,6 +14,7 @@ import { readState, writeState } from "./outside";
 import { tellPhones } from "./push";
 import { readRoomTypes } from "./rate-store";
 import { money, rateOf, type Rates } from "./rates";
+import { isFirst } from "./place";
 
 /**
  * Booking sites such as Booking.com. We don't talk to each of them: Channex does, and we tell
@@ -29,6 +30,7 @@ export type Sites = HotelSettings["sites"];
 export type Site = Sites["each"][number];
 
 export function channex() {
+  if (!isFirst()) return null;
   const key = process.env.CHANNEX_KEY?.trim();
   const url = process.env.CHANNEX_URL?.trim().replace(/\/+$/, "");
   return key && url?.startsWith("https://") ? { key, url } : null;

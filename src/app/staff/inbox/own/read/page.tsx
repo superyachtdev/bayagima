@@ -8,6 +8,7 @@ import { Head } from "@/components/staff/head";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
 import { asPage, isBox, readMail, readOwnMailbox, whatWentWrong } from "@/lib/own-mail";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "My email" };
 
@@ -45,7 +46,7 @@ export default async function ReadPage({ searchParams }: PageProps<"/staff/inbox
               <small>
                 To {people!.join(", ")}
                 {mail.at &&
-                  `, ${mail.at.toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", timeStyle: "short" })}`}
+                  `, ${mail.at.toLocaleString("en-GB", { timeZone: place().timeZone, dateStyle: "medium", timeStyle: "short" })}`}
               </small>
             </p>
             {mail.html ? (

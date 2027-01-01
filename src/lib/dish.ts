@@ -1,4 +1,5 @@
 import { rupees } from "./rupees";
+import { aheadOfUtc } from "./dates";
 
 /**
  * What guests choose about a dish or drink, and its price in happy hour. Prices are in cents of a
@@ -69,9 +70,9 @@ type Happy = {
   happyFor: string[];
 };
 
-/** If it is happy hour now. The clock is Sri Lanka's, five and a half hours ahead of UTC. */
+/** If it is happy hour now. By the clock at the property. */
 export function isHappy(s: Happy, now = new Date()): boolean {
-  const here = new Date(now.getTime() + 5.5 * 3600_000);
+  const here = new Date(now.getTime() + aheadOfUtc(now));
   const time = here.toISOString().slice(11, 16);
   return (
     s.happyPercent > 0 &&

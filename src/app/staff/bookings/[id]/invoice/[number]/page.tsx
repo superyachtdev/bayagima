@@ -13,6 +13,7 @@ import { readInvoice } from "@/lib/bills";
 import { readBooking } from "@/lib/bookings";
 import { formatDay, type Day } from "@/lib/dates";
 import { taxesInside } from "@/lib/taxes";
+import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -163,7 +164,7 @@ export default async function InvoicePage({
               <tr>
                 <th />
                 <th>{currency}</th>
-                <th>{c.rupees > 0 && "LKR"}</th>
+                <th>{c.rupees > 0 && place().currency}</th>
               </tr>
             </thead>
             <tbody>
@@ -181,7 +182,7 @@ export default async function InvoicePage({
               `The total without VAT includes a service charge of ${c.rates.service}%, ${currency} ${amount(sign * c.taxes.service)}. `}
             {c.taxes.otherTax !== 0 &&
               `It includes other taxes of ${c.rates.otherTax}%, ${currency} ${amount(sign * c.taxes.otherTax)}. `}
-            {c.rupees > 0 && `Exchange rate: 1 ${currency} is ${c.rupees} LKR. `}
+            {c.rupees > 0 && `Exchange rate: 1 ${currency} is ${c.rupees} ${place().currency}. `}
           </p>
           {!isCredit && (
             <p>

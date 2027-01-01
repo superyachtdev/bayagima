@@ -5,6 +5,8 @@
  * To add one: put it here, ask for it with `requireStaff`, and add it to the groups that should
  * have it with a migration, because existing groups don't get it by themselves.
  */
+import { isFirst } from "./place";
+
 type About = { area: string; name: string; needs?: string };
 
 const LIST = {
@@ -100,6 +102,7 @@ const LIST = {
     needs: "team",
   },
 
+  properties: { area: "Setup", name: "Add properties, and open and change all of them" },
   settings: { area: "Setup", name: "Change extras, taxes and invoice details" },
   logins: {
     area: "Setup",
@@ -111,13 +114,33 @@ export type Permission = keyof typeof LIST;
 export const PERMISSIONS = LIST as Record<Permission, About & { needs?: Permission }>;
 export const ALL_PERMISSIONS = Object.keys(LIST) as Permission[];
 
-/** The permissions by area, for the page where the owner ticks them. */
-export const AREAS = [...new Set(ALL_PERMISSIONS.map((p) => PERMISSIONS[p].area))].map((name) => ({
-  name,
-  permissions: ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].area === name),
-}));
+/**
+ * What only the first property has: the villa, and what needs the website or its email address.
+ * Nobody can do these at another property, the owner neither, so their pages don't show there.
+ */
+const ONLY_AT_FIRST: Permission[] = [
+  "villa-bookings",
+  "villa-refunds",
+  "villa-dates",
+  "villa-rates",
+  "villa-stock",
+  "messages",
+  "emails",
+  "discounts",
+  "properties",
+];
+const existsHere = (p: Permission) => isFirst() || !ONLY_AT_FIRST.includes(p);
 
-/** Adds what each one is no use without, and drops what we don’t know. */
+/** The permissions by area, for the page where the owner ticks them. */
+export const readAreas = () =>
+  [...new Set(ALL_PERMISSIONS.map((p) => PERMISSIONS[p].area))]
+    .map((name) => ({
+      name,
+      permissions: ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].area === name && existsHere(p)),
+    }))
+    .filter((area) => area.permissions.length > 0);
+
+/** Adds what each one is no use without, and drops what we don’t know or don’t have here. */
 export function complete(chosen: readonly string[]): Permission[] {
   const all = new Set<string>(chosen);
   // A set also goes through what is added on the way.
@@ -125,5 +148,5 @@ export function complete(chosen: readonly string[]): Permission[] {
     const needs = PERMISSIONS[p as Permission]?.needs;
     if (needs) all.add(needs);
   }
-  return ALL_PERMISSIONS.filter((p) => all.has(p));
+  return ALL_PERMISSIONS.filter((p) => all.has(p) && existsHere(p));
 }

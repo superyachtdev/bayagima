@@ -40,6 +40,7 @@ import { sourceOf } from "@/lib/sources";
 import { readLogOf } from "@/lib/staff";
 import { siteUrl } from "@/lib/site-url";
 import { readTable } from "@/lib/tables";
+import { isFirst, place, zoneName } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Booking" };
 
@@ -129,17 +130,17 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
 
         <div className="cols">
           <div>
-            {b.status === "held" && may("book") && (
+            {b.status === "held" && isFirst() && may("book") && (
               <section className="card">
                 <h2>Payment link</h2>
                 <p>
                   Send this to the guest. It works until{" "}
                   {b.heldUntil.toLocaleString("en-GB", {
-                    timeZone: "Asia/Colombo",
+                    timeZone: place().timeZone,
                     dateStyle: "medium",
                     timeStyle: "short",
                   })}
-                  , Sri Lanka time. Then the room is free again.
+                  , {zoneName()}. Then the room is free again.
                 </p>
                 <p>
                   <code>{`${await siteUrl()}/reserve/booking/${b.groupId ?? b.id}`}</code>
@@ -288,7 +289,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                 )}
                 {b.email && (
                   <Fact name="Email">
-                    <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>
+                    <a href={`mailto:${b.email}?subject=Your stay at ${place().name}, ${b.reference}`}>
                       {b.email}
                     </a>
                   </Fact>
@@ -335,7 +336,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                   {b.refundedCents > 0 && `, ${say(b.refundedCents)} refunded`}
                 </Fact>
                 {owed > 0 && b.balanceOn && <Fact name="The rest is due">{date(b.balanceOn)}</Fact>}
-                {b.status === "confirmed" && (
+                {b.status === "confirmed" && isFirst() && (
                   <Fact name="Guest’s page">
                     <a href={`/reserve/booking/${b.groupId ?? b.id}`} target="_blank" rel="noopener">
                       {owed > 0 ? "They can pay the rest there" : "Open"}
@@ -419,7 +420,7 @@ export default async function HotelBookingPage({ params }: PageProps<"/staff/boo
                           <small>
                             {h.who},{" "}
                             {h.at.toLocaleString("en-GB", {
-                              timeZone: "Asia/Colombo",
+                              timeZone: place().timeZone,
                               dateStyle: "medium",
                               timeStyle: "short",
                             })}

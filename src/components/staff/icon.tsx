@@ -38,6 +38,7 @@ const SHAPES = {
   menu: "M4 6.5h16M4 12h16M4 17.5h16",
   leave: "M14 4h6v16h-6M10 8l-4 4 4 4M6 12h9",
   back: "M14.5 5.5 8 12l6.5 6.5",
+  down: "M5.5 9.5 12 16l6.5-6.5",
   next: "M9.5 5.5 16 12l-6.5 6.5",
   x: "M6 6l12 12M18 6 6 18",
   print: "M7 9V3.5h10V9M7 17H4V9h16v8h-3M7 14h10v6.5H7z",

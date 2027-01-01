@@ -4,6 +4,7 @@ import { Money } from "./forms";
 import type { Bill } from "@/lib/bills";
 import { money } from "@/lib/rates";
 import { fromRupees, inRupees, rupees, toRupees } from "@/lib/rupees";
+import { localMoney } from "@/lib/place";
 
 const Paid = z.object({
   amount: Money.refine((cents) => cents > 0),
@@ -27,7 +28,7 @@ export function readPaid(
   const { amount, in: unit, way } = input.data;
   const sign = way === "in" ? 1 : -1;
   const lkr = inRupees(bill, rate);
-  if (!lkr && unit === "lkr") return { error: "The exchange rate for rupees is missing." };
+  if (!lkr && unit === "lkr") return { error: `The exchange rate for ${localMoney()} is missing.` };
   const owed = { usd: bill.owedCents * sign, lkr: (lkr?.owed ?? 0) * sign };
   if (amount > owed[unit]) {
     return {

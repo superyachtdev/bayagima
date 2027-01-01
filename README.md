@@ -259,6 +259,7 @@ select email, datetime(created_at / 1000, 'unixepoch') as signed_up from hotel_s
 | Staff register | Full names, positions and salaries |
 | Manage staff | Who works here and their positions, for the list at clock-in. Not everyone uses an iPad: without "Clocks in on the iPad" a person is only on the roster, and their shifts there count as their hours. People who leave can be brought back. Salaries are set here, in rupees a month from a day on, and show under Reports. Only the owner and groups with that permission see them, and never a login in simple mode (`src/lib/salaries.ts`) |
 | Settings | Extras and their prices, taxes, invoice details, how long to keep passport details |
+| Properties | Every property, and the form to add one. Behind the logo |
 | Groups | What each group of staff can see and do (only the owner) |
 
 The database starts with four sample room types and 14 sample rooms. Change them on the Rooms page. The website offers the hotel only once Stripe's keys, the opening date and the terms are in place, and "Take bookings on the website" is on. The Rooms page lists what is missing.
@@ -282,6 +283,18 @@ How it fits together:
 - Every dish and drink has a recipe. An order takes its ingredients out of the hotel’s stock in the same step that puts it on the bill, and cancelling brings them back, or counts them as waste if they were made (`src/lib/stock.ts`). Low stock only warns, it never stops an order. The hotel and the villa each have their own menu, recipes and stock. The hotel’s are still examples, from `drizzle/0018_stock.sql`. The villa’s menu is the real one of December 2026, but its recipes are estimates: each says so under Recipes until someone saves it. An ingredient that nobody has counted yet gives no warnings.
 - Staff only take the card machine. Cash and bank transfers from before stay readable.
 - Closing a day stores its report. Whatever is added later counts for the next day, so a closed day never changes (`src/lib/day-close.ts`).
+
+### More properties
+
+Directors and the owner click the logo to add a property in another town or country, and to go from one to the other. It is the same staff system with nothing in it.
+
+- Each property has a database of its own, so no page can mix them up. `wrangler.jsonc` keeps four spare ones, `DB_2` to `DB_5`, and every deploy brings all of them up to date (`scripts/migrate.mjs`). Cloudflare's free plan allows ten databases in an account.
+- `worker.mjs` reads the cookie `property` and puts that property's database in the place of `DB` before the site starts (`src/lib/property.mjs`). `getDb()` is then always the right one. `npm run dev` skips `worker.mjs`, so it only knows the first property. Use `npm run preview` to see others.
+- The time zone and the local money follow from the country (`src/lib/place.ts`). Functions with "SriLanka" and "rupees" in their names use those of the property. Room prices stay in dollars.
+- Adding one empties its database, also of the examples that migrations put there, and copies the groups (`src/lib/properties.ts`). A later migration that adds examples or changes data runs at every property, so keep it to the first one if it should be.
+- Everyone signs in on the same page. Logins made at a property only work there. Directors keep their login at the first property, and lose the others the moment they lose the permission "Add properties".
+- The website, the villa, card payments on the website, emails and booking sites belong to the first property. `isFirst()` keeps them off elsewhere.
+- A property can be removed until it has a booking or a guest.
 
 ### When the internet is down
 

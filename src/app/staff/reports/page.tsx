@@ -17,6 +17,7 @@ import { readSources } from "@/lib/partners";
 import { countNights, money } from "@/lib/rates";
 import { salaryCost } from "@/lib/salaries";
 import { readTeam } from "@/lib/team";
+import { isFirst } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -68,8 +69,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/staff/re
         <form className="card row" action="/staff/reports/income">
           <h2>Income by category</h2>
           <p>
-            For a spreadsheet: rooms, food and beverages, tours, transfers, laundry, other extras
-            and the villa. A stay counts on each night, not on the day it was paid.
+            For a spreadsheet: rooms, food and beverages, tours, transfers, laundry and other extras
+            {isFirst() && ", and the villa"}. A stay counts on each night, not on the day it was paid.
           </p>
           <div className="row" key={month}>
             <label>

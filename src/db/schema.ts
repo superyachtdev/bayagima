@@ -429,6 +429,28 @@ export const staff = sqliteTable("staff", {
   groupId: integer().references(() => staffGroups.id, { onDelete: "set null" }),
   passwordHash: text(),
   active: integer({ mode: "boolean" }).notNull().default(true),
+  /**
+   * A copy of a login of the first property, made when that person opened this one. They sign in
+   * there, and only come in here for as long as they may open other properties.
+   */
+  visits: integer({ mode: "boolean" }).notNull().default(false),
+});
+
+/**
+ * The properties after the first one, only in the first one's database. Each has a database of its
+ * own, see `src/lib/place.ts`.
+ */
+export const places = sqliteTable("places", {
+  /** Which database: "2" is `DB_2` in wrangler.jsonc. */
+  slot: text().primaryKey(),
+  name: text().notNull(),
+  town: text().notNull(),
+  country: text().notNull(),
+  timeZone: text().notNull(),
+  currency: text().notNull(),
+  /** False while its database is being emptied. */
+  ready: integer({ mode: "boolean" }).notNull().default(false),
+  createdAt: time().notNull(),
 });
 
 /**

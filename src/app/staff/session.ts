@@ -3,9 +3,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { MENU } from "@/components/staff/menu";
-import { getDb } from "@/db";
+import { getDb, getMainDb } from "@/db";
 import type { Permission } from "@/lib/permissions";
-import { OWNER_ID, whoIs, type StaffMember } from "@/lib/staff";
+import { FIRST, isFirst, PLACE_COOKIE, toCookie, type Place } from "@/lib/place";
+import { OWNER_ID, SESSION_SECONDS, signOut, whoIs, type StaffMember } from "@/lib/staff";
 import { hasTeam } from "@/lib/team";
 
 export const SESSION_COOKIE = "staff";
@@ -13,8 +14,46 @@ export const SESSION_COOKIE = "staff";
 export const currentStaff = cache(async (): Promise<StaffMember | null> => {
   // Cookies come first: they tell Next.js not to build these pages ahead, without a database.
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return whoIs(getDb(), token);
+  const person = await whoIs(getDb(), token);
+  // Whoever visits from the first property is only here while they may open others there.
+  return person?.visits && !(await currentDirector()) ? null : person;
 });
+
+/**
+ * The login at the first property of someone who may add and open the others, wherever they are
+ * now. Null for everyone else.
+ */
+export const currentDirector = cache(async (): Promise<StaffMember | null> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const person = await whoIs(getMainDb(), token);
+  return person?.director ? person : null;
+});
+
+/** Makes this browser work at a property. It lasts as long as a login, or longer for an iPad that shows bills. */
+export async function rememberPlace(at: Place, seconds = SESSION_SECONDS): Promise<void> {
+  const jar = await cookies();
+  if (at.slot === FIRST.slot) return void jar.delete({ name: PLACE_COOKIE, path: "/" });
+  jar.set(PLACE_COOKIE, toCookie(at), {
+    // The browser reads the time zone and the money from it. It opens nothing without a login.
+    httpOnly: false,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: seconds,
+  });
+}
+
+/** Someone who visits from the first property is signed in at both. */
+export async function signOutAnywhere(token: string): Promise<void> {
+  await signOut(getDb(), token);
+  if (!isFirst()) await signOut(getMainDb(), token);
+}
+
+export async function requireDirector(): Promise<StaffMember> {
+  const person = await currentDirector();
+  if (!person) redirect("/staff/today");
+  return person;
+}
 
 /** The first page that this person may open. */
 const homeOf = (person: StaffMember) =>

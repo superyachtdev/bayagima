@@ -89,17 +89,103 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }
-.side__name,
-.topline__name {
-  font-family: var(--fd);
-  font-size: 25px;
-  font-weight: 500;
-}
 .side__name {
   display: flex;
   align-items: center;
-  height: 60px;
-  padding: 0 10px;
+  min-height: 60px;
+  padding: 8px 0 4px;
+}
+.adm .brand,
+.adm .brand:hover {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.brand img {
+  display: block;
+  width: auto;
+  height: 44px;
+}
+.brand .icon {
+  width: 16px;
+  height: 16px;
+}
+.brand__name small {
+  max-width: 150px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The logo is black, and white on the dark menu. */
+.side .brand img {
+  filter: invert(1);
+}
+.adm .side .brand {
+  color: #fff;
+}
+.adm .side .brand:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.adm .topline .brand:not(.plain):hover {
+  background: var(--mist);
+}
+.side .brand small {
+  padding: 2px 0 0;
+  color: #fff;
+}
+.places {
+  position: fixed;
+  inset: 66px auto auto 12px;
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100dvh - 90px);
+  margin: 0;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 40px rgba(20, 26, 23, 0.22);
+}
+.adm .places form button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.adm .places form button:hover,
+.adm .places form button[aria-current] {
+  background: var(--mist);
+}
+.places b,
+.places small {
+  display: block;
+}
+.places small {
+  font-weight: 400;
+}
+.adm .places .as-button {
+  width: 100%;
+  margin-top: 8px;
+}
+.places__all {
+  display: block;
+  padding: 12px 12px 4px;
+  font-size: 14px;
 }
 .side div + div {
   margin-top: 8px;

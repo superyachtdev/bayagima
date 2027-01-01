@@ -8,6 +8,7 @@ import { HOTEL } from "./hotel";
 import { oneLine, write } from "./letter";
 import { keepCopy, mailbox } from "./mailbox";
 import { tellPhones } from "./push";
+import { isFirst } from "./place";
 
 /** One place for what guests write: from their booking page, by WhatsApp and by email. */
 
@@ -268,6 +269,7 @@ export type WhatsApp = { token: string; phoneId: string; secret: string; verify:
 
 /** Null until all four values from Meta are set. */
 export function whatsApp(): WhatsApp | null {
+  if (!isFirst()) return null;
   const read = (name: string) => process.env[name]?.trim() ?? "";
   const found = {
     token: read("WHATSAPP_TOKEN"),

@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { bookings, rooms, roomTypes } from "@/db/schema";
-import { addDays, monthAt, nightsBetween, type Day } from "./dates";
+import { addDays, monthAt, nightsBetween, type Day, todayInSriLanka } from "./dates";
 import { HOTEL } from "./hotel";
 
 /** With fewer nights last year, one large group would decide everything. */
@@ -48,7 +48,7 @@ export async function readForecast(db: Db, today: Day, count = 12) {
       const from = s.startsOn > start ? s.startsOn : start;
       const to = s.endsOn < end ? s.endsOn : end;
       if (from >= to) continue;
-      const booked = new Date(s.createdAt.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
+      const booked = todayInSriLanka(s.createdAt);
       if (bookedBefore && booked > bookedBefore) continue;
       const here = nightsBetween(from, to);
       nights += here;

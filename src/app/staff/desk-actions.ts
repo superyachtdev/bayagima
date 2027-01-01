@@ -30,6 +30,7 @@ import { readRoomsToday } from "@/lib/housekeeping";
 import { getServices } from "@/lib/offer";
 import { money, stayLength, sumOf } from "@/lib/rates";
 import { log } from "@/lib/staff";
+import { localMoney } from "@/lib/place";
 
 /** What the front desk does with a booking, its bills and its invoices. */
 
@@ -278,7 +279,7 @@ export async function issueInvoice(_: Result, form: FormData): Promise<Result> {
   const db = getDb();
   const [settings, { bills }] = await Promise.all([readSettings(db), readBills(db, stay.booking)]);
   if (settings.confirmed && !settings.rupees) {
-    return no("A tax invoice needs the amounts in rupees, and we have no exchange rate yet. Please try again in a few minutes.");
+    return no(`A tax invoice needs the amounts in ${localMoney()}, and we have no exchange rate yet. Please try again in a few minutes.`);
   }
   const bill = bills.find((b) => b.number === number.data);
   if (!bill || bill.totalCents <= 0) return no("There is nothing on that bill.");

@@ -3,6 +3,7 @@ import type { Bill } from "@/lib/bills";
 import { money } from "@/lib/rates";
 import { rupees, type inRupees } from "@/lib/rupees";
 import { ResultForm } from "./result-form";
+import { place } from "@/lib/place";
 
 type Props = {
   /** The booking or the table. */
@@ -54,7 +55,7 @@ export function PayBill({ id, bill, currency, lkr, action, byStripe }: Props) {
           <label>
             In
             <select name="in">
-              {lkr && <option value="lkr">Rupees</option>}
+              {lkr && <option value="lkr">{place().currency === "LKR" ? "Rupees" : place().currency}</option>}
               <option value="usd">US dollars</option>
             </select>
           </label>
