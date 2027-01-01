@@ -156,10 +156,10 @@ export async function visit(
     groupId = groups.find((g) => g.name.toLowerCase() === person.group.toLowerCase())?.id ?? null;
     if (!groupId) {
       const can = person.can.filter((p) => p !== "properties");
-      const { group: name, simple, codeLimit } = person;
+      const { group: name, simple, codeLimit, tucked } = person;
       [{ id: groupId }] = await db
         .insert(staffGroups)
-        .values({ name, can, simple, codeLimit })
+        .values({ name, can, simple, codeLimit, tucked })
         .returning({ id: staffGroups.id });
     }
   }
