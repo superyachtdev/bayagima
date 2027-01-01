@@ -102,7 +102,7 @@ export async function requireDirector(): Promise<StaffMember> {
 function homeOf(person: StaffMember): string {
   if (person.simple) return "/staff/simple";
   const { main, more } = readMenu(person);
-  const first = [...main.flatMap((section) => section.pages), ...more].find(
+  const first = [...main, ...more].flatMap((section) => section.pages).find(
     ({ needs }) => needs !== "own login",
   );
   return first?.href ?? "/staff/sign-in";

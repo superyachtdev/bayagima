@@ -3,8 +3,7 @@ import { leave } from "@/app/staff/actions";
 import { EasyBar } from "@/components/simple/easy";
 import { Brand, Places } from "./brand";
 import { Icon } from "./icon";
-import { readMenu } from "./menu";
-import { MoreMenu } from "./more-menu";
+import { readMenu, type Page } from "./menu";
 import { SamePlace } from "./same-place";
 import { SaveDeskList } from "./save-desk-list";
 import { OWNER_ID, type StaffMember } from "@/lib/staff";
@@ -17,7 +16,16 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
   const { main, more } = readMenu({ can: who.can, owner: who.id === OWNER_ID, tucked: who.tucked });
   const all = main.flatMap((group) => group.pages);
   const isLong = all.length > 5 || more.length > 0;
-  const link = (page: (typeof all)[number]) => (
+  const help: Omit<Page, "needs">[] = [
+    { href: "/staff/help", name: "Help and phone app", icon: "note" },
+    ...(who.twoStep
+      ? [{ href: "/staff/authenticator", name: "Authenticator app", icon: "logins" as const }]
+      : []),
+  ];
+  // Help stands with the other pages that are opened now and then, where there are any.
+  const rest = more.length > 0 ? [...more, { name: "Help", pages: help }] : [];
+  const current = rest.flatMap((group) => group.pages).find((page) => page.href === here);
+  const link = (page: Omit<Page, "needs">) => (
     <Link
       key={page.href}
       href={page.href}
@@ -44,36 +52,32 @@ export function Bar({ who, here }: { who: StaffMember; here: string }) {
             {group.pages.map(link)}
           </div>
         ))}
-        <div>
-          <Link
-            href="/staff/help"
-            prefetch={false}
-            aria-current={here === "/staff/help" ? "page" : undefined}
-          >
-            <Icon name="note" />
-            <span>Help and phone app</span>
-          </Link>
-          {who.twoStep && (
-            <Link
-              href="/staff/authenticator"
-              prefetch={false}
-              aria-current={here === "/staff/authenticator" ? "page" : undefined}
-            >
-              <Icon name="logins" />
-              <span>Authenticator app</span>
-            </Link>
-          )}
-        </div>
-        {more.length > 0 && (
-          <MoreMenu open={more.some((page) => page.href === here)}>
-            <summary>
-              <Icon name="down" />
-              More
-            </summary>
-            {more.map(link)}
-          </MoreMenu>
+        {rest.length === 0 ? (
+          <div>{help.map(link)}</div>
+        ) : (
+          <div className="side__more">
+            <button type="button" popoverTarget="more" aria-current={current ? "page" : undefined}>
+              <Icon name="menu" />
+              <span>{current ? `More: ${current.name}` : "More"}</span>
+              <Icon name="next" />
+            </button>
+          </div>
         )}
       </nav>
+      {/* It opens beside the menu, so that the menu itself never grows. On a phone it covers it. */}
+      {rest.length > 0 && (
+        <nav key={`${here} more`} id="more" popover="auto" className="more" aria-label="More pages">
+          <button type="button" className="plain more__back" popoverTarget="more">
+            <Icon name="back" /> Back
+          </button>
+          {rest.map((group) => (
+            <div key={group.name}>
+              <small>{group.name}</small>
+              {group.pages.map(link)}
+            </div>
+          ))}
+        </nav>
+      )}
 
       <header className="topline">
         <div className="topline__name">
