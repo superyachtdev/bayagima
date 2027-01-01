@@ -141,6 +141,7 @@ export function BookingForm(props: Props) {
       <RefundNote
         startsOn={arrive}
         cancelDays={choice?.plan?.terms ? choice.plan.cancelDays : offer.cancelDays}
+        terms={choice?.plan?.terms || offer.terms}
         today={today}
       />
 
@@ -197,11 +198,10 @@ export function BookingForm(props: Props) {
         Anything we should know? (optional)
         <textarea name="note" rows={2} maxLength={1000} defaultValue={typed.note} />
       </label>
-      <p className="buy__terms">{choice?.plan?.terms || offer.terms}</p>
       <label className="buy__agree">
         <input type="checkbox" name="agree" required />
         <span>
-          I agree to these cancellation terms and the{" "}
+          I agree to the cancellation terms above and the{" "}
           {/* In a new tab, so that nothing typed here is lost. */}
           <Link href="/terms" target="_blank">
             booking terms
@@ -222,7 +222,7 @@ export function BookingForm(props: Props) {
         <strong>Your card payment is secured by Stripe. We never save your card details.</strong>
       </p>
       <p className="note">
-        Next you check everything and pay by card. Your booking is confirmed straight away. Our{" "}
+        Pay by card or Apple Pay on the next page. Our{" "}
         <Link href="/privacy" target="_blank">
           privacy policy
         </Link>{" "}

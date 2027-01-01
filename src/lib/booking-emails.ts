@@ -374,7 +374,7 @@ function moneyBack(rooms: NamedRoom[]): [string, string][] {
   const back = total(rooms, (b) => b.refundedCents);
   return [
     ["Paid", money(paid, currency)],
-    ["Card payment fee", money(paid - back, currency)],
+    ["Processing fee", money(paid - back, currency)],
     ["Refund", money(back, currency)],
   ];
 }
