@@ -4,18 +4,19 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import { bookings, conversations, messages, roomTypes } from "@/db/schema";
 import { emailSettings, sendEmail } from "./email";
+import { VILLA } from "./availability";
 import { HOTEL } from "./hotel";
 import { oneLine, write } from "./letter";
 import { keepCopy, mailbox } from "./mailbox";
 import { tellPhones } from "./push";
 import { isFirst } from "./place";
 
-/** One place for what guests write: from their booking page, by WhatsApp and by email. */
+/** One place for what guests write: on the website, by WhatsApp and by email. */
 
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export const CHANNELS: Record<Conversation["channel"], string> = {
-  page: "Booking page",
+  page: "Website chat",
   whatsapp: "WhatsApp",
   email: "Email",
 };
@@ -106,12 +107,11 @@ export async function receive(db: Db, m: Incoming, now = new Date()): Promise<bo
 /** At most this many in a row without an answer, in case someone keeps writing. */
 const MOST_WAITING = 10;
 
-/** From the booking page. Only for a hotel booking that stands. */
+/** From the booking page, or the chat on the website. Only for a booking that stands. */
 export async function writeFromPage(db: Db, bookingId: string, text: string, now = new Date()) {
   const [booking] = await db
     .select({ name: bookings.name })
     .from(bookings)
-    .innerJoin(roomTypes, and(eq(roomTypes.id, bookings.roomTypeId), eq(roomTypes.propertyId, HOTEL)))
     .where(and(eq(bookings.id, bookingId), eq(bookings.status, "confirmed")));
   if (!booking) return false;
   const before = await readFromPage(db, bookingId);
@@ -133,6 +133,7 @@ export const readInbox = (db: Db, waiting: boolean) =>
     .select({
       conversation: conversations,
       reference: bookings.reference,
+      isVilla: sql<boolean>`coalesce(${bookings.roomTypeId} = ${VILLA}, 0)`.mapWith(Boolean),
       last: sql<string>`(select m.text from messages as m where m.conversation_id = "conversations"."id"
         order by m.at desc, m.id desc limit 1)`,
     })

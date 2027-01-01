@@ -265,19 +265,21 @@ main p {
   color: var(--brand);
 }
 
-/* WhatsApp, always at the bottom right. Below the menu, above the page. */
+/* Message us, always at the bottom right. Below the menu, above the page. */
 .chat {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
   bottom: calc(18px + env(safe-area-inset-bottom));
   z-index: 40;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 22px 0 18px;
+  border-radius: 999px;
   background: var(--brand);
   color: #fff;
+  font-size: 16px;
   box-shadow:
     0 0 0 2px #fff,
     0 6px 22px rgba(20, 26, 23, 0.24);
@@ -289,13 +291,139 @@ main p {
 .chat:hover {
   background: var(--deep);
 }
-.chat svg {
-  width: 28px;
+.chat svg,
+.chatbox__ways svg {
+  flex: none;
+  width: 24px;
   fill: currentColor;
+}
+/* On a phone only the sign shows, as the words would cover buttons of the page. */
+@media (max-width: 600px) {
+  .chat {
+    justify-content: center;
+    width: 56px;
+    min-height: 56px;
+    padding: 0;
+  }
+  .chat span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .chat--away {
   opacity: 0;
   visibility: hidden;
+}
+/* While it is open, it is above the question about counting visits. */
+.chat[aria-expanded="true"],
+.chatbox {
+  z-index: 65;
+}
+.chatbox {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 36px));
+  max-height: min(600px, calc(100dvh - 104px - env(safe-area-inset-bottom)));
+  padding: 24px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 12px 50px rgb(20 40 33 / 24%);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chatbox h2 {
+  font-size: 30px;
+}
+.chatbox h2:focus {
+  outline: none;
+}
+.chatbox > p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.chatbox small {
+  font-size: 14px;
+}
+.chatbox__ways {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.chatbox__ways > * {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  transition: background 0.3s;
+}
+.chatbox__ways > :hover {
+  background: var(--mist-2);
+}
+.chatbox__ways svg {
+  color: var(--brand);
+}
+.chatbox__ways small {
+  display: block;
+  color: var(--muted);
+}
+.chatbox form {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.chatbox :is(input, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+.chatbox [name="reference"]:not(:placeholder-shown) {
+  text-transform: uppercase;
+}
+.chatbox [role="alert"] {
+  color: #8a2f22;
+}
+.chatbox .talk {
+  flex: 1 1 auto;
+  min-height: 90px;
+  margin: 16px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chatbox .talk p {
+  border-radius: 14px;
+}
+.chatbox .talk + form {
+  flex: none;
+}
+.chatbox__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.chatbox__back {
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* opening */
@@ -1977,31 +2105,31 @@ figcaption {
 }
 
 /* ---------- writing with us on the booking page */
-.booked .talk {
+.talk {
   display: grid;
   gap: 16px;
   margin: 0 0 28px;
   padding: 0;
   list-style: none;
 }
-.booked .talk li {
+.talk li {
   justify-self: end;
   max-width: 88%;
 }
-.booked .talk .talk__us {
+.talk .talk__us {
   justify-self: start;
 }
-.booked .talk p {
+.talk p {
   margin: 0 0 4px;
   padding: 12px 16px;
   background: rgb(43 81 69 / 7%);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.booked .talk .talk__us p {
+.talk .talk__us p {
   background: rgb(43 81 69 / 15%);
 }
-.booked .talk small {
+.talk small {
   opacity: 0.7;
 }
 
@@ -2066,7 +2194,7 @@ figcaption {
   background: var(--brand);
   color: #fff;
 }
-/* On a phone it stays clear of the WhatsApp button, and the header makes room for the two letters. */
+/* On a phone it stays clear of Message us, and the header makes room for the two letters. */
 @media (max-width: 600px) {
   .consent {
     bottom: calc(88px + env(safe-area-inset-bottom));

@@ -53,7 +53,7 @@ export default function PrivacyPage() {
           our website in an email.
         </li>
         <li>
-          <strong>When you write or call:</strong> what you send us, from your booking page, by
+          <strong>When you write or call:</strong> what you send us, on this website, by
           email, phone, WhatsApp or Instagram. Our staff see messages in one place, next to your
           booking, with a copy of the emails we sent you about it.
         </li>
@@ -62,7 +62,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>When you visit this website:</strong> your IP address and basic details of your
-          browser, which are needed to show the site, keep it safe and find faults.
+          browser, which are needed to show the site, keep it safe and find faults. When someone tries to open
+          the chat about a booking, we keep a code made from their IP address for about half an hour,
+          so that nobody can guess their way in.
         </li>
       </ul>
       <p>
@@ -78,6 +80,7 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>When you start a booking, one cookie remembers it for an hour.</li>
+        <li>When you open the chat about your booking, one cookie keeps it open for a day.</li>
         <li>
           On the payment page, Stripe sets its own cookies to take the payment and stop fraud. See{" "}
           <a href="https://stripe.com/cookies-policy/legal" target="_blank" rel="noopener">

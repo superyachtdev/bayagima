@@ -3,11 +3,11 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { letGo, nameOf, readBooking, readGroup, startBooking, Stay } from "@/lib/bookings";
-import { getDb } from "@/db";
+import { letGo, nameOf, readBooking, readGroup, startBooking, Stay, type Booking } from "@/lib/bookings";
+import { getDb, type Db } from "@/db";
 import { checkOut, readPeopleForm, saveArrivalTime, savePeopleAhead } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
-import { LONGEST, writeFromPage } from "@/lib/inbox";
+import { LONGEST, readFromPage, writeFromPage } from "@/lib/inbox";
 import { askFor } from "@/lib/jobs";
 import { startLaterPayment } from "@/lib/later-payments";
 import { leavesOn, nightsBetween, todayInSriLanka } from "@/lib/dates";
@@ -219,15 +219,20 @@ export async function sayHowItWas(form: FormData): Promise<void> {
   redirect(`${pageOf(id)}?said=${done ? 1 : 0}#review`);
 }
 
+/** The booking page has the chat when that is on, and whenever they already wrote with us. */
+const showsChat = async (db: Db, { id, roomTypeId }: Booking) =>
+  (roomTypeId !== VILLA && (await readSettings(db)).guestChat) ||
+  (await readFromPage(db, id)).length > 0;
+
 /** A message from the booking page. Staff answer it under Inbox, Guest messages. */
 export async function writeToUs(form: FormData): Promise<void> {
   const id = String(form.get("id") ?? "");
   const text = String(form.get("text") ?? "").trim().slice(0, LONGEST);
   const db = getDb();
-  let done = false;
-  if (text && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
-    done = (await readSettings(db)).guestChat && (await writeFromPage(db, id, text));
-  }
   const booking = await readBooking(db, id);
+  let done = false;
+  if (booking && text && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
+    done = (await showsChat(db, booking)) && (await writeFromPage(db, id, text));
+  }
   redirect(`${pageOf(booking?.groupId ?? id)}?wrote=${done ? 1 : 0}#messages`);
 }

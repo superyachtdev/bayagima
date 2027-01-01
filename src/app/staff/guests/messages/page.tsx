@@ -11,6 +11,8 @@ import { Head } from "@/components/staff/head";
 import { KeepFresh } from "@/components/staff/keep-fresh";
 import { ResultForm } from "@/components/staff/result-form";
 import { getDb } from "@/db";
+import { VILLA } from "@/lib/availability";
+import { readBooking } from "@/lib/bookings";
 import { readSettings } from "@/lib/hotel-settings";
 import { mailbox, readMailbox, readMailState } from "@/lib/mailbox";
 import { CHANNELS, isShut, readConversation, readInbox, whatsApp } from "@/lib/inbox";
@@ -37,6 +39,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
     const found = /^\d{1,15}$/.test(id) ? await readConversation(db, Number(id)) : null;
     if (!found) notFound();
     const { conversation: c, list } = found;
+    const isVilla = !!c.bookingId && (await readBooking(db, c.bookingId))?.roomTypeId === VILLA;
     const shut = isShut(c);
     return (
       <>
@@ -44,8 +47,8 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
         <main>
           <KeepFresh seconds={20} />
           <Head title={c.name} about={`${CHANNELS[c.channel]}${c.channel === "page" ? "" : `, ${c.channel === "whatsapp" ? "+" : ""}${c.address}`}`}>
-            {c.bookingId && who.can.includes("bookings") && (
-              <Link href={`/staff/bookings/${c.bookingId}`} className="as-button plain">
+            {c.bookingId && who.can.includes(isVilla ? "villa-bookings" : "bookings") && (
+              <Link href={isVilla ? "/staff" : `/staff/bookings/${c.bookingId}`} className="as-button plain">
                 Their booking
               </Link>
             )}
@@ -87,6 +90,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
   after(() => readMailbox(db));
   const [list, mail] = await Promise.all([readInbox(db, !all), readMailState(db)]);
   const ways = [
+    { name: "Message us on the website", on: true },
     { name: "Booking page", on: s.guestChat },
     { name: "WhatsApp", on: whatsApp() !== null },
     { name: `Email${mailbox() ? ` to ${mailbox()!.user}` : ""}`, on: mailbox() !== null },
@@ -96,7 +100,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
       <Bar who={who} here="/staff/inbox" />
       <main>
         <KeepFresh seconds={30} />
-        <Head title="Inbox" about="What guests write to the hotel. Everyone who may answer guests sees this." />
+        <Head title="Inbox" about="What guests write to us. Everyone who may answer guests sees this." />
         <InboxTabs here="messages" who={who} />
         {mail.error && (
           <p className="bad">
@@ -107,14 +111,14 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
           <h2>{all ? "All" : "To answer"}</h2>
           {list.length === 0 && <p>{all ? "None yet." : "Nothing to answer."}</p>}
           <ul className="list">
-            {list.map(({ conversation: c, reference, last }) => (
+            {list.map(({ conversation: c, reference, isVilla, last }) => (
               <li key={c.id}>
                 <span>
                   <Link href={`/staff/guests/messages?id=${c.id}`}>{c.name}</Link>
                   <br />
                   <small>
                     {CHANNELS[c.channel]}, {when(c.at)}
-                    {reference && `, booking ${reference}`}
+                    {reference && `, ${isVilla ? "villa " : ""}booking ${reference}`}
                   </small>
                   <br />
                   {last.length > 140 ? `${last.slice(0, 140)}…` : last}

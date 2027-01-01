@@ -130,6 +130,7 @@ An email that fails is noted in `booking_emails` and tried again for three days,
 
 Staff read and answer everything under Inbox, Guest messages. Each way in is off until it is set up.
 
+- **Message us on the website:** the button at the bottom right. Guests choose WhatsApp, or the chat about their booking, hotel or villa. The chat asks for the email and the reference of the booking, and locks for 15 minutes after five wrong tries (`src/lib/guest-chat.ts`). It opens the chat and nothing else of the booking. This one is always on.
 - **The booking page:** turn it on under Inbox, Guest messages, Setup. The guest sees the answer on that page, and gets it by email.
 - **Our mailbox at Spacemail:** save the full address as `SPACEMAIL_USER` (usually `contact@bayagima.com`) and its password as the secret `SPACEMAIL_PASSWORD` in Cloudflare. Addresses that are only an alias of that mailbox, such as `reservations@`, come along. Another mailbox does not.
   - We look every five minutes and when someone opens Messages (`src/lib/mailbox.ts`). Folders are opened read-only, so nothing gets marked, moved or deleted, and mail programs go on as before.
