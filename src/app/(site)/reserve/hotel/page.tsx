@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
+import { CountVisit } from "@/components/count-visit";
 import { HotelBookingForm } from "@/components/hotel-booking-form";
 import { HotelDates } from "@/components/hotel-dates";
 import { StaySwitch } from "@/components/stay-switch";
@@ -70,6 +71,8 @@ async function HotelBooking({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
+      <CountVisit stay="hotel" step="opened" />
+      {stay && <CountVisit stay="hotel" step="dates" />}
       <HotelDates
         key={`${arrive}${leave}${adults}${childCount}${rooms}${code}`}
         today={today}

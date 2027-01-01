@@ -9,6 +9,7 @@ declare global {
     SIGN_IN_LIMIT?: Limit;
     BOOKING_LIMIT?: Limit;
     CODE_LIMIT?: Limit;
+    VISIT_LIMIT?: Limit;
   }
 }
 

@@ -473,6 +473,7 @@ export async function sampleEmails(
     roomTypeId: "example",
     guestId: null,
     source: "website",
+    fromAd: false,
     status: "confirmed",
     startsOn: addDays(today, hotel.beforeDays),
     endsOn: addDays(today, hotel.beforeDays + 3),

@@ -82,6 +82,8 @@ export const Stay = z
     plan: text(12).optional(),
     /** Only for the hotel: the ids of extras, with commas between them. */
     extras: text(200).optional(),
+    /** "1" when the visit began with a Google ad. */
+    ad: text(5).optional(),
   })
   .refine((s) => s.leave > s.arrive);
 export type Stay = z.infer<typeof Stay>;
@@ -204,6 +206,7 @@ export async function startBooking(
       balanceOn: deposit?.balanceOn,
       offerCode: price.discount === "offer" && offer ? offer.code : "",
       cameFrom: byStaff?.cameFrom,
+      fromAd: !byStaff && stay.ad === "1",
       partnerId: byStaff?.partnerId,
       commissionPercent: byStaff?.commissionPercent,
       wantsNews: !isVilla && !!stay.news,

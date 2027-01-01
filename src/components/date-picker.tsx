@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { checkVillaCode } from "@/app/(site)/reserve/actions";
 import { bringUp } from "./bring-up";
 import { BookingForm } from "./booking-form";
+import { count } from "./count-visit";
 import { CodeField, type Code } from "./code-field";
 import { StayCalendar } from "./stay-calendar";
 import { airbnbStay } from "@/content/site";
@@ -84,7 +85,9 @@ export function DatePicker({ today, availability, offer, children }: Props) {
               setArrive(first);
               setLeave(last);
             });
-            if (last) bringUp(slip.current);
+            if (!last) return;
+            count("villa", "dates");
+            bringUp(slip.current);
           }}
         />
         <p className="note">

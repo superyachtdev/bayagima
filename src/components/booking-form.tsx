@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useActionState, useEffect, useEffectEvent, type ReactNode } from "react";
 import { book, type BookState } from "@/app/(site)/reserve/actions";
+import { count, useFromAd } from "./count-visit";
 import { RefundNote } from "./refund-note";
 import { site } from "@/content/site";
 import { formatDay, type Day } from "@/lib/dates";
@@ -63,6 +64,7 @@ export function BookingForm(props: Props) {
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
   const router = useRouter();
+  const fromAd = useFromAd();
   const { problem, typed } = state;
   const rooms = choice?.rooms ?? [];
   const totalCents =
@@ -80,7 +82,15 @@ export function BookingForm(props: Props) {
   }, [state, problem, router]);
 
   return (
-    <form action={action} className="buy">
+    <form
+      action={action}
+      className="buy"
+      onChange={({ target }) => {
+        // Typing a discount code is not yet filling in the form.
+        const { name } = target as unknown as HTMLInputElement;
+        if (["name", "email", "phone"].includes(name)) count(room === "villa" ? "villa" : "hotel", "details");
+      }}
+    >
       <dl>
         {rooms.length > 1
           ? rooms.map(({ name, party, price }, i) => (
@@ -145,6 +155,7 @@ export function BookingForm(props: Props) {
       )}
       <input type="hidden" name="offer" value={code ?? ""} />
       <input type="hidden" name="total" value={totalCents} />
+      {fromAd && <input type="hidden" name="ad" value="1" />}
       {choice && (
         <>
           <input type="hidden" name="plan" value={choice.plan?.id ?? ""} />

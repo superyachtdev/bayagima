@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { adCode, isPrivate, saleEvent, scrambled, shownAddress, type Sold } from "@/lib/ad-tags";
+import { count } from "./count-visit";
 import { LANGUAGES, say, textsIn } from "@/lib/words";
 
 /**
@@ -95,6 +96,8 @@ export function ForVisitors() {
   const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => {
     cameFrom ||= adCode(location.search);
+    // Guests who open their own booking are not new visitors.
+    if (!isPrivate(location.pathname) && location.pathname !== COUNTED_AT) count("site", "opened");
     const look = () =>
       void fetch("/visitors")
         .then((answer) => (answer.ok ? answer.json() : null))

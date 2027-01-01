@@ -63,7 +63,7 @@ export const MENU: Section[] = [
   },
   {
     name: "Marketing",
-    pages: [{ href: "/staff/ads", name: "Google Ads", icon: "ads", needs: "ads" }],
+    pages: [{ href: "/staff/ads", name: "Ads and checkout", icon: "ads", needs: "ads" }],
   },
   {
     name: "The Villa",

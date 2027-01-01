@@ -320,6 +320,8 @@ export const bookings = sqliteTable(
     depositCents: integer(),
     /** The day the rest is due. Empty when it is paid at the hotel, or was all paid at once. */
     balanceOn: text(),
+    /** They came to the website through a Google ad. False too for bookings from before this was noted. */
+    fromAd: integer({ mode: "boolean" }).notNull().default(false),
     /** How a booking that staff added reached us, from `src/lib/sources.ts`. Empty if nobody said. */
     cameFrom: text().notNull().default(""),
     /** The travel agent who sent the guest, or the company they come for. */
@@ -1386,3 +1388,20 @@ export const adMonths = sqliteTable("ad_months", {
   value: text({ mode: "json" }).$type<AdMonth>().notNull(),
   at: time().notNull(),
 });
+
+/**
+ * How many visits to the website got to each step of booking, on each day. Totals only, with nothing
+ * about who it was, see `src/lib/checkout.ts`.
+ */
+export const checkoutCounts = sqliteTable(
+  "checkout_counts",
+  {
+    /** In Sri Lanka. */
+    day: text().notNull(),
+    stay: text({ enum: ["site", "villa", "hotel"] }).notNull(),
+    step: text({ enum: ["opened", "dates", "details"] }).notNull(),
+    fromAd: integer({ mode: "boolean" }).notNull(),
+    visits: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.stay, t.step, t.fromAd] })],
+);
