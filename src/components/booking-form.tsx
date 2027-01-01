@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useActionState, useEffect, useEffectEvent, type ReactNode } from "react";
 import { book, type BookState } from "@/app/(site)/reserve/actions";
+import { RefundNote } from "./refund-note";
 import { site } from "@/content/site";
 import { formatDay, type Day } from "@/lib/dates";
 import type { Offer } from "@/lib/offer";
@@ -36,6 +37,7 @@ type Props = {
   room: string;
   arrive: Day;
   leave: Day;
+  today: Day;
   /** Only for hotel rooms. The villa is rented whole, whatever the size of the group. */
   guests?: { adults: number; children: number };
   offer: Offer;
@@ -57,7 +59,7 @@ type Props = {
 
 /** The price of the chosen stay, the guest's details, and the way to the payment page. */
 export function BookingForm(props: Props) {
-  const { room, arrive, leave, guests, offer, price, code, codeField, choice, onNewPrice } = props;
+  const { room, arrive, leave, today, guests, offer, price, code, codeField, choice, onNewPrice } = props;
   const { currency } = offer.rates;
   const [state, action, pending] = useActionState(book, start);
   const router = useRouter();
@@ -126,6 +128,11 @@ export function BookingForm(props: Props) {
         )}
       </dl>
       {codeField}
+      <RefundNote
+        startsOn={arrive}
+        cancelDays={choice?.plan?.terms ? choice.plan.cancelDays : offer.cancelDays}
+        today={today}
+      />
 
       <input type="hidden" name="room" value={room} />
       <input type="hidden" name="arrive" value={arrive} />

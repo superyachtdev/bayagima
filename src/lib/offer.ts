@@ -11,7 +11,13 @@ import type { DepositRule, OnlineExtra, Plan, Rates } from "./rates";
 import { getStripe, inTestMode, publishableKey } from "./stripe";
 
 /** What a guest needs to book here. */
-export type Offer = { rates: Rates; terms: string; testMode: boolean };
+export type Offer = {
+  rates: Rates;
+  terms: string;
+  /** Guests can cancel online until this many days before check-in. Null without a cancel button. */
+  cancelDays: number | null;
+  testMode: boolean;
+};
 
 const NO_CARD_FIELDS =
   "Add Stripe’s publishable key in Cloudflare, as STRIPE_PUBLISHABLE_KEY. It starts with pk_live_, or with pk_test_ if the secret key is a test key.";
@@ -40,7 +46,7 @@ export async function getVillaOffer(): Promise<Offer | null> {
     const { room, rates } = await readRoomType(services.db, VILLA);
     if (whatIsMissing(room).length > 0) return null;
     await releaseOldHolds(services);
-    return { rates, terms: room.terms, testMode: inTestMode() };
+    return { rates, terms: room.terms, cancelDays: room.cancelDays, testMode: inTestMode() };
   } catch (error) {
     console.error("Direct booking is unavailable:", nameOf(error));
     return null;
@@ -96,7 +102,7 @@ export const getHotelOffer = cache(async (today: Day): Promise<HotelOffer | null
       ),
       types: onSale.map(({ room, rates }) => ({
         room,
-        offer: { rates, terms: room.terms, testMode: inTestMode() },
+        offer: { rates, terms: room.terms, cancelDays: room.cancelDays, testMode: inTestMode() },
       })),
       plans,
       extras,

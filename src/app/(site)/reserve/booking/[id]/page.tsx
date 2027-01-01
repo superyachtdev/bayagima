@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { Fragment } from "react";
 import { cancelStay, chooseOtherDates, payRest, tellUs } from "../../actions";
 import { CancelButton } from "@/components/cancel-button";
+import { RefundNote } from "@/components/refund-note";
 import { GuestCheckIn } from "@/components/guest-check-in";
 import { GuestStay } from "@/components/guest-stay";
 import { GuestMessages } from "@/components/guest-messages";
@@ -181,6 +182,8 @@ export default async function BookingPage({
           })),
       )
     : [];
+  const lastDay = lastDayToCancel(booking);
+  const cancelTooLate = lastDay !== null && todayInSriLanka() > lastDay;
   const cancelling = booking.status === "confirmed" ? canCancelAll(group) : "no";
   const wantsToCancel = cancelling === "yes" && typeof cancel === "string";
   // Opening the page only shows the refund. Mail programs open links too.
@@ -431,6 +434,11 @@ export default async function BookingPage({
           <div className="pay">
             <section aria-label="Payment" className="pay__card">
               <h2>Payment</h2>
+              <RefundNote
+                startsOn={booking.startsOn}
+                cancelDays={booking.cancelDays}
+                today={todayInSriLanka()}
+              />
               {card ? (
                 <PayForm {...card} />
               ) : (
@@ -487,7 +495,8 @@ export default async function BookingPage({
                 )}
               </dl>
               {booking.terms && <p className="pay__terms">{booking.terms}</p>}
-              {booking.cancelDays !== null && (
+              {/* While they can still cancel, the note above the card says it. */}
+              {cancelTooLate && (
                 <p className="pay__terms">{cancelUntil(booking, todayInSriLanka())}</p>
               )}
               <p className="note">

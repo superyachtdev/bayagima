@@ -1664,6 +1664,22 @@ figcaption {
   font-size: 15px;
   white-space: pre-line;
 }
+.refund {
+  margin: 20px 0;
+  padding: 16px 18px;
+  border-left: 3px solid var(--brand);
+  border-radius: 8px;
+  background: var(--mist);
+}
+.refund p,
+.booked .refund p {
+  margin: 0;
+  font-size: 15px;
+}
+.refund p + p,
+.booked .refund p + p {
+  margin-top: 6px;
+}
 .booked__tell .buy__agree,
 .buy .buy__agree {
   display: flex;

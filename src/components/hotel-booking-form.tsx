@@ -116,6 +116,7 @@ export function HotelBookingForm(props: Props) {
         room={rooms.map((r) => r.id).join(",")}
         arrive={arrive}
         leave={leave}
+        today={today}
         guests={guests}
         offer={offer}
         price={now[0].price}
