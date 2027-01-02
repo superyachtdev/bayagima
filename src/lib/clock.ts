@@ -7,7 +7,7 @@ import { emailSettings } from "./email";
 import { cleanAfterChange, forgetPassports } from "./front-desk";
 import { linkGuests } from "./guests";
 import { readSettings, saveSettings } from "./hotel-settings";
-import { settleOldLater } from "./later-payments";
+import { chargeSecondHalves, settleOldLater } from "./later-payments";
 import { dropOldChats } from "./guest-chat";
 import { releaseHolds } from "./bookings";
 import { dropOldHolds } from "./holds";
@@ -40,6 +40,7 @@ export async function runClock(db: Db, openAt: string | null, now = new Date()):
   const steps: [string, () => Promise<unknown>][] = [
     ["link guests", () => linkGuests(db)],
     ["settle later payments", async () => stripe && settleOldLater({ db, stripe }, now)],
+    ["charge second halves", async () => stripe && chargeSecondHalves({ db, stripe }, now)],
     ["free rooms on hold", () => releaseHolds(db, now)],
     ["drop old holds", () => dropOldHolds(db, now)],
     ["make repeating jobs", () => makeJobs(db, todayInSriLanka(now), now)],

@@ -26,7 +26,8 @@ const EMAILS: Record<string, string> = {
   before: "Email before arrival",
   after: "Email after the stay",
   cancelled: "Confirmation that the guest cancelled",
-  balance: "Reminder to pay the rest",
+  balance: "Reminder about the rest of the price",
+  unpaid: "Link to pay the second half",
 };
 
 /** Everything we know that shows a payment was right, on one page to save as a PDF for Stripe. */

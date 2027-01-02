@@ -10,11 +10,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { notePaymentProblem } from "@/app/(site)/reserve/actions";
 import { money } from "@/lib/rates";
+import { secured } from "./secured";
 
 type Props = {
   publishableKey: string;
   /** Lets this browser pay for this booking, and nothing else. */
   clientSecret: string;
+  /** Stripe keeps the card to charge the second half of a stay. */
+  keepsCard?: boolean;
 };
 
 type Actions = Extract<
@@ -56,7 +59,7 @@ function report(error: unknown): string {
 }
 
 /** The payment on our own page. Card numbers go from Stripe's fields straight to Stripe. */
-export function PayForm({ publishableKey, clientSecret }: Props) {
+export function PayForm({ publishableKey, clientSecret, keepsCard = false }: Props) {
   const wallets = useRef<HTMLDivElement>(null);
   const fields = useRef<HTMLDivElement>(null);
   /** The latest `pay`, for the wallet buttons that Stripe draws. */
@@ -183,7 +186,7 @@ export function PayForm({ publishableKey, clientSecret }: Props) {
         {paying ? "One moment…" : `Pay ${total}`}
       </button>
       <p className="secure">
-        <strong>Your card payment is secured by Stripe. We never save your card details.</strong>
+        <strong>{secured(keepsCard)}</strong>
       </p>
       <p className="note">Page version {process.env.PAGE_VERSION}.</p>
     </form>

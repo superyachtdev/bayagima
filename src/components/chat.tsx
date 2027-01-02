@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatBox, type Step } from "./chat-box";
 
 /** Things a guest needs to press or fill in while booking. */
-const NEEDED = "main :is(a, button, input, select, textarea, label, iframe)";
+const NEEDED = "main :is(a, button, input, select, textarea, label, fieldset, iframe)";
 /** The question also stays off the price. */
 const NEEDED_OR_PRICE = `${NEEDED}, main dl`;
 

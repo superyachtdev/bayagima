@@ -8,7 +8,11 @@ type Session = {
 };
 type Payment = {
   id: string;
-  status: "requires_capture" | "succeeded" | "canceled";
+  status: "requires_capture" | "succeeded" | "canceled" | "requires_payment_method";
+  customer: string | null;
+  payment_method: string | null;
+  metadata: Stripe.Metadata;
+  last_payment_error: { code?: string; decline_code?: string } | null;
   amount: number;
   amount_received: number;
   cancellation_reason: string | null;
@@ -34,6 +38,12 @@ export class FakeStripe {
   private refundsMade: { id: string; payment_intent?: string; amount: number; status: string }[] = [];
   /** What becomes of new refunds. */
   refundStatus = "succeeded";
+  /** Says no to a card that is charged without the guest. */
+  declines = false;
+  /** Charges the card, but the answer never reaches us. */
+  losesAnswer = false;
+  /** Payments that we made without a page for the guest. */
+  offSession: (Payment & { key: string })[] = [];
   private sessions = new Map<string, Session>();
   private totals = new Map<string, number>();
 
@@ -44,6 +54,11 @@ export class FakeStripe {
     session.payment_intent = {
       id: `pi_${booking}`,
       status: "requires_capture",
+      // Stripe only keeps the card when it was asked to.
+      customer: this.keeps.has(session.id) ? `cus_${booking}` : null,
+      payment_method: `pm_${booking}`,
+      metadata: { booking },
+      last_payment_error: null,
       amount: this.totals.get(session.id)!,
       amount_received: 0,
       cancellation_reason: null,
@@ -62,7 +77,11 @@ export class FakeStripe {
     return structuredClone(value());
   }
 
+  private keeps = new Set<string>();
+
   private payment(id: string): Payment {
+    const ours = this.offSession.find((p) => p.id === id);
+    if (ours) return ours;
     return this.sessions.get(id.replace("pi_", "cs_"))!.payment_intent!;
   }
 
@@ -79,6 +98,12 @@ export class FakeStripe {
             payment_intent: null,
           };
           this.sessions.set(id, session);
+          if (
+            params.customer_creation === "always" &&
+            params.payment_intent_data?.setup_future_usage === "off_session"
+          ) {
+            this.keeps.add(id);
+          }
           this.totals.set(
             id,
             params.line_items!.reduce(
@@ -101,6 +126,45 @@ export class FakeStripe {
 
   paymentIntents = {
     retrieve: (id: string) => this.answer(() => this.payment(id)),
+    list: ({ customer }: Stripe.PaymentIntentListParams) =>
+      this.answer(() => ({
+        data: this.offSession.filter((p) => p.customer === customer),
+        has_more: false,
+      })),
+    create: async (p: Stripe.PaymentIntentCreateParams, { idempotencyKey }: Stripe.RequestOptions) => {
+      const payment = await this.answer(() => {
+        const before = this.offSession.find((o) => o.key === idempotencyKey);
+        if (before) return before;
+        const made = {
+          key: idempotencyKey!,
+          id: `pi_${idempotencyKey}`,
+          status: this.declines ? ("requires_payment_method" as const) : ("succeeded" as const),
+          customer: p.customer!,
+          payment_method: p.payment_method!,
+          metadata: p.metadata as Stripe.Metadata,
+          last_payment_error: this.declines ? { decline_code: "insufficient_funds" } : null,
+          amount: p.amount,
+          amount_received: this.declines ? 0 : p.amount,
+          cancellation_reason: null,
+          latest_charge: {
+            amount_refunded: 0,
+            amount_captured: p.amount,
+            balance_transaction: { amount: 10000, fee: 400 },
+          },
+        };
+        this.offSession.push(made);
+        return made;
+      });
+      if (this.losesAnswer) throw new Error("The connection was lost");
+      if (payment.status !== "succeeded") {
+        throw Object.assign(new Error("Declined"), {
+          type: "StripeCardError",
+          code: "card_declined",
+          decline_code: "insufficient_funds",
+        });
+      }
+      return payment;
+    },
     capture: (id: string) =>
       this.answer(() => {
         const payment = this.payment(id);

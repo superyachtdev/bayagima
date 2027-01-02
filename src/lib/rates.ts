@@ -1,4 +1,4 @@
-import { addDays, nightsBetween, type Block, type Day } from "./dates";
+import { addDays, formatDay, nightsBetween, type Block, type Day } from "./dates";
 
 /** Prices are in cents. This file also runs in the guest's browser, to show the price as they pick. */
 export type Period = Block & {
@@ -227,6 +227,21 @@ export function depositOf(
   const deposit = Math.round((cents * rule.percent) / 100);
   return deposit > 0 && deposit < cents ? { cents: deposit, balanceOn } : null;
 }
+
+/**
+ * Villa guests can pay half when they book. The other half is charged by itself on the day after
+ * they can last cancel. Null when nobody can cancel online, because there is no such day then.
+ */
+export const halfRule = (cancelDays: number | null): DepositRule | null =>
+  cancelDays !== null && cancelDays > 1 ? { percent: 50, balanceDays: cancelDays - 1 } : null;
+
+/** What a guest who pays half agrees to, after the cancellation terms. Saved with the booking. */
+export const halfTerms = (restCents: number, currency: string, on: Day): string =>
+  `You pay half now. We charge the other half, ${money(restCents, currency)}, to the same card on ${plainDay(on)}, without asking again. If that doesn’t go through, we email you a link to pay it. If it stays unpaid, we may cancel your booking, and that counts as you cancelling late.`;
+
+/** "5 March 2027" */
+export const plainDay = (day: Day) =>
+  formatDay(day, { day: "numeric", month: "long", year: "numeric" });
 
 /**
  * Spreads guests over rooms that sleep this many each. Every room gets an adult, and each other

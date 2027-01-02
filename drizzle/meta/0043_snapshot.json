@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "aa9eaed7-3ea8-4971-b1b6-f4608da442f7",
+  "id": "97e95ada-b98d-48f7-9bf6-8282e588e744",
   "prevId": "ab5b7913-eadb-4d44-a35d-b8071080d852",
   "tables": {
     "ad_months": {
@@ -1299,14 +1299,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
         "booking_id": {
           "name": "booking_id",
           "type": "text",
@@ -2383,6 +2375,28 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "automatic": {
+          "name": "automatic",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "stripe_payment": {
+          "name": "stripe_payment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "problem": {
+          "name": "problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },

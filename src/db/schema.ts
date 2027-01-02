@@ -355,7 +355,8 @@ export const bookings = sqliteTable(
 /**
  * Emails about a booking. `guest` and `us` tell that it was just paid, and are saved together with
  * the payment. `cancelled` and `cancelled-us` tell that the guest called it off online. `before`
- * and `after` go to hotel guests around their stay, and `balance` asks for the rest after a deposit. An email that could not
+ * and `after` go to hotel guests around their stay, and `balance` is about the rest after a deposit. `unpaid` and
+ * `unpaid-us` say that the second half of a villa stay could not be charged. An email that could not
  * be sent waits here and is tried again.
  */
 export const bookingEmails = sqliteTable(
@@ -364,7 +365,9 @@ export const bookingEmails = sqliteTable(
     bookingId: text()
       .notNull()
       .references(() => bookings.id, { onDelete: "cascade" }),
-    kind: text({ enum: ["guest", "us", "before", "after", "cancelled", "cancelled-us", "balance"] }).notNull(),
+    kind: text({
+      enum: ["guest", "us", "before", "after", "cancelled", "cancelled-us", "balance", "unpaid", "unpaid-us"],
+    }).notNull(),
     createdAt: time().notNull(),
     triedAt: time(),
     sentAt: time(),
@@ -679,7 +682,8 @@ export const payments = sqliteTable(
 );
 
 /**
- * A payment on the website for a hotel booking that stands, such as the rest after a deposit.
+ * A payment for a booking that stands, such as the rest after a deposit. The guest makes it on the
+ * website, or we charge the second half of a villa stay to the same card (`automatic`).
  * `shares` says how much of it is for which room, because rooms can be booked together.
  */
 export const laterPayments = sqliteTable(
@@ -696,6 +700,11 @@ export const laterPayments = sqliteTable(
     stripeSession: text(),
     until: time().notNull(),
     createdAt: time().notNull(),
+    automatic: integer({ mode: "boolean" }).notNull().default(false),
+    /** Stripe's id of it, once it is paid. */
+    stripePayment: text(),
+    /** Stripe's word for why the card was refused, such as "insufficient_funds". */
+    problem: text(),
   },
   (t) => [index("later_payments_booking").on(t.bookingId), index("later_payments_status").on(t.status)],
 );
