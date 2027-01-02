@@ -23,7 +23,7 @@ export function RefundNote({ startsOn, cancelDays, terms, today }: Props) {
         <strong>
           {today > last
             ? `Cancel up to ${cancelDays} ${cancelDays === 1 ? "day" : "days"} before arrival.`
-            : `Easy to cancel. Use the instant refund button on your booking page, or the link in your email, until ${longDay(last)}.`}
+            : `Use the instant refund button on your booking page, or the link in your email, until ${longDay(last)}.`}
         </strong>
       </p>
       {today <= last && (
