@@ -8,7 +8,10 @@ const WHATSAPP =
 const KEY =
   "M7.5 7a5 5 0 1 0 4.6 7H15v3h3v-3h3v-3.5h-8.9A5 5 0 0 0 7.5 7zm0 3.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z";
 
-type Talk = { reference: string; list: { id: number; isOurs: boolean; text: string; at: number }[] };
+const QUESTION =
+  "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 11v2h2v-2zm1-8a3.5 3.5 0 0 0-3.5 3.5h2A1.5 1.5 0 1 1 12 12h-1v2h2v-.2A3.5 3.5 0 0 0 12 7z";
+
+type Talk = { /** Null for a question without a booking. */ reference: string | null; list: { id: number; isOurs: boolean; text: string; at: number }[] };
 type Problem = "wrong" | "locked" | "busy" | "full" | "failed";
 type Said = { talk?: Talk | null; problem?: Problem };
 
@@ -40,9 +43,12 @@ const PROBLEMS: Record<Problem, string> = {
   failed: "That didn’t reach us. Please try again.",
 };
 
-/** What "Message us" opens: WhatsApp, or the chat about a booking. */
-export function ChatBox({ close }: { close: () => void }) {
-  const [wantsChat, setWantsChat] = useState(!site.whatsapp);
+/** The first choice, a question from anyone, or the way to the chat of a booking. */
+export type Step = "ways" | "ask" | "booking";
+
+/** What "Message us" opens: WhatsApp, a question, or the chat about a booking. */
+export function ChatBox({ close, first }: { close: () => void; first: Step }) {
+  const [step, setStep] = useState(first);
   /** Undefined until we know whether this browser has a chat open. */
   const [talk, setTalk] = useState<Talk | null>();
   const [problem, setProblem] = useState<Problem>();
@@ -76,7 +82,7 @@ export function ChatBox({ close }: { close: () => void }) {
   }, [close]);
 
   // Each step starts at its title, for people who listen to the page or use the keyboard.
-  useEffect(() => title.current?.focus({ preventScroll: true }), [wantsChat, inTalk]);
+  useEffect(() => title.current?.focus({ preventScroll: true }), [step, inTalk]);
   const last = talk?.list.at(-1)?.id;
   useEffect(() => {
     if (end.current) end.current.scrollTop = end.current.scrollHeight;
@@ -93,9 +99,9 @@ export function ChatBox({ close }: { close: () => void }) {
     setBusy(false);
     return said;
   };
-  const open = (event: FormEvent<HTMLFormElement>) => {
+  const begin = (event: FormEvent<HTMLFormElement>, how: "open" | "ask") => {
     event.preventDefault();
-    void send({ do: "open", ...Object.fromEntries(new FormData(event.currentTarget)) });
+    void send({ do: how, ...Object.fromEntries(new FormData(event.currentTarget)) });
   };
   const write = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -107,7 +113,7 @@ export function ChatBox({ close }: { close: () => void }) {
   };
   const leave = async () => {
     const said = await send({ do: "leave" });
-    if (!said.problem) setWantsChat(!site.whatsapp);
+    if (!said.problem) setStep("ways");
   };
 
   const wrong = problem && <p role="alert">{PROBLEMS[problem]}</p>;
@@ -115,6 +121,23 @@ export function ChatBox({ close }: { close: () => void }) {
     <h2 ref={title} tabIndex={-1}>
       {text}
     </h2>
+  );
+  const foot = (go: string) => (
+    <div className="chatbox__foot">
+      <button
+        type="button"
+        className="chatbox__back"
+        onClick={() => {
+          setProblem(undefined);
+          setStep("ways");
+        }}
+      >
+        Back
+      </button>
+      <button className="go" disabled={isBusy}>
+        {go}
+      </button>
+    </div>
   );
   return (
     <section
@@ -126,7 +149,9 @@ export function ChatBox({ close }: { close: () => void }) {
       {talk ? (
         <>
           {heading("Write to us")}
-          <p>Booking {talk.reference}. We answer here, and by email.</p>
+          <p>
+            {talk.reference && `Booking ${talk.reference}. `}We answer here, and by email.
+          </p>
           {talk.list.length > 0 && (
             <ul className="talk" translate="no" ref={end} tabIndex={0} aria-label="Messages" aria-live="polite">
               {talk.list.map((m) => (
@@ -162,11 +187,35 @@ export function ChatBox({ close }: { close: () => void }) {
             </div>
           </form>
         </>
-      ) : wantsChat ? (
+      ) : step === "ask" ? (
+        <>
+          {heading("Ask us anything")}
+          <p>We answer here, and by email.</p>
+          <form onSubmit={(event) => begin(event, "ask")}>
+            <label>
+              Your name
+              <input name="name" required maxLength={120} autoComplete="name" />
+            </label>
+            <label>
+              Email
+              <input name="email" type="email" required maxLength={200} autoComplete="email" />
+            </label>
+            <label>
+              Your question
+              <textarea name="text" rows={3} required maxLength={4000} />
+            </label>
+            <div className="trap" aria-hidden="true">
+              <input name="website" tabIndex={-1} autoComplete="off" aria-label="Leave this empty" />
+            </div>
+            {wrong}
+            {foot("Send")}
+          </form>
+        </>
+      ) : step === "booking" ? (
         <>
           {heading("Your booking")}
           <p>Both are in your confirmation email.</p>
-          <form onSubmit={open}>
+          <form onSubmit={(event) => begin(event, "open")}>
             <label>
               Email
               <input name="email" type="email" required maxLength={200} autoComplete="email" />
@@ -184,41 +233,34 @@ export function ChatBox({ close }: { close: () => void }) {
               />
             </label>
             {wrong}
-            <div className="chatbox__foot">
-              {site.whatsapp ? (
-                <button
-                  type="button"
-                  className="chatbox__back"
-                  onClick={() => {
-                    setProblem(undefined);
-                    setWantsChat(false);
-                  }}
-                >
-                  Back
-                </button>
-              ) : (
-                <span />
-              )}
-              <button className="go" disabled={isBusy}>
-                Open chat
-              </button>
-            </div>
+            {foot("Open chat")}
           </form>
         </>
       ) : (
         <>
           {heading("Message us")}
           <div className="chatbox__ways">
-            <a href={site.whatsapp!} target="_blank" rel="noopener">
+            {site.whatsapp && (
+              <a href={site.whatsapp} target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={WHATSAPP} />
+                </svg>
+                <span>
+                  <span>WhatsApp</span>
+                  <small>For any question</small>
+                </span>
+              </a>
+            )}
+            <button type="button" onClick={() => setStep("ask")}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={WHATSAPP} />
+                <path d={QUESTION} />
               </svg>
               <span>
-                <span>WhatsApp</span>
-                <small>For any question</small>
+                <span>Ask a question</span>
+                <small>Without a booking</small>
               </span>
-            </a>
-            <button type="button" onClick={() => setWantsChat(true)}>
+            </button>
+            <button type="button" onClick={() => setStep("booking")}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d={KEY} />
               </svg>

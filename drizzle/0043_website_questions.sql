@@ -1,0 +1,1 @@
+ALTER TABLE `conversations` ADD `email` text DEFAULT '' NOT NULL;

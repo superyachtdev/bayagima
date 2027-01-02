@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { site } from "@/content/site";
 import type { Db } from "@/db";
 import { bookings, conversations, messages, roomTypes } from "@/db/schema";
 import { emailSettings, sendEmail } from "./email";
@@ -17,6 +18,7 @@ export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export const CHANNELS: Record<Conversation["channel"], string> = {
   page: "Website chat",
+  visitor: "Website question",
   whatsapp: "WhatsApp",
   email: "Email",
 };
@@ -30,6 +32,8 @@ type Incoming = {
   channel: Conversation["channel"];
   address: string;
   name: string;
+  /** Of a visitor. */
+  email?: string;
   text: string;
   subject?: string;
   outsideId?: string;
@@ -78,6 +82,7 @@ export async function receive(db: Db, m: Incoming, now = new Date()): Promise<bo
       channel: m.channel,
       address: m.address,
       name: m.name,
+      email: m.email ?? "",
       bookingId,
       at: now,
       wroteAt: now,
@@ -114,17 +119,33 @@ export async function writeFromPage(db: Db, bookingId: string, text: string, now
     .from(bookings)
     .where(and(eq(bookings.id, bookingId), eq(bookings.status, "confirmed")));
   if (!booking) return false;
-  const before = await readFromPage(db, bookingId);
-  if (before.slice(-MOST_WAITING).filter((m) => !m.who).length >= MOST_WAITING) return false;
+  if (await isFull(db, "page", bookingId)) return false;
   return receive(db, { channel: "page", address: bookingId, name: booking.name, text, bookingId }, now);
 }
 
-export const readFromPage = (db: Db, bookingId: string) =>
+const isFull = async (db: Db, channel: "page" | "visitor", address: string) =>
+  (await readTalk(db, channel, address)).slice(-MOST_WAITING).filter((m) => !m.who).length >= MOST_WAITING;
+
+/** From someone without a booking. `address` is what we keep of their browser's key. */
+export async function writeAsVisitor(
+  db: Db,
+  from: { address: string; name: string; email: string },
+  text: string,
+  now = new Date(),
+) {
+  if (await isFull(db, "visitor", from.address)) return false;
+  // Anyone can type any email, so it is never taken for the guest of a booking.
+  return receive(db, { channel: "visitor", ...from, text, isSure: false }, now);
+}
+
+export const readFromPage = (db: Db, bookingId: string) => readTalk(db, "page", bookingId);
+
+export const readTalk = (db: Db, channel: "page" | "visitor", address: string) =>
   db
     .select({ id: messages.id, who: messages.who, text: messages.text, at: messages.at })
     .from(messages)
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
-    .where(and(eq(conversations.channel, "page"), eq(conversations.address, bookingId)))
+    .where(and(eq(conversations.channel, channel), eq(conversations.address, address)))
     .orderBy(asc(messages.at), asc(messages.id))
     .limit(200);
 
@@ -167,7 +188,8 @@ export const setWaiting = (db: Db, id: number, waiting: boolean) =>
 export const forgetMessages = (db: Db, bookingIds: string[], emails: string[]) =>
   db.delete(conversations).where(
     sql`${conversations.bookingId} in (select value from json_each(${JSON.stringify(bookingIds)}))
-      or (${conversations.channel} = 'email' and ${conversations.address} in (select value from json_each(${JSON.stringify(emails)})))`,
+      or (${conversations.channel} = 'email' and ${conversations.address} in (select value from json_each(${JSON.stringify(emails)})))
+      or (${conversations.channel} = 'visitor' and ${conversations.email} in (select lower(value) from json_each(${JSON.stringify(emails)})))`,
   );
 
 export const readMessagesOf = async (db: Db, bookingIds: string[]) =>
@@ -202,11 +224,16 @@ export async function reply(
     error = await answerByEmail(c.address, text, list, outsideId);
   }
   if (error) return error;
-  await db.batch([
-    db.insert(messages).values({ conversationId: id, who, text, at: now, outsideId }),
+  const [[saved]] = await db.batch([
+    db.insert(messages).values({ conversationId: id, who, text, at: now, outsideId }).returning({ id: messages.id }),
     db.update(conversations).set({ at: now, waiting: false }).where(eq(conversations.id, id)),
   ]);
   if (c.channel === "page") await tellGuest(db, c, text, url);
+  if (c.channel === "visitor") {
+    // They have most likely left the website, so staff should know if the email did not go out.
+    const problem = await tellVisitor(c, text);
+    if (problem) await db.update(messages).set({ error: problem }).where(eq(messages.id, saved.id));
+  }
   return null;
 }
 
@@ -257,6 +284,30 @@ async function tellGuest(db: Db, c: Conversation, text: string, url: string) {
       to: [booking.email],
       replyTo: settings.us[0],
       subject: `Our answer, booking ${booking.reference}`,
+      html: letter.html,
+      text: letter.text,
+    },
+    crypto.randomUUID(),
+  );
+}
+
+/** Returns what went wrong, or null. What they answer comes into our mailbox. */
+async function tellVisitor(c: Conversation, text: string): Promise<string | null> {
+  const settings = emailSettings();
+  if (!settings) return "Emails are not set up yet.";
+  const letter = write({
+    title: "We answered your question",
+    intro: "",
+    more: text,
+    facts: [],
+    end: "You can reply to this email.",
+  });
+  return sendEmail(
+    settings,
+    {
+      to: [c.email],
+      replyTo: mailbox()?.user ?? site.email,
+      subject: `Our answer to your question to ${site.name}`,
       html: letter.html,
       text: letter.text,
     },

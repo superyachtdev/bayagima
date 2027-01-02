@@ -56,7 +56,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>When you write or call:</strong> what you send us, on this website, by
-          email, phone, WhatsApp or Instagram. Our staff see messages in one place, next to your
+          email, phone, WhatsApp or Instagram. If you ask a question here without a booking, we
+          also need your name and email, so that we can answer. Our staff see messages in one place, next to your
           booking, with a copy of the emails we sent you about it.
         </li>
         <li>
@@ -65,8 +66,8 @@ export default function PrivacyPage() {
         <li>
           <strong>When you visit this website:</strong> your IP address and basic details of your
           browser, which are needed to show the site, keep it safe and find faults. When someone tries to open
-          the chat about a booking, we keep a code made from their IP address for about half an hour,
-          so that nobody can guess their way in. We also count how many visits get to each step of a
+          the chat about a booking, or asks a question there, we keep a code made from their IP address for about half an hour,
+          so that nobody can guess their way in or flood us with messages. We also count how many visits get to each step of a
           booking, and how many of those began with one of our ads. These are only totals for each
           day, made without cookies, and nobody can tell from them who you are.
         </li>
@@ -88,7 +89,8 @@ export default function PrivacyPage() {
       <AdCookies />
       <ul>
         <li>When you start a booking, one cookie remembers it for an hour.</li>
-        <li>When you open the chat about your booking, one cookie keeps it open for a day.</li>
+        <li>When you open the chat about your booking, one cookie keeps it open for a day. If you
+          ask a question without a booking, it does so for a week.</li>
         <li>
           On the payment page, Stripe sets its own cookies to take the payment and stop fraud. See{" "}
           <a href="https://stripe.com/cookies-policy/legal" target="_blank" rel="noopener">
@@ -126,7 +128,7 @@ export default function PrivacyPage() {
           </a>{" "}
           explains.
         </li>
-        <li>Resend sends our booking emails and news, and Spacemail runs our mailbox.</li>
+        <li>Resend sends our booking emails, answers and news, and tells us by email what you write on this website. Spacemail runs our mailbox.</li>
         <li>
           If you write to us on WhatsApp, Meta carries the messages. If you book on a booking site,
           Channex passes that booking on to us.

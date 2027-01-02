@@ -1240,9 +1240,12 @@ export const conversations = sqliteTable(
   "conversations",
   {
     id: integer().primaryKey(),
-    channel: text({ enum: ["page", "whatsapp", "email"] }).notNull(),
+    /** "visitor" is a question on the website from someone without a booking. */
+    channel: text({ enum: ["page", "visitor", "whatsapp", "email"] }).notNull(),
     address: text().notNull(),
     name: text().notNull(),
+    /** What a visitor typed, to answer them once they have left the website. Nobody checked it. */
+    email: text().notNull().default(""),
     /** Their stay at the hotel, if we know it. */
     bookingId: text().references(() => bookings.id, { onDelete: "set null" }),
     /** When the last message came in or went out. */

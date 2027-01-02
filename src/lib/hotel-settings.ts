@@ -122,6 +122,8 @@ export const HotelSettings = z.object({
   ownReports: z.array(z.object({ name: z.string().max(60), query: z.string().max(300) })).max(30).default([]),
   /** A box to write to us on the booking page, answered under Inbox, Guest messages. */
   guestChat: z.boolean().default(false),
+  /** Who gets an email when a guest writes on the website. Empty for nobody. */
+  chatEmails: z.array(z.email()).max(5).default(["contact@bayagima.com", "tim.wood@bayagima.com"]),
   /** The AI drafts answers for staff to check, and translates what guests write. */
   aiHelp: z.boolean().default(false),
   /** What the AI may tell guests: the wifi, breakfast, how to get here. */
