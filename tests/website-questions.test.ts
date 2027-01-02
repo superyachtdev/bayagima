@@ -101,9 +101,9 @@ describe("emails to us about the website's chat", () => {
     };
     expect(await noticeOf()).not.toContain("the last of these emails");
     const [{ id }] = await db.select({ id: conversations.id }).from(conversations).where(eq(conversations.address, "many"));
-    // With an answer from us in between, which does not count.
+    // With an answer from us at the end, which does not count, so that they can go on writing.
     const more = (who: string) => db.insert(messages).values({ conversationId: id, who, text: "Hi", at: later(48) });
-    await db.batch([more("Nim"), ...Array.from({ length: MOST_A_DAY - 2 }, () => more(""))]);
+    await db.batch([more(""), ...Array.from({ length: MOST_A_DAY - 3 }, () => more("")), more("Nim")]);
     expect(await noticeOf()).toContain("the last of these emails");
     expect(await noticeOf()).toBeUndefined();
     await saveSettings(db, { chatEmails: [] });
