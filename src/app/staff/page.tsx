@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
+import { z } from "zod";
 import { requireStaff } from "./session";
 import { Bar } from "@/components/staff/bar";
 import { Fact } from "@/components/staff/fact";
-import { Head } from "@/components/staff/head";
+import { Head, Tabs } from "@/components/staff/head";
 import { Icon } from "@/components/staff/icon";
-import { State } from "@/components/staff/state";
+import { LookTag, State } from "@/components/staff/state";
 import { Disputes } from "@/components/staff/news-alerts";
 import { StuckRefunds } from "@/components/staff/stuck-refunds";
 import { Tile } from "@/components/staff/tile";
@@ -24,11 +25,13 @@ import {
 } from "@/lib/bookings";
 import { formatDay, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { emailSettings } from "@/lib/email";
+import { PER_PAGE } from "@/lib/front-desk";
 import { owedOf } from "@/lib/bills";
 import { longDay } from "@/lib/cancel-days";
 import { getServices, whatIsMissing } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
-import { countNights, money } from "@/lib/rates";
+import { countNights, money, stayLength } from "@/lib/rates";
+import type { StaffMember } from "@/lib/staff";
 import { inTestMode } from "@/lib/stripe";
 
 export const metadata: Metadata = { title: "Villa bookings" };
@@ -47,15 +50,40 @@ const EMAILS = {
   "unpaid-us": "Notice of an unpaid second half to",
 };
 
-export default async function BookingsPage() {
+/** The villa's bookings from our website. The ones that are over have their own tab. */
+export default async function BookingsPage({ searchParams }: PageProps<"/staff">) {
   const who = await requireStaff("villa-bookings");
+  const query = await searchParams;
+  const showPast = query.show === "past";
+  const page = z.coerce.number().int().min(1).max(1000).catch(1).parse(query.page);
+  const comms = who.can.includes("messages");
+
+  return (
+    <>
+      <Bar who={who} here="/staff" />
+      <main>
+        <Head title="Villa bookings" about="Bookings from our website. Airbnb keeps its own." />
+        <Tabs
+          label="Bookings to show"
+          tabs={[
+            { href: "/staff", name: "Coming up", here: !showPast },
+            { href: "/staff?show=past", name: "Past bookings", here: showPast },
+          ]}
+        />
+        {showPast ? <Past page={page} comms={comms} /> : <Coming who={who} comms={comms} />}
+      </main>
+    </>
+  );
+}
+
+async function Coming({ who, comms }: { who: StaffMember; comms: boolean }) {
   const db = getDb();
   const services = getServices(db);
   if (services) await releaseOldHolds(services);
   await sendBookingEmails(db);
 
   const today = todayInSriLanka();
-  const [{ room }, active, past, clashes, unsent] = await Promise.all([
+  const [{ room }, active, clashes, unsent] = await Promise.all([
     readRoomType(db, VILLA),
     db
       .select()
@@ -68,20 +96,6 @@ export default async function BookingsPage() {
         ),
       )
       .orderBy(bookings.startsOn),
-    db
-      .select()
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.roomTypeId, VILLA),
-          or(
-            eq(bookings.status, "cancelled"),
-            and(eq(bookings.status, "confirmed"), lt(bookings.endsOn, today)),
-          ),
-        ),
-      )
-      .orderBy(desc(bookings.startsOn))
-      .limit(30),
     readClashes(db),
     readUnsent(db),
   ]);
@@ -92,89 +106,182 @@ export default async function BookingsPage() {
   const next = upcoming.find((b) => b.startsOn >= today);
   const nights = upcoming.reduce((sum, b) => sum + nightsBetween(b.startsOn, b.endsOn), 0);
   const paid = upcoming.reduce((sum, b) => sum + b.paidCents - b.refundedCents, 0);
-  const comms = who.can.includes("messages");
   const short = (day: Day) => formatDay(day, { day: "numeric", month: "short" });
 
   return (
     <>
-      <Bar who={who} here="/staff" />
-      <main>
-        <Head title="Villa bookings" about="Bookings from our website. Airbnb keeps its own." />
-        <dl className="tiles">
-          <Tile name="Next guest" value={next ? short(next.startsOn) : "None"}>
-            {next?.name ?? "No bookings yet"}
-          </Tile>
-          <Tile name="Coming up" value={String(upcoming.length)}>
-            {countNights(nights)}
-          </Tile>
-          <Tile name="Paid for these" value={money(paid, room.currency)}>
-            after refunds
-          </Tile>
-        </dl>
-        {missing.length > 0 ? (
-          <div className="bad">
-            <p>Guests can’t book on the website yet. They are sent to Airbnb. Still to do:</p>
-            <ul>
-              {missing.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ul>
-          </div>
+      <dl className="tiles">
+        <Tile name="Next guest" value={next ? short(next.startsOn) : "None"}>
+          {next?.name ?? "No bookings yet"}
+        </Tile>
+        <Tile name="Coming up" value={String(upcoming.length)}>
+          {countNights(nights)}
+        </Tile>
+        <Tile name="Paid for these" value={money(paid, room.currency)}>
+          after refunds
+        </Tile>
+      </dl>
+      {missing.length > 0 ? (
+        <div className="bad">
+          <p>Guests can’t book on the website yet. They are sent to Airbnb. Still to do:</p>
+          <ul>
+            {missing.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="good">
+          Guests can book the villa on the website.
+          {inTestMode() && " Stripe is in test mode, so no real money moves."}
+        </p>
+      )}
+
+      <StuckRefunds can={who.can} />
+      <Disputes can={who.can} of="villa" />
+      {!emailSettings() && (
+        <p className="bad">
+          Booking emails are off. Add Resend’s key in Cloudflare, as RESEND_API_KEY.
+        </p>
+      )}
+      {unsent.length > 0 && (
+        <div className="bad">
+          <p>These emails have not gone out:</p>
+          <ul>
+            {unsent.map((e) => (
+              <li key={e.reference + e.kind}>
+                {EMAILS[e.kind]} {e.kind.endsWith("us") ? "us" : e.email},
+                for {e.reference}. {e.error}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <h2>Coming up</h2>
+      {upcoming.length === 0 && <p className="card none">No bookings from the website yet.</p>}
+      {upcoming.map((b) => (
+        <Card key={b.id} booking={b} clash={clashing.has(b.id)} comms={comms}>
+          {who.can.includes("villa-refunds") && <Cancel booking={b} today={today} />}
+        </Card>
+      ))}
+
+      {paying.length > 0 && (
+        <>
+          <h2>Paying now</h2>
+          <p>These nights are kept for about half an hour while the guest pays.</p>
+          {paying.map((b) => (
+            <Card key={b.id} booking={b} clash={clashing.has(b.id)} />
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+/** Stays that are over, and bookings that were cancelled. One line each. */
+async function Past({ page, comms }: { page: number; comms: boolean }) {
+  const found = await getDb()
+    .select()
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.roomTypeId, VILLA),
+        or(
+          eq(bookings.status, "cancelled"),
+          and(eq(bookings.status, "confirmed"), lt(bookings.endsOn, todayInSriLanka())),
+        ),
+      ),
+    )
+    .orderBy(desc(bookings.startsOn), desc(bookings.createdAt))
+    .limit(PER_PAGE + 1)
+    .offset((page - 1) * PER_PAGE);
+  const date = (day: Day) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <>
+      <section className="card card--flush">
+        {found.length === 0 ? (
+          <p className="none">No past bookings{page > 1 ? " on this page" : " yet"}.</p>
         ) : (
-          <p className="good">
-            Guests can book the villa on the website.
-            {inTestMode() && " Stripe is in test mode, so no real money moves."}
-          </p>
-        )}
-
-        <StuckRefunds can={who.can} />
-        <Disputes can={who.can} of="villa" />
-        {!emailSettings() && (
-          <p className="bad">
-            Booking emails are off. Add Resend’s key in Cloudflare, as RESEND_API_KEY.
-          </p>
-        )}
-        {unsent.length > 0 && (
-          <div className="bad">
-            <p>These emails have not gone out:</p>
-            <ul>
-              {unsent.map((e) => (
-                <li key={e.reference + e.kind}>
-                  {EMAILS[e.kind]} {e.kind.endsWith("us") ? "us" : e.email},
-                  for {e.reference}. {e.error}
-                </li>
-              ))}
-            </ul>
+          <div className="scroll">
+            <table className="grid grid--cards">
+              <thead>
+                <tr>
+                  <th>Guest</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Status</th>
+                  <th>Contact</th>
+                  <th className="num">Paid</th>
+                  {comms && <th>Messages</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {found.slice(0, PER_PAGE).map((b) => (
+                  <tr key={b.id}>
+                    <td>
+                      {b.name}
+                      <small>{b.reference}</small>
+                      {b.note && <small>Note: {b.note}</small>}
+                    </td>
+                    <td className="nowrap" data-name="From">
+                      {date(b.startsOn)}
+                    </td>
+                    <td data-name="To">
+                      <span className="nowrap">{date(b.endsOn)}</span>
+                      <small> {stayLength(b)}</small>
+                    </td>
+                    <td>
+                      {b.status === "cancelled" ? <State of={b} /> : <LookTag look="out" />}
+                    </td>
+                    <td data-name="Contact">
+                      <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>
+                        {b.email}
+                      </a>
+                      <small>
+                        {" "}
+                        <a href={`tel:${b.phone.replace(/[^+\d]/g, "")}`}>{b.phone}</a>
+                      </small>
+                    </td>
+                    <td className="num" data-name="Paid">
+                      {money(b.paidCents, b.currency)}
+                      {b.status === "confirmed" && owedOf(b) > 0 && (
+                        <small> of {describePrice(b)}</small>
+                      )}
+                      {b.refundedCents > 0 && (
+                        <small> {money(b.refundedCents, b.currency)} refunded</small>
+                      )}
+                    </td>
+                    {comms && (
+                      <td>
+                        <Link href={`/staff/bookings/${b.id}/comms`} prefetch={false}>
+                          Guest comms
+                        </Link>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-
-        <h2>Coming up</h2>
-        {upcoming.length === 0 && <p className="card none">No bookings from the website yet.</p>}
-        {upcoming.map((b) => (
-          <Card key={b.id} booking={b} clash={clashing.has(b.id)} comms={comms}>
-            {who.can.includes("villa-refunds") && <Cancel booking={b} today={today} />}
-          </Card>
-        ))}
-
-        {paying.length > 0 && (
-          <>
-            <h2>Paying now</h2>
-            <p>These nights are kept for about half an hour while the guest pays.</p>
-            {paying.map((b) => (
-              <Card key={b.id} booking={b} clash={clashing.has(b.id)} />
-            ))}
-          </>
-        )}
-
-        {past.length > 0 && (
-          <>
-            <h2>Past and cancelled</h2>
-            {past.map((b) => (
-              <Card key={b.id} booking={b} clash={false} comms={comms} />
-            ))}
-          </>
-        )}
-      </main>
+      </section>
+      {(page > 1 || found.length > PER_PAGE) && (
+        <nav className="turns" aria-label="Pages">
+          {page > 1 && (
+            <Link href={`/staff?show=past&page=${page - 1}`} className="as-button plain">
+              Before
+            </Link>
+          )}
+          <span>Page {page}</span>
+          {found.length > PER_PAGE && (
+            <Link href={`/staff?show=past&page=${page + 1}`} className="as-button plain">
+              Next
+            </Link>
+          )}
+        </nav>
+      )}
     </>
   );
 }

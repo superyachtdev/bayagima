@@ -10,6 +10,7 @@ import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
 import { readBooking } from "@/lib/bookings";
 import { readComms } from "@/lib/comms";
+import { todayInSriLanka } from "@/lib/dates";
 import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Guest comms" };
@@ -26,6 +27,8 @@ export default async function CommsPage({ params }: PageProps<"/staff/bookings/[
   if (!b || ["closed", "walk-in", "on-hold", "released"].includes(b.status)) notFound();
   const isVilla = b.roomTypeId === VILLA;
   if (!who.can.includes(isVilla ? "villa-bookings" : "bookings")) notFound();
+  const isOver = b.status === "cancelled" || b.endsOn < todayInSriLanka();
+  const back = isVilla ? (isOver ? "/staff?show=past" : "/staff") : `/staff/bookings/${b.id}`;
   const { list, conversation } = await readComms(db, b);
   return (
     <>
@@ -38,7 +41,7 @@ export default async function CommsPage({ params }: PageProps<"/staff/bookings/[
               Answer
             </Link>
           )}
-          <Link href={isVilla ? "/staff" : `/staff/bookings/${b.id}`} className="as-button plain">
+          <Link href={back} className="as-button plain">
             <Icon name="bookings" /> {isVilla ? "Villa bookings" : "The booking"}
           </Link>
         </Head>
