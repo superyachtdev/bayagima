@@ -3,8 +3,10 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { letGo, nameOf, readBooking, readGroup, startBooking, Stay, type Booking } from "@/lib/bookings";
 import { getDb, type Db } from "@/db";
+import { makeNotice, sendNotice } from "@/lib/chat-notices";
 import { checkOut, readPeopleForm, saveArrivalTime, savePeopleAhead } from "@/lib/front-desk";
 import { readSettings } from "@/lib/hotel-settings";
 import { LONGEST, readFromPage, writeFromPage } from "@/lib/inbox";
@@ -233,6 +235,10 @@ export async function writeToUs(form: FormData): Promise<void> {
   let done = false;
   if (booking && text && (await withinLimit(getCloudflareContext().env.BOOKING_LIMIT))) {
     done = (await showsChat(db, booking)) && (await writeFromPage(db, id, text));
+    if (done) {
+      const notice = await makeNotice(db, "page", id, await siteUrl());
+      after(() => sendNotice(notice));
+    }
   }
   redirect(`${pageOf(booking?.groupId ?? id)}?wrote=${done ? 1 : 0}#messages`);
 }

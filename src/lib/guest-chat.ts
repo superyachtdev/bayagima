@@ -2,11 +2,13 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { bookings, chatTries, chatVisits } from "@/db/schema";
+import { bookings, chatTries, chatVisits, conversations } from "@/db/schema";
 import { readGroup, type Booking } from "./bookings";
+import { writeAsVisitor } from "./inbox";
 
 /**
- * The chat behind "Message us" on the website. A guest shows that they have a booking with its
+ * The chat behind "Message us" on the website. Anyone can ask a question with their name and email.
+ * A guest shows that they have a booking with its
  * email and reference, and gets the chat and nothing else. The id of a booking opens its page,
  * where one can cancel, so it never reaches the browser from here.
  */
@@ -15,6 +17,8 @@ import { readGroup, type Booking } from "./bookings";
 export const MOST_TRIES = 5;
 export const WAIT_MINUTES = 15;
 export const VISIT_SECONDS = 24 * 3600;
+/** A question stays open for longer, as there is nothing of a booking in it. */
+export const QUESTION_SECONDS = 7 * 24 * 3600;
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -94,6 +98,41 @@ export async function openChat(
       .where(eq(chatTries.visitor, visitor)),
   ]);
   return { token };
+}
+
+/** Starts the chat of someone without a booking. Only so many in a while, like the wrong tries. */
+export async function askQuestion(
+  db: Db,
+  asked: { name: string; email: string; text: string },
+  ip: string,
+  now = new Date(),
+): Promise<"locked" | { token: string; address: string }> {
+  if ((await countTry(db, hash(`question ${networkOf(ip)}`), now)) > MOST_TRIES) return "locked";
+  const token = randomBytes(32).toString("base64url");
+  const address = hash(token);
+  await writeAsVisitor(
+    db,
+    { address, name: asked.name.replace(/\s+/g, " ").trim(), email: asked.email.trim().toLowerCase() },
+    asked.text,
+    now,
+  );
+  return { token, address };
+}
+
+/** The question that this browser asked. */
+export async function readQuestion(db: Db, token: string | undefined, now = new Date()) {
+  if (!token) return null;
+  const [found] = await db
+    .select({ address: conversations.address, name: conversations.name, email: conversations.email })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.channel, "visitor"),
+        eq(conversations.address, hash(token)),
+        gt(conversations.at, new Date(now.getTime() - QUESTION_SECONDS * 1000)),
+      ),
+    );
+  return found ?? null;
 }
 
 /** The booking this browser may chat about, while it stands. */

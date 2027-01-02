@@ -72,7 +72,17 @@ export async function saveInbox(_: Result, form: FormData): Promise<Result> {
   const who = await requireStaff("settings");
   const facts = z.string().trim().max(6000).safeParse(form.get("houseFacts") ?? "");
   if (!facts.success) return no("That is too long.");
+  const emails = z
+    .array(z.email())
+    .max(5)
+    .safeParse(
+      String(form.get("chatEmails") ?? "")
+        .split(/[\s,;]+/)
+        .filter(Boolean),
+    );
+  if (!emails.success) return no("Please check the email addresses. There can be five at most.");
   await saveSettings(getDb(), {
+    chatEmails: emails.data,
     guestChat: form.get("guestChat") === "on",
     aiHelp: form.get("aiHelp") === "on",
     houseFacts: facts.data,

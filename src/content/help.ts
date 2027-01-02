@@ -54,6 +54,7 @@ export const GUIDES: { title: string; needs: Permission; href: string; steps: st
       "Write your answer, or press Suggest an answer and correct it.",
       "Press Send. It goes back the way the guest wrote to us.",
       "Guests with a booking can also write with Message us on the website. We have checked their email and reference.",
+      "No booking means that someone asked a question on the website. Nobody checked who they are, so don’t tell them about any booking.",
       "To see everything we wrote to each other, open their booking and press Guest comms.",
     ],
   },

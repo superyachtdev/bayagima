@@ -15,7 +15,7 @@ import { VILLA } from "@/lib/availability";
 import { readBooking } from "@/lib/bookings";
 import { readSettings } from "@/lib/hotel-settings";
 import { mailbox, readMailbox, readMailState } from "@/lib/mailbox";
-import { CHANNELS, isShut, readConversation, readInbox, whatsApp } from "@/lib/inbox";
+import { CHANNELS, isShut, readConversation, readInbox, whatsApp, type Conversation } from "@/lib/inbox";
 import { place } from "@/lib/place";
 
 export const metadata: Metadata = { title: "Messages" };
@@ -28,6 +28,11 @@ const when = (at: Date) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+
+const addressOf = (c: Conversation) =>
+  ({ page: "", visitor: c.email, whatsapp: `+${c.address}`, email: c.address })[c.channel];
+
+const NoBooking = () => <span className="tag tag--on-hold">No booking</span>;
 
 /** What guests write, from every side, in one list. */
 export default async function MessagesPage({ searchParams }: PageProps<"/staff/guests/messages">) {
@@ -46,7 +51,14 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
         <Bar who={who} here="/staff/inbox" />
         <main>
           <KeepFresh seconds={20} />
-          <Head title={c.name} about={`${CHANNELS[c.channel]}${c.channel === "page" ? "" : `, ${c.channel === "whatsapp" ? "+" : ""}${c.address}`}`}>
+          <Head
+            title={
+              <>
+                {c.name} {c.channel === "visitor" && <NoBooking />}
+              </>
+            }
+            about={[CHANNELS[c.channel], addressOf(c)].filter(Boolean).join(", ")}
+          >
             {c.bookingId && who.can.includes(isVilla ? "villa-bookings" : "bookings") && (
               <Link href={isVilla ? "/staff" : `/staff/bookings/${c.bookingId}`} className="as-button plain">
                 Their booking
@@ -65,6 +77,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
                   <small>
                     {m.who || c.name}, {when(m.at)}
                   </small>
+                  {m.error && <small className="bad">Not emailed: {m.error}</small>}
                   {!m.who && s.aiHelp && <InEnglish id={c.id} message={m.id} />}
                 </li>
               ))}
@@ -114,7 +127,8 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
             {list.map(({ conversation: c, reference, isVilla, last }) => (
               <li key={c.id}>
                 <span>
-                  <Link href={`/staff/guests/messages?id=${c.id}`}>{c.name}</Link>
+                  <Link href={`/staff/guests/messages?id=${c.id}`}>{c.name}</Link>{" "}
+                  {c.channel === "visitor" && <NoBooking />}
                   <br />
                   <small>
                     {CHANNELS[c.channel]}, {when(c.at)}
@@ -140,6 +154,10 @@ export default async function MessagesPage({ searchParams }: PageProps<"/staff/g
               <label className="tick">
                 <input type="checkbox" name="guestChat" defaultChecked={s.guestChat} />
                 Hotel guests can write to us on their booking page
+              </label>
+              <label>
+                Who gets an email when someone writes on the website, with commas between addresses
+                <input name="chatEmails" maxLength={600} defaultValue={s.chatEmails.join(", ")} />
               </label>
               <label className="tick">
                 <input type="checkbox" name="aiHelp" defaultChecked={s.aiHelp} />
