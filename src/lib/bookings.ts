@@ -8,6 +8,7 @@ import {
   bookings,
   calendarBlocks,
   calendarFeeds,
+  laterPayments,
   payments,
   properties,
   roomTypes,
@@ -25,6 +26,8 @@ import { freeUnits, freeUnitsByType, HOTEL, nightAlreadySold, sellNights } from 
 import {
   chooseExtra,
   depositOf,
+  halfRule,
+  halfTerms,
   money,
   priceLines,
   quote,
@@ -82,6 +85,8 @@ export const Stay = z
     plan: text(12).optional(),
     /** Only for the hotel: the ids of extras, with commas between them. */
     extras: text(200).optional(),
+    /** Only for the villa: "half" to pay the other half later. */
+    pay: text(5).optional(),
     /** "1" when the visit began with a Google ad. */
     ad: text(5).optional(),
   })
@@ -90,7 +95,7 @@ export type Stay = z.infer<typeof Stay>;
 
 export type StartResult =
   | { ok: true; id: string; payUrl: string }
-  | { ok: false; reason: "closed" | "dates" | "taken" | "price" | "unsure" };
+  | { ok: false; reason: "closed" | "dates" | "taken" | "price" | "unsure" | "half" };
 
 /**
  * Holds the nights and prepares the payment with Stripe. `payUrl` is our own page for it, which the
@@ -166,6 +171,11 @@ export async function startBooking(
   const total = parts.reduce((sum, p) => sum + p.price.totalCents, sumOf(chosenExtras));
   if (total !== stay.total) return { ok: false, reason: "price" };
 
+  const paysHalf = isVilla && stay.pay === "half";
+  const half = paysHalf ? depositOf(total, halfRule(room.cancelDays), stay.arrive, today) : null;
+  // The page was open past the last day for it. They must not pay more than they agreed to.
+  if (paysHalf && !half) return { ok: false, reason: "half" };
+
   await releaseOldHolds({ db, stripe, airbnbUrl }, now);
   if (isVilla) {
     const problem = await villaProblem({ db, stripe, airbnbUrl }, stay, now);
@@ -178,7 +188,7 @@ export async function startBooking(
   const made = parts.map(({ room, party, price }, i) => {
     // Extras are for everyone, so they go on the first room.
     const extras = i === 0 ? chosenExtras : [];
-    const deposit = depositOf(price.totalCents + sumOf(extras), rule, stay.arrive, today);
+    const deposit = half ?? depositOf(price.totalCents + sumOf(extras), rule, stay.arrive, today);
     return {
       id: i === 0 ? id : crypto.randomUUID(),
       groupId: parts.length > 1 ? id : null,
@@ -197,7 +207,9 @@ export async function startBooking(
       currency: rates.currency,
       totalCents: price.totalCents,
       priceLines: priceLines(price, rates.currency),
-      terms: plan?.terms || room.terms,
+      terms: half
+        ? `${room.terms}\n\n${halfTerms(total - half.cents, rates.currency, half.balanceOn!)}`
+        : plan?.terms || room.terms,
       cancelDays: plan?.terms ? plan.cancelDays : room.cancelDays,
       planId: plan?.id,
       planName: plan?.name ?? "",
@@ -323,7 +335,7 @@ const pageOf = (id: string, siteUrl: string) => new URL(`/reserve/booking/${id}`
 
 type ToPay = Pick<
   typeof bookings.$inferInsert,
-  "reference" | "startsOn" | "endsOn" | "email" | "currency" | "totalCents" | "depositCents"
+  "reference" | "roomTypeId" | "startsOn" | "endsOn" | "email" | "currency" | "totalCents" | "depositCents"
 > & { id: string; chosenExtras: ChosenExtra[] };
 
 function checkout(
@@ -341,6 +353,8 @@ function checkout(
     price_data: { currency: booking.currency, unit_amount, product_data: { name } },
   });
   const dates = `${long(booking.startsOn)} to ${long(booking.endsOn)}`;
+  // Stripe keeps the card, so that we can charge the second half to it.
+  const keepsCard = booking.roomTypeId === VILLA && !!booking.depositCents;
   return {
     mode: "payment",
     // Our page shows the payment. Stripe only draws the card fields in it.
@@ -349,7 +363,7 @@ function checkout(
     // Guests pay in the currency they saw, so refunds match to the cent.
     adaptive_pricing: { enabled: false },
     line_items: made.some((b) => b.depositCents)
-      ? [line(`Deposit: ${names}, ${dates}`, made.reduce((sum, b) => sum + firstPayment(b), 0), 1)]
+      ? [line(`${keepsCard ? "First half" : "Deposit"}: ${names}, ${dates}`, made.reduce((sum, b) => sum + firstPayment(b), 0), 1)]
       : [
           ...parts.flatMap(({ room, price }) => [
             ...price.lines.map((l) =>
@@ -364,11 +378,13 @@ function checkout(
           ...booking.chosenExtras.map((e) => line(e.what, e.cents, 1)),
         ],
     customer_email: booking.email,
+    ...(keepsCard && { customer_creation: "always" }),
     client_reference_id: booking.id,
     metadata: { booking: booking.id },
     payment_intent_data: {
       // The card is approved first and charged a moment later, after a last look at Airbnb.
       capture_method: "manual",
+      ...(keepsCard && { setup_future_usage: "off_session" }),
       description: `Bayagima ${booking.reference}: ${names}, ${dates}`,
       receipt_email: booking.email,
       metadata: { booking: booking.id },
@@ -488,7 +504,10 @@ export async function settle(services: Services, any: string, now = new Date()):
   }
 }
 
-/** Payments are only written down one by one for the hotel. The villa is paid once, in full. */
+/**
+ * Payments are only written down one by one for the hotel. The villa is paid at once or in two
+ * halves, and the second one is in `later_payments`.
+ */
 const hotelBookingIs = (id: string, status: Booking["status"]) =>
   sql`exists (select 1 from ${bookings} inner join ${roomTypes} on ${roomTypes.id} = ${bookings.roomTypeId}
     where ${bookings.id} = ${id} and ${bookings.status} = ${status} and ${roomTypes.propertyId} = ${HOTEL})`;
@@ -639,13 +658,23 @@ export async function cardPayments(db: Db, booking: Booking): Promise<CardRefund
     .from(payments)
     .where(and(eq(payments.bookingId, booking.id), eq(payments.method, "stripe")))
     .groupBy(payments.stripePayment);
-  // The villa is paid once, and that is not written down as a payment.
   if (rows.length === 0 && booking.stripePayment && booking.roomTypeId === VILLA) {
-    return [{ stripePayment: booking.stripePayment, cents: booking.paidCents }];
+    const rest = await restPayments(db, booking.id);
+    const first = { stripePayment: booking.stripePayment, cents: booking.paidCents - sumOf(rest) };
+    return [first, ...rest];
   }
   return rows.flatMap((r) =>
     r.stripePayment && r.cents > 0 ? [{ stripePayment: r.stripePayment, cents: r.cents }] : [],
   );
+}
+
+/** What a villa guest paid after the first half. */
+export async function restPayments(db: Db, bookingId: string): Promise<CardRefund[]> {
+  const rows = await db
+    .select({ stripePayment: laterPayments.stripePayment, cents: laterPayments.cents })
+    .from(laterPayments)
+    .where(and(eq(laterPayments.bookingId, bookingId), eq(laterPayments.status, "paid")));
+  return rows.flatMap(({ stripePayment, cents }) => (stripePayment ? [{ stripePayment, cents }] : []));
 }
 
 export type CardRefund = { stripePayment: string; cents: number };

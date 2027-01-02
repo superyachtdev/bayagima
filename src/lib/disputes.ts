@@ -2,7 +2,7 @@ import "server-only";
 import { eq, notInArray, or, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import type { Db } from "@/db";
-import { bookings, disputes, payments } from "@/db/schema";
+import { bookings, disputes, laterPayments, payments } from "@/db/schema";
 import { tellPhones } from "./push";
 
 /**
@@ -38,6 +38,8 @@ export async function saveDispute(db: Db, d: Stripe.Dispute, now = new Date()): 
             eq(bookings.stripePayment, payment),
             sql`exists (select 1 from ${payments} where ${payments.bookingId} = ${bookings.id}
               and ${payments.stripePayment} = ${payment})`,
+            sql`${bookings.id} in (select ${laterPayments.bookingId} from ${laterPayments}
+              where ${laterPayments.stripePayment} = ${payment})`,
           ),
         )
         .orderBy(bookings.createdAt)

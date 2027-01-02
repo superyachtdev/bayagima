@@ -24,6 +24,8 @@ import {
 } from "@/lib/bookings";
 import { formatDay, nightsBetween, todayInSriLanka, type Day } from "@/lib/dates";
 import { emailSettings } from "@/lib/email";
+import { owedOf } from "@/lib/bills";
+import { longDay } from "@/lib/cancel-days";
 import { getServices, whatIsMissing } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
 import { countNights, money } from "@/lib/rates";
@@ -38,7 +40,9 @@ const EMAILS = {
   after: "Email after the stay to",
   cancelled: "Cancellation to",
   "cancelled-us": "Cancellation notice to",
-  balance: "The reminder to pay the rest, to",
+  balance: "The reminder about the rest, to",
+  unpaid: "The link to pay the second half, to",
+  "unpaid-us": "Notice of an unpaid second half to",
 };
 
 export default async function BookingsPage() {
@@ -176,6 +180,9 @@ export default async function BookingsPage() {
 type CardProps = { booking: Booking; clash: boolean; comms?: boolean; children?: React.ReactNode };
 
 function Card({ booking: b, clash, comms, children }: CardProps) {
+  const owed = b.status === "confirmed" ? owedOf(b) : 0;
+  // On the day itself the timer may still have to run.
+  const isUnpaid = owed > 0 && !!b.balanceOn && b.balanceOn < todayInSriLanka();
   return (
     <article>
       <div className="article__top">
@@ -188,12 +195,21 @@ function Card({ booking: b, clash, comms, children }: CardProps) {
           them soon.
         </p>
       )}
+      {isUnpaid && (
+        <p className="bad">
+          The second half, {money(owed, b.currency)}, was due on {longDay(b.balanceOn!)} and is not
+          paid. The guest has a link to pay it. The booking stands until you cancel it.
+        </p>
+      )}
       <dl className="facts facts--wide">
         <Fact name="Guest">{b.name}</Fact>
         <Fact name={b.status === "held" ? "To pay" : "Paid"}>
-          {describePrice(b)}
+          {owed > 0 ? `${money(b.paidCents, b.currency)} of ${describePrice(b)}` : describePrice(b)}
           {b.status === "cancelled" && `, ${money(b.refundedCents, b.currency)} refunded`}
         </Fact>
+        {owed > 0 && b.balanceOn && !isUnpaid && (
+          <Fact name="Second half">Charged by itself on {longDay(b.balanceOn)}</Fact>
+        )}
         <Fact name="Email">
           <a href={`mailto:${b.email}?subject=Your stay at Bayagima, ${b.reference}`}>{b.email}</a>
         </Fact>

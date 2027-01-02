@@ -24,7 +24,7 @@ import { VILLA } from "@/lib/availability";
 import { writeReview } from "@/lib/reviews";
 
 export type BookState = {
-  problem?: "form" | "closed" | "dates" | "taken" | "price" | "unsure" | "failed" | "busy";
+  problem?: "form" | "closed" | "dates" | "taken" | "price" | "unsure" | "half" | "failed" | "busy";
   /** What the guest typed, so nothing is lost when something goes wrong. */
   typed: Record<"name" | "email" | "phone" | "note", string>;
 };

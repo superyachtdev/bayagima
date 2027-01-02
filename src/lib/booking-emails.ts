@@ -5,8 +5,8 @@ import { getDb, type Db } from "@/db";
 import { bookingEmails, bookings, roomTypes, sentEmails } from "@/db/schema";
 import { site } from "@/content/site";
 import { VILLA } from "./availability";
-import { owedOf } from "./bills";
-import { cancelUntil, longDay } from "./cancel-days";
+import { isOwing, owedOf } from "./bills";
+import { cancelUntil, lastDayToCancel, longDay } from "./cancel-days";
 import { addDays, formatDay, todayInSriLanka, type Day, leavesOn } from "./dates";
 import { emailSettings, sendEmail, type Email, type EmailSettings } from "./email";
 import { HOTEL } from "./hotel";
@@ -46,9 +46,25 @@ export const cancelledRows = (db: Db, id: string, now: Date) =>
     )
     .onConflictDoNothing();
 
-/** News of a cancellation is for cancelled bookings, and everything else for the ones that stand. */
-const stillTrue = sql`${bookings.status} =
-  case when ${bookingEmails.kind} in ('cancelled', 'cancelled-us') then 'cancelled' else 'confirmed' end`;
+/** The same when the second half of a villa stay could not be charged. */
+export const unpaidRows = (db: Db, id: string, when: SQL, now: Date) =>
+  db
+    .insert(bookingEmails)
+    .select(
+      sql`select ${bookings.id}, kinds.value, ${now.getTime()}, null, null, null
+        from ${bookings}, json_each('["unpaid","unpaid-us"]') as kinds
+        where ${bookings.id} = ${id} and ${bookings.status} = 'confirmed' and ${when}`,
+    )
+    .onConflictDoNothing();
+
+/**
+ * News of a cancellation is for cancelled bookings, and everything else for the ones that stand.
+ * Nobody hears that something is unpaid once it is paid.
+ */
+const stillTrue = sql`(${bookings.status} =
+  case when ${bookingEmails.kind} in ('cancelled', 'cancelled-us') then 'cancelled' else 'confirmed' end
+  and (${bookingEmails.kind} not in ('unpaid', 'unpaid-us')
+    or ${bookings.totalCents} + ${bookings.extrasCents} > ${bookings.paidCents}))`;
 
 /** Sends what is waiting once the page is out, so nobody waits for it. */
 export async function sendBookingEmails(db: Db = getDb()): Promise<void> {
@@ -103,7 +119,10 @@ export async function sendWaiting(
     if (mine.length === 0) continue;
     const rooms = await roomsOf(db, booking, room);
     let email: Email;
-    if (kind === "balance") email = payTheRest(booking, rooms, url);
+    if (kind === "balance") {
+      email = booking.roomTypeId === VILLA ? soonCharged(booking, rooms, url) : payTheRest(booking, rooms, url);
+    } else if (kind === "unpaid") email = unpaidForGuest(booking, rooms, url);
+    else if (kind === "unpaid-us") email = unpaidForUs(booking, rooms, url, settings.us);
     else if (kind === "us") email = forUs(booking, rooms, url, settings.us);
     else if (kind === "guest") email = forGuest(booking, rooms, url);
     else if (kind === "cancelled") email = cancelledForGuest(booking, url, rooms);
@@ -120,7 +139,7 @@ export async function sendWaiting(
       .update(bookingEmails)
       .set(error ? { error } : { sentAt: now, error: null })
       .where(row);
-    if (!error && kind !== "us" && kind !== "cancelled-us") {
+    if (!error && !kind.endsWith("us")) {
       await keepSent(db, { bookingId: booking.id, kind, at: now }, email);
     }
     // The reason can quote an address, so it is only shown to staff.
@@ -182,6 +201,18 @@ export async function planStayEmails(db: Db, now = new Date()): Promise<void> {
       and ${bookings.balanceOn} <= ${addDays(today, REMIND_DAYS)} and ${bookings.startsOn} >= ${today}
       and ${owedByGroup} > 0`,
   );
+  // Villa guests hear a few days ahead that we charge the second half. Someone who booked in the
+  // last few days has just read it.
+  await db
+    .insert(bookingEmails)
+    .select(
+      sql`select ${bookings.id}, 'balance', ${now.getTime()}, null, null, null from ${bookings}
+        where ${bookings.status} = 'confirmed' and ${bookings.roomTypeId} = ${VILLA}
+        and ${bookings.balanceOn} > ${today} and ${bookings.balanceOn} <= ${addDays(today, REMIND_DAYS)}
+        and ${bookings.createdAt} < ${now.getTime() - REMIND_DAYS * 24 * 60 * MINUTE}
+        and ${isOwing}`,
+    )
+    .onConflictDoNothing();
   if (mailBefore) {
     await add(
       "before",
@@ -252,6 +283,12 @@ function paidFacts(rooms: NamedRoom[]): [string, string][] {
   const owed = total(rooms, owedOf);
   const paid = money(total(rooms, (b) => b.paidCents), currency);
   if (owed <= 0) return [["Paid", paid]];
+  if (rooms[0].booking.roomTypeId === VILLA && balanceOn) {
+    return [
+      ["Paid", paid],
+      ["Second half", `${money(owed, currency)}, charged to the same card on ${longDay(balanceOn)}`],
+    ];
+  }
   const when = balanceOn ? `Please pay it by ${longDay(balanceOn)}` : "You can pay it at the hotel";
   return [
     ["Paid", paid],
@@ -300,7 +337,7 @@ export function forUs(b: Booking, rooms: NamedRoom[], url: string, to: string[])
   const isVilla = b.roomTypeId === VILLA;
   const letter: Letter = {
     title: "New booking",
-    intro: `${oneLine(b.name)} booked ${room} and has paid${total(rooms, owedOf) > 0 ? " a deposit" : ""}.`,
+    intro: `${oneLine(b.name)} booked ${room} and has paid${total(rooms, owedOf) > 0 ? (isVilla ? " half" : " a deposit") : ""}.`,
     facts: [
       ["Booking reference", b.reference],
       ...stayFacts(rooms, isVilla),
@@ -396,6 +433,69 @@ export function payTheRest(b: Booking, rooms: NamedRoom[], url: string): Email {
       ],
       link: ["Pay on my booking page", `${url}/reserve/booking/${b.groupId ?? b.id}`],
       end: `Questions? Reply to this email or call ${site.phone.label}.`,
+    }),
+  };
+}
+
+/** A few days before we charge the second half of a villa stay. */
+export function soonCharged(b: Booking, rooms: NamedRoom[], url: string): Email {
+  const until = lastDayToCancel(b);
+  return {
+    to: [b.email],
+    replyTo: site.email,
+    subject: `${testMark()}The second half of your stay at ${site.name}`,
+    ...write({
+      title: "The second half of your stay",
+      intro: `Dear ${oneLine(b.name)}, on ${longDay(b.balanceOn!)} we charge the second half to the card you booked with. There is nothing you need to do.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(rooms, true),
+        ["Second half", money(total(rooms, owedOf), b.currency)],
+        ...(until ? ([["Last day to cancel online", longDay(until)]] as [string, string][]) : []),
+      ],
+      link: ["See my booking", `${url}/reserve/booking/${b.id}`],
+      end: `Questions? Reply to this email or call ${site.phone.label}.`,
+    }),
+  };
+}
+
+/** The card was refused for the second half of a villa stay. */
+export function unpaidForGuest(b: Booking, rooms: NamedRoom[], url: string): Email {
+  return {
+    to: [b.email],
+    replyTo: site.email,
+    subject: `${testMark()}Please pay the second half of your stay at ${site.name}`,
+    ...write({
+      title: "Your payment didn’t go through",
+      intro: `Dear ${oneLine(b.name)}, we tried to charge the second half of your stay, but your bank didn’t accept it. Please pay it on your booking page. You can use the same card or another one.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(rooms, true),
+        ["To pay", money(total(rooms, owedOf), b.currency)],
+      ],
+      link: ["Pay the second half", `${url}/reserve/booking/${b.id}`],
+      end: `Questions? Reply to this email or call ${site.phone.label}.`,
+    }),
+  };
+}
+
+export function unpaidForUs(b: Booking, rooms: NamedRoom[], url: string, to: string[]): Email {
+  return {
+    to,
+    replyTo: b.email,
+    subject: `${testMark()}Second half not paid: ${b.reference}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
+    ...write({
+      title: "The second half is not paid",
+      intro: `The card of ${oneLine(b.name)} was refused. We sent them a link to pay, and we try the card again on the next two days. The booking stands until you cancel it.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(rooms, true),
+        ["Not paid", money(total(rooms, owedOf), b.currency)],
+        ["Email", b.email],
+        ["Phone", b.phone],
+      ],
+      link: ["Open in the backend", `${url}/staff`],
+      end: "Reply to this email to write to the guest.",
     }),
   };
 }

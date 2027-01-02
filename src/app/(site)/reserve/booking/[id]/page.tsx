@@ -25,7 +25,7 @@ import { canCancelAll, readRefund } from "@/lib/guest-cancel";
 import { readSettings } from "@/lib/hotel-settings";
 import { readFromPage } from "@/lib/inbox";
 import { readRequests } from "@/lib/jobs";
-import { readLater, readShares, settleLater } from "@/lib/later-payments";
+import { readLater, readShares, settleLater, wasRefused } from "@/lib/later-payments";
 import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
@@ -132,7 +132,9 @@ export default async function BookingPage({
   const refunded = sum((b) => b.refundedCents);
   // Orders and extras of the stay are settled at the desk, unless there is something left before it.
   const owed =
-    booking.status === "confirmed" && !isVilla ? sumOf(await readShares(db, standing)) : 0;
+    booking.status === "confirmed" ? sumOf(await readShares(db, standing)) : 0;
+  // The second half of a villa stay is charged by itself, and a guest only pays it here if that failed.
+  const failedHalf = isVilla && owed > 0 && (await wasRefused(db, booking.id));
   const isComing = booking.status === "confirmed" && !isVilla && !booking.arrivedAt;
   const news = isComing ? await readNews(db, booking.email) : null;
   const getsNews = !!news?.agreedAt && !news.stoppedAt;
@@ -273,9 +275,11 @@ export default async function BookingPage({
             )}
             <Fact name="Paid">{say(paid)}</Fact>
             {owed > 0 && (
-              <Fact name="Still to pay">
+              <Fact name={isVilla ? "Second half" : "Still to pay"}>
                 {say(owed)}
-                {!booking.arrivedAt &&
+                {isVilla && !failedHalf && `, charged to the same card on ${longDay(booking.balanceOn!)}`}
+                {!isVilla &&
+                  !booking.arrivedAt &&
                   (booking.balanceOn
                     ? `. Please pay it by ${longDay(booking.balanceOn)}`
                     : ". You can also pay it at the hotel")}
@@ -296,6 +300,12 @@ export default async function BookingPage({
             <a href={`mailto:${site.email}?subject=Booking ${booking.reference}`}>{site.email}</a>{" "}
             or call {site.phone.label}. Please keep the link to this page.
           </p>
+          {failedHalf && !later && (
+            <p role="alert">
+              We couldn’t charge the second half to your card. Please pay it here, with the same card
+              or another one.
+            </p>
+          )}
           {later?.status === "paid" && <p role="status">Thank you. We have your payment.</p>}
           {later?.status === "ended" && (
             <p role="alert">That payment didn’t go through, so nothing was charged. Please try again.</p>
@@ -303,7 +313,7 @@ export default async function BookingPage({
           {pay === "failed" && (
             <p role="alert">We can’t show the card form right now. Please try again soon.</p>
           )}
-          {owed >= 50 && services && key && (
+          {owed >= 50 && (!isVilla || failedHalf) && services && key && (
             <form action={payRest}>
               <input type="hidden" name="id" value={id} />
               <button className="go">Pay {say(owed)} by card</button>
@@ -439,7 +449,7 @@ export default async function BookingPage({
                 today={todayInSriLanka()}
               />
               {card ? (
-                <PayForm {...card} />
+                <PayForm {...card} keepsCard={isVilla && toPayNow < price} />
               ) : (
                 <p role="alert">
                   If you’ve just paid, open this page again in a minute. If not, we can’t show the
@@ -481,13 +491,17 @@ export default async function BookingPage({
                   </div>
                 )}
                 <div className="pay__total">
-                  <dt>{toPayNow < price ? "Deposit to pay now" : "Total to pay now"}</dt>
+                  <dt>
+                    {toPayNow === price ? "Total to pay now" : isVilla ? "Half to pay now" : "Deposit to pay now"}
+                  </dt>
                   <dd>{say(toPayNow)}</dd>
                 </div>
                 {toPayNow < price && (
                   <div>
                     <dt>
-                      The rest, {booking.balanceOn ? `by ${longDay(booking.balanceOn)}` : "at the hotel"}
+                      {isVilla
+                        ? `Charged to the same card on ${longDay(booking.balanceOn!)}`
+                        : `The rest, ${booking.balanceOn ? `by ${longDay(booking.balanceOn)}` : "at the hotel"}`}
                     </dt>
                     <dd>{say(price - toPayNow)}</dd>
                   </div>

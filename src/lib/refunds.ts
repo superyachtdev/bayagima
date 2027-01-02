@@ -2,8 +2,8 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import type { Db } from "@/db";
-import { bookings, payments } from "@/db/schema";
-import type { Booking } from "./bookings";
+import { bookings, laterPayments, payments } from "@/db/schema";
+import { restPayments, type Booking } from "./bookings";
 
 /**
  * `waiting` means that Stripe holds the refund, usually because our balance there is too low. It
@@ -47,8 +47,11 @@ async function readBack(db: Db, b: Booking) {
       sql`${payments.bookingId} = ${b.id} and ${payments.method} = 'stripe' and ${payments.cents} < 0`,
     )
     .groupBy(payments.stripePayment);
-  // The villa's payments are not written down one by one.
-  if (rows.length === 0) return { ids: [b.stripePayment!], cents: b.refundedCents };
+  // The villa's refunds are not written down one by one.
+  if (rows.length === 0) {
+    const rest = await restPayments(db, b.id);
+    return { ids: [b.stripePayment!, ...rest.map((r) => r.stripePayment)], cents: b.refundedCents };
+  }
   return {
     ids: rows.flatMap((r) => (r.id ? [r.id] : [])),
     cents: rows.reduce((sum, r) => sum + r.cents, 0),
@@ -72,7 +75,8 @@ export async function readStuckRefunds(stripe: Stripe, db: Db, now = new Date())
     .from(bookings)
     .where(
       sql`${bookings.status} = 'cancelled' and (${bookings.stripePayment} in ${ids} or ${bookings.id} in
-        (select ${payments.bookingId} from ${payments} where ${payments.stripePayment} in ${ids}))`,
+        (select ${payments.bookingId} from ${payments} where ${payments.stripePayment} in ${ids}) or ${bookings.id} in
+        (select ${laterPayments.bookingId} from ${laterPayments} where ${laterPayments.stripePayment} in ${ids}))`,
     );
   const states = await Promise.all(
     found.map(async (booking) => {

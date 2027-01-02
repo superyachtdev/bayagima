@@ -33,7 +33,7 @@ export default function PrivacyPage() {
         <li>
           <strong>When you pay:</strong> your card details go straight to Stripe, our payment
           company. We never see your card number. We get the amount, and whether the payment went
-          through.
+          through. If you pay half now, Stripe keeps your card so that we can charge the other half.
         </li>
         <li>
           <strong>When you check in at the hotel, or online before you come:</strong> the name, nationality, passport number,

@@ -54,8 +54,9 @@ export default function TermsPage() {
           own lines.
         </li>
         <li>
-          You pay by card when you book, and Stripe handles the payment. For the villa you pay the
-          full amount. The hotel may ask for a deposit. You then see before you pay how much it is,
+          You pay by card when you book, and Stripe handles the payment. For the villa you pay
+          the full amount, or half if you book early enough. Stripe then keeps your card, and we
+          charge the other half to it on the day you saw before you paid. The hotel may ask for a deposit. You then see before you pay how much it is,
           and when the rest is due.
         </li>
         <li>
