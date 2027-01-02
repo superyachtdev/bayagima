@@ -92,6 +92,15 @@ With the test key, pay with card number 4242 4242 4242 4242. For real payments, 
 
 Guests get Stripe's receipt, and their booking page stays online.
 
+### Paying half
+
+Villa guests choose between paying everything and paying half, as long as they can still cancel online. With 30 days under Rates, the other half is charged 29 days before check-in. Later than that, and while no days are set, they pay in full.
+
+- Stripe keeps the card of guests who pay half, and no others. The key in `STRIPE_SECRET_KEY` must be allowed to read and create payments, which a normal secret key is.
+- Cloudflare's timer charges the other half, from midnight in Sri Lanka (`chargeSecondHalves` in `src/lib/later-payments.ts`). It asks Stripe first whether the payment is there already, so a lost answer never charges twice.
+- Three days before, the guest gets an email with the amount and the last day to cancel.
+- If the card is refused, the guest gets a link to pay on their booking page, and we get an email. The timer tries the card once a day, three times in all. The booking stands until someone cancels it, and Villa bookings shows what is unpaid.
+
 ### When a guest cancels
 
 Under Rates, next to the terms, managers set until how many days before check-in guests can cancel online. It is 30 for the villa and empty for the hotel, which means no cancel button. A booking keeps the terms and the days it was made with, and a booking from before this existed has no button.

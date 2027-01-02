@@ -2,15 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useActionState, useEffect, useEffectEvent, type ReactNode } from "react";
+import { Fragment, useActionState, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { book, type BookState } from "@/app/(site)/reserve/actions";
 import { count, useFromAd } from "./count-visit";
 import { RefundNote } from "./refund-note";
+import { secured } from "./secured";
 import { site } from "@/content/site";
-import { formatDay, type Day } from "@/lib/dates";
+import type { Day } from "@/lib/dates";
 import type { Offer } from "@/lib/offer";
 import {
+  depositOf,
+  halfRule,
+  halfTerms,
   money,
+  plainDay,
   priceLines,
   sumOf,
   type ChosenExtra,
@@ -28,6 +33,7 @@ const PROBLEMS: Record<NonNullable<BookState["problem"]>, string> = {
   unsure: "We can’t check our calendar right now. Please try again in a few minutes.",
   closed: "Sorry, we can’t take bookings here right now.",
   busy: "That was a lot of tries. Please wait a minute and try again.",
+  half: "For these dates you can only pay in full now. Please check the total and try again.",
   failed: `Sorry, that didn’t work, and you haven’t paid anything. Please try again, or email ${site.email}.`,
 };
 
@@ -72,13 +78,18 @@ export function BookingForm(props: Props) {
       ? rooms.reduce((sum, r) => sum + r.price.totalCents, 0) + sumOf(choice!.extras)
       : price.totalCents;
   const deposit = choice?.deposit;
+  const [wantsHalf, setWantsHalf] = useState(true);
+  // Only for the villa, and only while the guest could still cancel.
+  const half = choice ? null : depositOf(totalCents, halfRule(offer.cancelDays), arrive, today);
+  const paysHalf = half !== null && wantsHalf;
+  const restCents = totalCents - (half?.cents ?? 0);
 
   const newPrice = useEffectEvent(() => onNewPrice?.());
 
   // Bring in the new price or the newly taken nights.
   useEffect(() => {
     if (problem === "price") newPrice();
-    if (problem === "price" || problem === "taken" || problem === "closed") router.refresh();
+    if (problem === "price" || problem === "taken" || problem === "closed" || problem === "half") router.refresh();
   }, [state, problem, router]);
 
   return (
@@ -129,7 +140,7 @@ export function BookingForm(props: Props) {
               <dt>
                 The rest,{" "}
                 {deposit.balanceOn
-                  ? `by ${formatDay(deposit.balanceOn, { day: "numeric", month: "long", year: "numeric" })}`
+                  ? `by ${plainDay(deposit.balanceOn)}`
                   : "at the hotel"}
               </dt>
               <dd>{money(totalCents - deposit.cents, currency)}</dd>
@@ -141,9 +152,43 @@ export function BookingForm(props: Props) {
       <RefundNote
         startsOn={arrive}
         cancelDays={choice?.plan?.terms ? choice.plan.cancelDays : offer.cancelDays}
-        terms={choice?.plan?.terms || offer.terms}
+        terms={
+          paysHalf
+            ? `${offer.terms}\n\n${halfTerms(restCents, currency, half.balanceOn!)}`
+            : choice?.plan?.terms || offer.terms
+        }
         today={today}
       />
+      {half && (
+        <fieldset className="split">
+          {/* After a failed try React resets the form to its defaults, so those follow the choice. */}
+          <input type="hidden" name="pay" value={paysHalf ? "half" : ""} />
+          <legend>How would you like to pay?</legend>
+          <label>
+            <input
+              type="radio"
+              name="split"
+              defaultChecked={wantsHalf}
+              onChange={() => setWantsHalf(true)}
+            />
+            <span>
+              <strong>Half now: {money(half.cents, currency)}</strong>
+              The other half is charged to the same card on {plainDay(half.balanceOn!)}.
+            </span>
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="split"
+              defaultChecked={!wantsHalf}
+              onChange={() => setWantsHalf(false)}
+            />
+            <span>
+              <strong>All now: {money(totalCents, currency)}</strong>
+            </span>
+          </label>
+        </fieldset>
+      )}
 
       <input type="hidden" name="room" value={room} />
       <input type="hidden" name="arrive" value={arrive} />
@@ -201,7 +246,7 @@ export function BookingForm(props: Props) {
       <label className="buy__agree">
         <input type="checkbox" name="agree" required />
         <span>
-          I agree to the cancellation terms above and the{" "}
+          I agree to the cancellation terms above{paysHalf && ", the second payment"} and the{" "}
           {/* In a new tab, so that nothing typed here is lost. */}
           <Link href="/terms" target="_blank">
             booking terms
@@ -219,7 +264,7 @@ export function BookingForm(props: Props) {
         {pending ? "One moment…" : "Continue to payment"}
       </button>
       <p className="secure">
-        <strong>Your card payment is secured by Stripe. We never save your card details.</strong>
+        <strong>{secured(paysHalf)}</strong>
       </p>
       <p className="note">
         Pay by card or Apple Pay on the next page. Our{" "}
