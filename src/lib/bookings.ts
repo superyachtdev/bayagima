@@ -17,7 +17,7 @@ import {
 import { AIRBNB_FEED, readAvailability, syncVillaCalendar, VILLA } from "./availability";
 import { addDays, formatDay, stayIsFree, todayInSriLanka, type Day } from "./dates";
 import { chargeRow, paymentRow, type Method } from "./bills";
-import { cancelledRows, emailRows } from "./booking-emails";
+import { cancelledRows, emailRows, endedRows } from "./booking-emails";
 import { linkGuests } from "./guests";
 import { depositRule, readSettings, stayRule } from "./hotel-settings";
 import { HOST_FEED, tellHostTools } from "./host-tools";
@@ -594,7 +594,7 @@ export async function cancelBooking(
   { db, stripe }: { db: Db; stripe: Stripe | null },
   id: string,
   refundCents: number,
-  desk: { who: string; method: Method; byGuest?: boolean; noShow?: boolean } = {
+  desk: { who: string; method: Method; byGuest?: boolean; noShow?: boolean; unpaid?: boolean } = {
     who: "",
     method: "card machine",
   },
@@ -629,6 +629,7 @@ export async function cancelBooking(
     back(desk.method, byHand),
     ...cards.map((c) => back("stripe", c.cents, c.stripePayment)),
     ...(desk.byGuest ? [cancelledRows(db, id, now)] : []),
+    ...(desk.unpaid ? [endedRows(db, id, now)] : []),
     db
       .update(bookings)
       .set({

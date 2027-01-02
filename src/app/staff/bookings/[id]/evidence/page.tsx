@@ -27,6 +27,7 @@ const EMAILS: Record<string, string> = {
   after: "Email after the stay",
   cancelled: "Confirmation that the guest cancelled",
   balance: "Reminder about the rest of the price",
+  ended: "News that the booking was cancelled, because the second half was not paid",
   unpaid: "Link to pay the second half",
 };
 

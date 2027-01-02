@@ -99,7 +99,8 @@ Villa guests choose between paying everything and paying half, as long as they c
 - Stripe keeps the card of guests who pay half, and no others. The key in `STRIPE_SECRET_KEY` must be allowed to read and create payments, which a normal secret key is.
 - Cloudflare's timer charges the other half, from midnight in Sri Lanka (`chargeSecondHalves` in `src/lib/later-payments.ts`). It asks Stripe first whether the payment is there already, so a lost answer never charges twice.
 - Three days before, the guest gets an email with the amount and the last day to cancel.
-- If the card is refused, the guest gets a link to pay on their booking page, and we get an email. The timer tries the card once a day, three times in all. The booking stands until someone cancels it, and Villa bookings shows what is unpaid.
+- If the card is refused, the guest gets a link to pay on their booking page, and we get an email. The timer tries the card once a day, three times in all, and Villa bookings shows what is unpaid.
+- The guest has two days to pay, counted from that email. After that the timer cancels the booking, keeps the first half, opens the dates and tells the guest and us. It never cancels before the email has gone out.
 
 ### When a guest cancels
 

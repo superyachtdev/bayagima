@@ -15,6 +15,7 @@ import {
   halfRule,
   halfTerms,
   money,
+  PAY_DAYS,
   plainDay,
   priceLines,
   sumOf,
@@ -173,7 +174,8 @@ export function BookingForm(props: Props) {
             />
             <span>
               <strong>Half now: {money(half.cents, currency)}</strong>
-              The other half is charged to the same card on {plainDay(half.balanceOn!)}.
+              The other half is charged to the same card on {plainDay(half.balanceOn!)}. If it
+              stays unpaid for {PAY_DAYS} days, we cancel the booking and keep the first half.
             </span>
           </label>
           <label>

@@ -356,7 +356,8 @@ export const bookings = sqliteTable(
  * Emails about a booking. `guest` and `us` tell that it was just paid, and are saved together with
  * the payment. `cancelled` and `cancelled-us` tell that the guest called it off online. `before`
  * and `after` go to hotel guests around their stay, and `balance` is about the rest after a deposit. `unpaid` and
- * `unpaid-us` say that the second half of a villa stay could not be charged. An email that could not
+ * `unpaid-us` say that the second half of a villa stay could not be charged, and
+ * `ended` and `ended-us` that the booking was cancelled because of it. An email that could not
  * be sent waits here and is tried again.
  */
 export const bookingEmails = sqliteTable(
@@ -366,7 +367,7 @@ export const bookingEmails = sqliteTable(
       .notNull()
       .references(() => bookings.id, { onDelete: "cascade" }),
     kind: text({
-      enum: ["guest", "us", "before", "after", "cancelled", "cancelled-us", "balance", "unpaid", "unpaid-us"],
+      enum: ["guest", "us", "before", "after", "cancelled", "cancelled-us", "balance", "unpaid", "unpaid-us", "ended", "ended-us"],
     }).notNull(),
     createdAt: time().notNull(),
     triedAt: time(),

@@ -4,12 +4,12 @@ import type Stripe from "stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { openDb, type Db } from "@/db";
-import { bookingEmails, bookings, calendarFeeds, laterPayments } from "@/db/schema";
+import { bookingEmails, bookingNights, bookings, calendarFeeds, laterPayments } from "@/db/schema";
 import { VILLA } from "@/lib/availability";
-import { planStayEmails, sendWaiting } from "@/lib/booking-emails";
+import { planStayEmails, readPayBy, sendWaiting } from "@/lib/booking-emails";
 import { cancelBooking, readBooking, settle, startBooking, type Services, type Stay } from "@/lib/bookings";
 import { canCancel, guestCancels, readFee, readRefund } from "@/lib/guest-cancel";
-import { chargeSecondHalves, settleLater, startLaterPayment, wasRefused } from "@/lib/later-payments";
+import { chargeSecondHalves, settleLater, startLaterPayment } from "@/lib/later-payments";
 import { saveRoomType } from "@/lib/rate-store";
 import { depositOf, halfRule } from "@/lib/rates";
 import { readRefundState, readStuckRefunds } from "@/lib/refunds";
@@ -183,19 +183,56 @@ describe("the second half", () => {
     expect(await db.select().from(bookingEmails).where(eq(bookingEmails.kind, "unpaid"))).toEqual([]);
   });
 
-  it("tells the guest and us once when the card is refused, and tries it on three days", async () => {
+  it("tries a refused card on three days, then cancels and keeps the first half", async () => {
     const id = await book();
     await send("2027-01-01");
     fake.declines = true;
     await charge(CHARGED_ON);
-    expect(await wasRefused(db, id)).toBe(true);
     const first = await send(CHARGED_ON);
     expect(first.map((e) => e.to[0]).sort()).toEqual(["guest@example.com", "us@villa.example"]);
     expect(first[0].text + first[1].text).toContain(`Pay the second half: ${SITE}/reserve/booking/${id}`);
-    for (const day of ["2027-02-02", "2027-02-03", "2027-02-04", "2027-02-05", "2027-02-06"]) await charge(day);
+    expect(first.every((e) => e.text.includes("Thursday, 4 February 2027"))).toBe(true);
+    for (const day of ["2027-02-02", "2027-02-03", "2027-02-04"]) await charge(day);
     expect(fake.offSession).toHaveLength(3);
-    expect(await send("2027-02-06")).toEqual([]);
+    expect(await send("2027-02-04")).toEqual([]);
     expect(await readBooking(db, id)).toMatchObject({ status: "confirmed", paidCents: FIRST });
+
+    await Promise.all([charge("2027-02-05"), charge("2027-02-05")]);
+    expect(fake.offSession).toHaveLength(3);
+    expect(await readBooking(db, id)).toMatchObject({ status: "cancelled", paidCents: FIRST, refundedCents: 0 });
+    expect(fake.refunded).toBe(0);
+    expect(await db.select().from(bookingNights)).toEqual([]);
+    const last = await send("2027-02-05");
+    expect(last.map((e) => e.to[0]).sort()).toEqual(["guest@example.com", "us@villa.example"]);
+    expect(last.find((e) => e.to[0] === "guest@example.com")!.text).toContain("Paid, not refunded: US$1,558.52");
+  });
+
+  it("does not cancel before the guest has heard about it", async () => {
+    const id = await book();
+    fake.declines = true;
+    await charge(CHARGED_ON);
+    await charge("2027-02-10");
+    expect((await readBooking(db, id))!.status).toBe("confirmed");
+    await send("2027-02-04");
+    expect(await readPayBy(db, id)).toEqual({ day: "2027-02-06", told: true });
+    await charge("2027-02-06");
+    expect((await readBooking(db, id))!.status).toBe("confirmed");
+    await charge("2027-02-07");
+    expect((await readBooking(db, id))!.status).toBe("cancelled");
+  });
+
+  it("does not cancel while the guest is paying, or after the last try went through", async () => {
+    const id = await book();
+    fake.declines = true;
+    await charge(CHARGED_ON);
+    await send(CHARGED_ON);
+    const pay = (await startLaterPayment(services, id, SITE, on("2027-02-04")))!;
+    await charge("2027-02-05");
+    expect((await readBooking(db, id))!.status).toBe("confirmed");
+    fake.guestPays(pay);
+    await settleLater(services, pay, on("2027-02-05"));
+    await charge("2027-02-06");
+    expect(await readBooking(db, id)).toMatchObject({ status: "confirmed", paidCents: TOTAL });
   });
 
   it("lets the guest pay after the card was refused, and refunds from both payments", async () => {

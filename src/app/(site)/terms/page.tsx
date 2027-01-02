@@ -56,7 +56,8 @@ export default function TermsPage() {
         <li>
           You pay by card when you book, and Stripe handles the payment. For the villa you pay
           the full amount, or half if you book early enough. Stripe then keeps your card, and we
-          charge the other half to it on the day you saw before you paid. The hotel may ask for a deposit. You then see before you pay how much it is,
+          charge the other half to it on the day you saw before you paid. If that fails and the
+          other half stays unpaid for two days, we cancel your booking and keep the first half. The hotel may ask for a deposit. You then see before you pay how much it is,
           and when the rest is due.
         </li>
         <li>
@@ -86,7 +87,7 @@ export default function TermsPage() {
       <h2>If we cancel</h2>
       <p>
         If we have to cancel your stay, whatever the reason, we refund everything you paid us for
-        it.
+        it. That does not count for a second half that you didn’t pay, see above.
       </p>
 
       <h2>During your stay</h2>

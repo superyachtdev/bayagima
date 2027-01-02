@@ -14,7 +14,7 @@ import { readSettings, type HotelSettings } from "./hotel-settings";
 import { oneLine, testMark, write, type Letter } from "./letter";
 import { activeKeys } from "./news";
 import { readOffer, type Offer } from "./offers";
-import { money, stayLength } from "./rates";
+import { money, PAY_DAYS, stayLength } from "./rates";
 import { siteUrl } from "./site-url";
 
 const MINUTE = 60_000;
@@ -57,12 +57,37 @@ export const unpaidRows = (db: Db, id: string, when: SQL, now: Date) =>
     )
     .onConflictDoNothing();
 
+/** The same when we cancel a booking because its second half was not paid. */
+export const endedRows = (db: Db, id: string, now: Date) =>
+  db
+    .insert(bookingEmails)
+    .select(
+      sql`select ${bookings.id}, kinds.value, ${now.getTime()}, null, null, null
+        from ${bookings}, json_each('["ended","ended-us"]') as kinds
+        where ${bookings.id} = ${id} and ${bookings.status} = 'confirmed'`,
+    )
+    .onConflictDoNothing();
+
+const payBy = (toldAt: Date): Day => addDays(todayInSriLanka(toldAt), PAY_DAYS);
+
+/**
+ * The last day to pay a second half that the card was refused for, or null if it never was. The
+ * days count from our email, so nobody loses a booking without having heard (`told`).
+ */
+export async function readPayBy(db: Db, id: string): Promise<{ day: Day; told: boolean } | null> {
+  const [row] = await db
+    .select()
+    .from(bookingEmails)
+    .where(and(eq(bookingEmails.bookingId, id), eq(bookingEmails.kind, "unpaid")));
+  return row ? { day: payBy(row.sentAt ?? new Date()), told: row.sentAt !== null } : null;
+}
+
 /**
  * News of a cancellation is for cancelled bookings, and everything else for the ones that stand.
  * Nobody hears that something is unpaid once it is paid.
  */
 const stillTrue = sql`(${bookings.status} =
-  case when ${bookingEmails.kind} in ('cancelled', 'cancelled-us') then 'cancelled' else 'confirmed' end
+  case when ${bookingEmails.kind} in ('cancelled', 'cancelled-us', 'ended', 'ended-us') then 'cancelled' else 'confirmed' end
   and (${bookingEmails.kind} not in ('unpaid', 'unpaid-us')
     or ${bookings.totalCents} + ${bookings.extrasCents} > ${bookings.paidCents}))`;
 
@@ -121,8 +146,10 @@ export async function sendWaiting(
     let email: Email;
     if (kind === "balance") {
       email = booking.roomTypeId === VILLA ? soonCharged(booking, rooms, url) : payTheRest(booking, rooms, url);
-    } else if (kind === "unpaid") email = unpaidForGuest(booking, rooms, url);
-    else if (kind === "unpaid-us") email = unpaidForUs(booking, rooms, url, settings.us);
+    } else if (kind === "unpaid") email = unpaidForGuest(booking, rooms, url, payBy(now));
+    else if (kind === "unpaid-us") email = unpaidForUs(booking, rooms, url, settings.us, payBy(now));
+    else if (kind === "ended") email = endedForGuest(booking, rooms, url);
+    else if (kind === "ended-us") email = endedForUs(booking, rooms, url, settings.us);
     else if (kind === "us") email = forUs(booking, rooms, url, settings.us);
     else if (kind === "guest") email = forGuest(booking, rooms, url);
     else if (kind === "cancelled") email = cancelledForGuest(booking, url, rooms);
@@ -460,14 +487,14 @@ export function soonCharged(b: Booking, rooms: NamedRoom[], url: string): Email 
 }
 
 /** The card was refused for the second half of a villa stay. */
-export function unpaidForGuest(b: Booking, rooms: NamedRoom[], url: string): Email {
+export function unpaidForGuest(b: Booking, rooms: NamedRoom[], url: string, by: Day): Email {
   return {
     to: [b.email],
     replyTo: site.email,
     subject: `${testMark()}Please pay the second half of your stay at ${site.name}`,
     ...write({
       title: "Your payment didn’t go through",
-      intro: `Dear ${oneLine(b.name)}, we tried to charge the second half of your stay, but your bank didn’t accept it. Please pay it on your booking page. You can use the same card or another one.`,
+      intro: `Dear ${oneLine(b.name)}, we tried to charge the second half of your stay, but your bank didn’t accept it. Please pay it on your booking page by ${longDay(by)}, with the same card or another one. If it is still unpaid after that day, we cancel your booking and keep the first half.`,
       facts: [
         ["Booking reference", b.reference],
         ...stayFacts(rooms, true),
@@ -479,18 +506,59 @@ export function unpaidForGuest(b: Booking, rooms: NamedRoom[], url: string): Ema
   };
 }
 
-export function unpaidForUs(b: Booking, rooms: NamedRoom[], url: string, to: string[]): Email {
+export function unpaidForUs(b: Booking, rooms: NamedRoom[], url: string, to: string[], by: Day): Email {
   return {
     to,
     replyTo: b.email,
     subject: `${testMark()}Second half not paid: ${b.reference}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
     ...write({
       title: "The second half is not paid",
-      intro: `The card of ${oneLine(b.name)} was refused. We sent them a link to pay, and we try the card again on the next two days. The booking stands until you cancel it.`,
+      intro: `The card of ${oneLine(b.name)} was refused. We sent them a link to pay, and we try the card again on the next two days. If it is not paid by the end of ${longDay(by)}, the booking is cancelled by itself and the dates open again.`,
       facts: [
         ["Booking reference", b.reference],
         ...stayFacts(rooms, true),
         ["Not paid", money(total(rooms, owedOf), b.currency)],
+        ["Email", b.email],
+        ["Phone", b.phone],
+      ],
+      link: ["Open in the backend", `${url}/staff`],
+      end: "Reply to this email to write to the guest.",
+    }),
+  };
+}
+
+/** We cancelled a villa stay, because its second half was not paid in time. */
+export function endedForGuest(b: Booking, rooms: NamedRoom[], url: string): Email {
+  return {
+    to: [b.email],
+    replyTo: site.email,
+    subject: `${testMark()}Cancelled: your stay at ${site.name}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
+    ...write({
+      title: "Your booking is cancelled",
+      intro: `Dear ${oneLine(b.name)}, the second half of your stay was not paid in time, so we cancelled your booking. As in the terms you agreed to, the first half is not refunded.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(rooms, true),
+        ["Paid, not refunded", money(b.paidCents - b.refundedCents, b.currency)],
+      ],
+      link: ["See my booking", `${url}/reserve/booking/${b.id}`],
+      end: `Still want to come, or think this is wrong? Reply to this email or call ${site.phone.label}.`,
+    }),
+  };
+}
+
+export function endedForUs(b: Booking, rooms: NamedRoom[], url: string, to: string[]): Email {
+  return {
+    to,
+    replyTo: b.email,
+    subject: `${testMark()}Cancelled, not paid: ${b.reference}, ${short(b.startsOn)} to ${short(b.endsOn)}`,
+    ...write({
+      title: "A booking was cancelled, because it was not paid",
+      intro: `${oneLine(b.name)} did not pay the second half in time. The dates are open again here, and on Airbnb when it next hears from us. We kept the first half.`,
+      facts: [
+        ["Booking reference", b.reference],
+        ...stayFacts(rooms, true),
+        ["Kept", money(b.paidCents - b.refundedCents, b.currency)],
         ["Email", b.email],
         ["Phone", b.phone],
       ],
