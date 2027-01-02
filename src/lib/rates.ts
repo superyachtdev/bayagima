@@ -237,7 +237,10 @@ export const halfRule = (cancelDays: number | null): DepositRule | null =>
 
 /** What a guest who pays half agrees to, after the cancellation terms. Saved with the booking. */
 export const halfTerms = (restCents: number, currency: string, on: Day): string =>
-  `You pay half now. We charge the other half, ${money(restCents, currency)}, to the same card on ${plainDay(on)}, without asking again. If that doesn’t go through, we email you a link to pay it. If it stays unpaid, we may cancel your booking, and that counts as you cancelling late.`;
+  `You pay half now. We charge the other half, ${money(restCents, currency)}, to the same card on ${plainDay(on)}, without asking again. If that doesn’t go through, we email you a link to pay it, and try the card again for ${PAY_DAYS} days. If it is still unpaid after that, we cancel your booking and keep the first half.`;
+
+/** How many days a guest has to pay the second half once their card was refused. */
+export const PAY_DAYS = 2;
 
 /** "5 March 2027" */
 export const plainDay = (day: Day) =>

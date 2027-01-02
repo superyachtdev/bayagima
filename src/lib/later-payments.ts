@@ -4,11 +4,11 @@ import type Stripe from "stripe";
 import type { Db } from "@/db";
 import { bookings, laterPayments } from "@/db/schema";
 import { addUp, isOwing, owedOf, paymentRow, readBills, running } from "./bills";
-import { unpaidRows } from "./booking-emails";
-import { nameOf, readBooking, readGroup, type Booking, type Services } from "./bookings";
+import { readPayBy, unpaidRows } from "./booking-emails";
+import { cancelBooking, nameOf, readBooking, readGroup, type Booking, type Services } from "./bookings";
 import { VILLA } from "./availability";
 import { todayInSriLanka, type Day } from "./dates";
-import { sumOf } from "./rates";
+import { PAY_DAYS, sumOf } from "./rates";
 
 /**
  * Paying for a booking that stands: the rest after a deposit, or what staff booked for a guest who
@@ -202,11 +202,11 @@ async function saveLater(db: Db, later: LaterPayment, stripePayment: string, now
 
 // ---------------------------------------------------------------- the second half of a villa stay
 
-/** We try the card once a day, this many days. After that only the guest can pay, on their page. */
-const TRIES = 3;
+/** We try the card once a day: when it is due, and on the days that the guest then has to pay. */
+const TRIES = 1 + PAY_DAYS;
 const DAY = 24 * 60 * MINUTE;
 
-/** Charges every second half that is due. Cloudflare's timer starts it, see `clock.ts`. */
+/** Charges every second half that is due, and ends bookings where it stays unpaid. Cloudflare's timer starts it, see `clock.ts`. */
 export async function chargeSecondHalves(
   services: Pick<Services, "db" | "stripe">,
   now = new Date(),
@@ -244,6 +244,13 @@ async function chargeSecondHalf(
   const [open] = all.filter((p) => p.status === "open");
   // Something went wrong halfway through the last time, or the guest is paying right now.
   if (open) return open.automatic ? settleLater(services, open.id, now) : undefined;
+  const payBy = await readPayBy(db, b.id);
+  if (payBy?.told && today > payBy.day) {
+    // The first half is kept, as the guest agreed to.
+    const why = { who: "Second half not paid", method: "card machine" as const, unpaid: true };
+    await cancelBooking(services, b.id, 0, why, now);
+    return;
+  }
   // One row for each day, so two timers at once can't charge the card twice.
   const id = `half-${b.id}-${today}`;
   if (all.some((p) => p.id === id) || all.filter((p) => p.automatic).length >= TRIES) return;
@@ -349,16 +356,6 @@ export async function settleOldLater(services: Pick<Services, "db" | "stripe">, 
       console.error("Could not settle a later payment:", nameOf(error));
     });
   }
-}
-
-/** Whether we tried the card for the second half, and it was refused. */
-export async function wasRefused(db: Db, bookingId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: laterPayments.id })
-    .from(laterPayments)
-    .where(and(eq(laterPayments.bookingId, bookingId), isNotNull(laterPayments.problem)))
-    .limit(1);
-  return !!row;
 }
 
 export async function readLater(db: Db, id: string, bookingId: string) {

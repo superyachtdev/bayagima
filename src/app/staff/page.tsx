@@ -42,6 +42,8 @@ const EMAILS = {
   "cancelled-us": "Cancellation notice to",
   balance: "The reminder about the rest, to",
   unpaid: "The link to pay the second half, to",
+  ended: "News that an unpaid booking was cancelled, to",
+  "ended-us": "Notice of a cancelled unpaid booking to",
   "unpaid-us": "Notice of an unpaid second half to",
 };
 
@@ -198,7 +200,8 @@ function Card({ booking: b, clash, comms, children }: CardProps) {
       {isUnpaid && (
         <p className="bad">
           The second half, {money(owed, b.currency)}, was due on {longDay(b.balanceOn!)} and is not
-          paid. The guest has a link to pay it. The booking stands until you cancel it.
+          paid. The guest has a link to pay it. Two days after we told them, the booking is cancelled by
+          itself.
         </p>
       )}
       <dl className="facts facts--wide">

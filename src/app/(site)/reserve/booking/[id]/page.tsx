@@ -15,7 +15,7 @@ import { PayForm } from "@/components/pay-form";
 import { site } from "@/content/site";
 import { getDb } from "@/db";
 import { VILLA } from "@/lib/availability";
-import { sendBookingEmails } from "@/lib/booking-emails";
+import { readPayBy, sendBookingEmails } from "@/lib/booking-emails";
 import { readBills } from "@/lib/bills";
 import { describeStay, firstPayment, nameOf, readBooking, readClientSecret, readGroup, settle } from "@/lib/bookings";
 import { lastDayToCancel, longDay } from "@/lib/cancel-days";
@@ -25,7 +25,7 @@ import { canCancelAll, readRefund } from "@/lib/guest-cancel";
 import { readSettings } from "@/lib/hotel-settings";
 import { readFromPage } from "@/lib/inbox";
 import { readRequests } from "@/lib/jobs";
-import { readLater, readShares, settleLater, wasRefused } from "@/lib/later-payments";
+import { readLater, readShares, settleLater } from "@/lib/later-payments";
 import { readNews } from "@/lib/news";
 import { getServices } from "@/lib/offer";
 import { readRoomType } from "@/lib/rate-store";
@@ -134,7 +134,7 @@ export default async function BookingPage({
   const owed =
     booking.status === "confirmed" ? sumOf(await readShares(db, standing)) : 0;
   // The second half of a villa stay is charged by itself, and a guest only pays it here if that failed.
-  const failedHalf = isVilla && owed > 0 && (await wasRefused(db, booking.id));
+  const failedHalf = isVilla && owed > 0 ? await readPayBy(db, booking.id) : null;
   const isComing = booking.status === "confirmed" && !isVilla && !booking.arrivedAt;
   const news = isComing ? await readNews(db, booking.email) : null;
   const getsNews = !!news?.agreedAt && !news.stoppedAt;
@@ -302,8 +302,9 @@ export default async function BookingPage({
           </p>
           {failedHalf && !later && (
             <p role="alert">
-              We couldn’t charge the second half to your card. Please pay it here, with the same card
-              or another one.
+              We couldn’t charge the second half to your card. Please pay it here by{" "}
+              {longDay(failedHalf.day)}, with the same card or another one. If it is still unpaid
+              after that day, we cancel your booking and keep the first half.
             </p>
           )}
           {later?.status === "paid" && <p role="status">Thank you. We have your payment.</p>}

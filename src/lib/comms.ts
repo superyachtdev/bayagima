@@ -32,6 +32,7 @@ export const LETTERS: Record<string, string> = {
   after: "After the stay",
   cancelled: "Cancellation confirmed",
   balance: "Reminder about the rest",
+  ended: "Cancelled, second half not paid",
   unpaid: "Link to pay the second half",
   invoice: "Invoice",
 };
